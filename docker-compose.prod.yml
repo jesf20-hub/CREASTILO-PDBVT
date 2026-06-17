@@ -1,0 +1,48 @@
+# Docker Compose - ERP Abarrotes Produccion
+version: '3.8'
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: erp_user
+      POSTGRES_PASSWORD: erp_password
+      POSTGRES_DB: erp_abarrotes
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp_user -d erp_abarrotes"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://erp_user:erp_password@postgres:5432/erp_abarrotes?schema=public
+      JWT_SECRET: ${JWT_SECRET:-erp-super-secret-change-in-production}
+      JWT_EXPIRATION: 8h
+      PORT: 3000
+      NODE_ENV: production
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend/backups:/app/backups
+      - ./frontend/dist:/app/frontend/dist
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/api/v1/health',r=>{process.exit(r.statusCode===200?0:1)})"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  pgdata:

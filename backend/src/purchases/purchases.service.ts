@@ -1,0 +1,303 @@
+import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { CreatePurchaseOrderDto, ReceivePurchaseDto } from './dto/purchase.dto';
+
+@Injectable()
+export class PurchasesService {
+  private readonly logger = new Logger(PurchasesService.name);
+
+  constructor(private prisma: PrismaService) {}
+
+  async findAllOrders(query: { page?: number; limit?: number; estatus?: string; proveedorId?: number }) {
+    const page = query.page || 1;
+    const limit = query.limit || 20;
+    const skip = (page - 1) * limit;
+
+    const where: any = {};
+    if (query.estatus) where.estatus = query.estatus;
+    if (query.proveedorId) where.proveedorId = query.proveedorId;
+
+    const [data, total] = await Promise.all([
+      this.prisma.ordenCompra.findMany({
+        where,
+        skip,
+        take: limit,
+        include: {
+          proveedor: { select: { id: true, razonSocial: true, rfc: true } },
+          almacenDestino: { select: { id: true, nombre: true } },
+          creadoPorUsr: { select: { id: true, nombre: true, apellidos: true } },
+          _count: { select: { detalles: true, recepciones: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.ordenCompra.count({ where }),
+    ]);
+
+    return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
+  }
+
+  async findOrder(id: number) {
+    const order = await this.prisma.ordenCompra.findUnique({
+      where: { id },
+      include: {
+        proveedor: true,
+        almacenDestino: true,
+        creadoPorUsr: { select: { id: true, nombre: true, apellidos: true } },
+        detalles: { include: { producto: true } },
+        recepciones: { include: { detalles: { include: { producto: true } } } },
+        facturas: true,
+      },
+    });
+    if (!order) throw new NotFoundException('Orden no encontrada');
+    return order;
+  }
+
+  async createOrder(dto: CreatePurchaseOrderDto, userId: number) {
+    const folio = await this.generateFolio('OC');
+
+    let subtotal = 0;
+    let ivaTotal = 0;
+
+    const detallesData = dto.items.map((item) => {
+      const itemSubtotal = item.cantidad * item.costoUnitario;
+      const itemIva = itemSubtotal * ((item.iva || 16) / 100);
+      subtotal += itemSubtotal;
+      ivaTotal += itemIva;
+
+      return {
+        productoId: item.productoId,
+        cantidadOrdenada: item.cantidad,
+        costoUnitario: item.costoUnitario,
+        iva: item.iva || 16,
+        subtotal: itemSubtotal,
+        total: itemSubtotal + itemIva,
+      };
+    });
+
+    return this.prisma.ordenCompra.create({
+      data: {
+        folio,
+        sucursalId: dto.sucursalId,
+        proveedorId: dto.proveedorId,
+        almacenDestinoId: dto.almacenDestinoId,
+        fechaOrden: new Date(),
+        fechaEstimadaEntrega: dto.fechaEstimadaEntrega,
+        estatus: 'PENDIENTE_APROBACION',
+        condicionPago: dto.condicionPago,
+        subtotal: Math.round(subtotal * 100) / 100,
+        iva: Math.round(ivaTotal * 100) / 100,
+        total: Math.round((subtotal + ivaTotal) * 100) / 100,
+        creadoPor: userId,
+        solicitudId: dto.solicitudId,
+        detalles: { create: detallesData },
+      },
+      include: {
+        detalles: { include: { producto: true } },
+        proveedor: true,
+      },
+    });
+  }
+
+  async approveOrder(id: number, userId: number) {
+    return this.prisma.ordenCompra.update({
+      where: { id },
+      data: {
+        estatus: 'APROBADA',
+        aprobadoPor: userId,
+        fechaAprobacion: new Date(),
+      },
+    });
+  }
+
+  async cancelOrder(id: number, motivo: string, userId: number) {
+    const orden = await this.prisma.ordenCompra.findUnique({ where: { id } });
+    if (!orden) throw new NotFoundException('Orden no encontrada');
+    if (orden.estatus === 'CANCELADA') throw new BadRequestException('La orden ya está cancelada');
+    if (orden.estatus === 'RECIBIDA_TOTAL') throw new BadRequestException('No se puede cancelar una orden totalmente recibida');
+
+    return this.prisma.ordenCompra.update({
+      where: { id },
+      data: { estatus: 'CANCELADA', motivoCancelacion: motivo },
+    });
+  }
+
+  async receive(dto: ReceivePurchaseDto, userId: number) {
+    const orden = await this.prisma.ordenCompra.findUnique({
+      where: { id: dto.ordenCompraId },
+      include: { detalles: true },
+    });
+
+    if (!orden) throw new NotFoundException('Orden de compra no encontrada');
+    if (orden.estatus === 'CANCELADA') throw new BadRequestException('Orden cancelada');
+
+    return this.prisma.$transaction(async (tx) => {
+      const folio = await this.generateFolio('REC');
+      let subtotal = 0;
+      let ivaTotal = 0;
+      let totalRecibido = 0;
+      let totalAceptado = 0;
+
+      for (const item of dto.items) {
+        const detalleOrden = orden.detalles.find((d) => d.productoId === item.productoId);
+        if (!detalleOrden) throw new NotFoundException(`Producto ${item.productoId} no está en la orden`);
+
+        if (item.cantidadRecibida > Number(detalleOrden.cantidadOrdenada) - Number(detalleOrden.cantidadRecibida)) {
+          throw new BadRequestException(`Recepción excede cantidad pendiente del producto`);
+        }
+
+        const itemSubtotal = item.cantidadAceptada * item.costoUnitario;
+        const itemIva = itemSubtotal * 0.16;
+        subtotal += itemSubtotal;
+        ivaTotal += itemIva;
+        totalRecibido += item.cantidadRecibida;
+        totalAceptado += item.cantidadAceptada;
+
+        if (item.loteNumero) {
+          await tx.productoLote.create({
+            data: {
+              productoId: item.productoId,
+              proveedorId: orden.proveedorId,
+              almacenId: orden.almacenDestinoId,
+              numeroLote: item.loteNumero,
+              fechaIngreso: new Date(),
+              fechaCaducidad: item.loteFechaCaducidad,
+              cantidadInicial: item.cantidadAceptada,
+              cantidadActual: item.cantidadAceptada,
+              costoUnitario: item.costoUnitario,
+            },
+          });
+        }
+
+        await tx.movimientoInventario.create({
+          data: {
+            productoId: item.productoId,
+            almacenId: orden.almacenDestinoId,
+            tipoMovimiento: 'ENTRADA_COMPRA',
+            referenciaTipo: 'COMPRA',
+            referenciaId: dto.ordenCompraId,
+            cantidad: item.cantidadAceptada,
+            costoUnitario: item.costoUnitario,
+            costoTotal: itemSubtotal,
+            existenciaAntes: 0,
+            existenciaDespues: item.cantidadAceptada,
+            usuarioId: userId,
+            observaciones: `Recepción OC ${orden.folio}`,
+          },
+        });
+
+        await tx.inventario.upsert({
+          where: {
+            productoId_almacenId: { productoId: item.productoId, almacenId: orden.almacenDestinoId },
+          },
+          create: {
+            productoId: item.productoId,
+            almacenId: orden.almacenDestinoId,
+            existenciaActual: item.cantidadAceptada,
+            ultimoCosto: item.costoUnitario,
+            costoPromedio: item.costoUnitario,
+          },
+          update: {
+            existenciaActual: { increment: item.cantidadAceptada },
+            ultimoCosto: item.costoUnitario,
+          },
+        });
+
+        await tx.ordenCompraDetalle.update({
+          where: { id: detalleOrden.id },
+          data: { cantidadRecibida: { increment: item.cantidadRecibida } },
+        });
+      }
+
+      const nuevaEstatus = totalAceptado >= totalRecibido ? 'RECIBIDA_TOTAL' : 'RECIBIDA_PARCIAL';
+
+      await tx.ordenCompra.update({
+        where: { id: dto.ordenCompraId },
+        data: { estatus: nuevaEstatus },
+      });
+
+      const recepcion = await tx.recepcionCompra.create({
+        data: {
+          folio,
+          ordenCompraId: dto.ordenCompraId,
+          almacenId: orden.almacenDestinoId,
+          proveedorId: orden.proveedorId,
+          facturaProveedor: dto.facturaProveedor,
+          facturaFecha: dto.facturaFecha,
+          facturaMonto: dto.facturaMonto,
+          subtotal: Math.round(subtotal * 100) / 100,
+          iva: Math.round(ivaTotal * 100) / 100,
+          total: Math.round((subtotal + ivaTotal) * 100) / 100,
+          recibidoPor: userId,
+          detalles: {
+            create: dto.items.map((item) => ({
+              productoId: item.productoId,
+              cantidadRecibida: item.cantidadRecibida,
+              cantidadAceptada: item.cantidadAceptada,
+              cantidadRechazada: item.cantidadRechazada || 0,
+              loteNumero: item.loteNumero,
+              loteFechaCaducidad: item.loteFechaCaducidad,
+              costoUnitario: item.costoUnitario,
+              subtotal: item.cantidadAceptada * item.costoUnitario,
+              iva: 16.00,
+              total: item.cantidadAceptada * item.costoUnitario * 1.16,
+            })),
+          },
+        },
+        include: { detalles: true },
+      });
+
+      if (dto.facturaProveedor) {
+        await tx.facturaProveedor.create({
+          data: {
+            folio: dto.facturaProveedor,
+            proveedorId: orden.proveedorId,
+            ordenCompraId: dto.ordenCompraId,
+            recepcionId: recepcion.id,
+            fechaFactura: dto.facturaFecha || new Date(),
+            fechaVencimiento: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+            subtotal: recepcion.subtotal,
+            iva: recepcion.iva,
+            total: recepcion.total,
+            saldoPendiente: recepcion.total,
+          },
+        });
+
+        await tx.cuentaPagar.create({
+          data: {
+            facturaProveedorId: recepcion.id,
+            proveedorId: orden.proveedorId,
+            fechaFactura: dto.facturaFecha || new Date(),
+            fechaVencimiento: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+            montoOriginal: recepcion.total,
+            saldoPendiente: recepcion.total,
+            diasCredito: 30,
+          },
+        });
+      }
+
+      return recepcion;
+    });
+  }
+
+  private async generateFolio(prefijo: string): Promise<string> {
+    const anio = new Date().getFullYear().toString();
+    const mes = (new Date().getMonth() + 1).toString().padStart(2, '0');
+    const last = prefijo === 'OC'
+      ? await (this.prisma.ordenCompra as any).findFirst({
+          where: { folio: { startsWith: `${prefijo}-${anio}${mes}-` } },
+          orderBy: { id: 'desc' },
+        })
+      : await (this.prisma.recepcionCompra as any).findFirst({
+          where: { folio: { startsWith: `${prefijo}-${anio}${mes}-` } },
+          orderBy: { id: 'desc' },
+        });
+
+    let consecutivo = 1;
+    if (last) {
+      const parts = (last as any).folio.split('-');
+      consecutivo = parseInt(parts[2], 10) + 1;
+    }
+
+    return `${prefijo}-${anio}${mes}-${consecutivo.toString().padStart(6, '0')}`;
+  }
+}

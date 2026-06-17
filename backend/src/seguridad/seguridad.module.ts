@@ -1,0 +1,2 @@
+import { Module } from '@nestjs/common'; import { SeguridadController } from './seguridad.controller'; import { SeguridadService } from './seguridad.service'; import { PrismaModule } from '../prisma/prisma.module';
+@Module({ imports: [PrismaModule], controllers: [SeguridadController], providers: [SeguridadService] }) export class SeguridadModule {}

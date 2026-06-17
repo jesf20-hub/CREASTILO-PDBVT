@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: erp_abarrotes_test
+          POSTGRES_USER: erp_user
+          POSTGRES_PASSWORD: erp_password
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: ./backend
+
+      - name: Generate Prisma
+        run: npx prisma generate
+        working-directory: ./backend
+        env:
+          DATABASE_URL: postgresql://erp_user:erp_password@localhost:5432/erp_abarrotes_test
+
+      - name: Lint
+        run: npm run lint
+        working-directory: ./backend
+
+      - name: Build
+        run: npm run build
+        working-directory: ./backend
+
+      - name: DB Push
+        run: npx prisma db push --skip-generate
+        working-directory: ./backend
+        env:
+          DATABASE_URL: postgresql://erp_user:erp_password@localhost:5432/erp_abarrotes_test
+
+      - name: Seed
+        run: npx prisma db seed
+        working-directory: ./backend
+        env:
+          DATABASE_URL: postgresql://erp_user:erp_password@localhost:5432/erp_abarrotes_test
+
+      - name: Docker Build
+        run: docker build -t erp-backend .
+        working-directory: ./backend
+
+  build-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: ./frontend
+
+      - name: Build
+        run: npm run build
+        working-directory: ./frontend
+
+      - name: Upload Frontend Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist/
+
+  docker-compose-test:
+    needs: [build-backend, build-frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Frontend Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist/
+      - name: Docker Compose Build
+        run: docker compose -f docker-compose.prod.yml build
+      - name: Docker Compose Up (smoke test)
+        run: |
+          docker compose -f docker-compose.prod.yml up -d
+          sleep 15
+          curl -f http://localhost:3000/api/v1/health || exit 1
+          curl -f http://localhost:3000/ || exit 1
+          docker compose -f docker-compose.prod.yml down

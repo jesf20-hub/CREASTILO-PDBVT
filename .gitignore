@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+*.log
+backups/
+uploads/
+.DS_Store
+Thumbs.db
+.vite/
+*.dump
+release/
+*.exe
