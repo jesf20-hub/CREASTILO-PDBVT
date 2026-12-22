@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, Logger } from '@nes
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { CreatePedidoDto } from './dto/pedido.dto';
+import { VisitasService } from '../visitas/visitas.service';
 
 @Injectable()
 export class PedidosService {
@@ -10,11 +11,12 @@ export class PedidosService {
   constructor(
     private prisma: PrismaService,
     private tenantScope: TenantScopeService,
+    private visitas: VisitasService,
   ) {}
 
   async findAll(query: { page?: number; limit?: number; estatus?: string; vendedorId?: number; clienteId?: number }, tenantId?: number | null) {
-    const page = query.page || 1;
-    const limit = query.limit || 20;
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 20;
     const skip = (page - 1) * limit;
 
     const where: any = {};
@@ -113,6 +115,9 @@ export class PedidosService {
         },
       });
 
+      // La visita de hoy a este cliente terminó en pedido (reporte de efectividad).
+      await this.visitas.registrarPedido(tx, dto.clienteId, dto.vendedorId, pedido.id);
+
       return pedido;
     });
   }
@@ -125,6 +130,10 @@ export class PedidosService {
     }
     if (pedido.estatus === 'CANCELADO') {
       throw new BadRequestException('No se puede convertir un pedido cancelado');
+    }
+    // Un pedido que ya salió en una ruta se vende en cada entrega, por lo que de verdad se entregó.
+    if (pedido.detalles.some((d) => Number(d.cantidadEntregada) > 0 || Number(d.cantidadEnTransito) > 0)) {
+      throw new BadRequestException('Este pedido se surte por ruta de reparto: la venta se hace al entregar');
     }
 
     return this.prisma.$transaction(async (tx) => {

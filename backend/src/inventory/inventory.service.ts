@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, Logger } from '@nes
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
+import { InventarioLotesService } from '../common/services/inventario-lotes.service';
 import { AdjustInventoryDto, TransferInventoryDto, InventoryFilterDto, MovementFilterDto } from './dto/inventory.dto';
 
 @Injectable()
@@ -11,6 +12,7 @@ export class InventoryService {
   constructor(
     private prisma: PrismaService,
     private tenantScope: TenantScopeService,
+    private lotes: InventarioLotesService,
   ) {}
 
   // Aplica el filtro de almacén por tenant a un `where` que puede ya traer un
@@ -29,8 +31,8 @@ export class InventoryService {
   }
 
   async getInventory(query: InventoryFilterDto, tenantId?: number | null) {
-    const page = query.page || 1;
-    const limit = query.limit || 20;
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 20;
     const skip = (page - 1) * limit;
 
     const where: any = {};
@@ -73,8 +75,8 @@ export class InventoryService {
   }
 
   async getMovements(query: MovementFilterDto, tenantId?: number | null) {
-    const page = query.page || 1;
-    const limit = query.limit || 20;
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 20;
     const skip = (page - 1) * limit;
 
     const where: any = {};
@@ -120,7 +122,11 @@ export class InventoryService {
 
     if (!inventory) throw new NotFoundException('Producto no encontrado en el almacén');
 
-    const isReduction = dto.tipoMovimiento === 'AJUSTE_NEGATIVO' || dto.tipoMovimiento === 'MERMA';
+    // La merma tiene su módulo (motivo, costo y cancelación); aquí solo ajustes.
+    if (dto.tipoMovimiento === 'MERMA') {
+      throw new BadRequestException('Registra la merma en Inventarios → Mermas, con su motivo');
+    }
+    const isReduction = dto.tipoMovimiento === 'AJUSTE_NEGATIVO';
     if (isReduction && dto.cantidad > Number(inventory.existenciaActual)) {
       throw new BadRequestException('Cantidad insuficiente en inventario');
     }
@@ -160,99 +166,31 @@ export class InventoryService {
     });
   }
 
+  /**
+   * Traspaso inmediato entre almacenes (el de envío y recepción está en /traspasos).
+   * Mueve los lotes con su costo y caducidad; antes la mercancía llegaba sin lote.
+   */
   async transfer(dto: TransferInventoryDto, userId: number) {
     if (dto.almacenOrigenId === dto.almacenDestinoId) {
       throw new BadRequestException('Los almacenes deben ser diferentes');
     }
-
-    const origen = await this.prisma.inventario.findUnique({
-      where: {
-        productoId_almacenId: {
-          productoId: dto.productoId,
-          almacenId: dto.almacenOrigenId,
-        },
-      },
-    });
-
-    if (!origen || origen.existenciaActual.toNumber() < dto.cantidad) {
-      throw new BadRequestException('Cantidad insuficiente en almacén origen');
-    }
-
-    const destino = await this.prisma.inventario.upsert({
-      where: {
-        productoId_almacenId: {
-          productoId: dto.productoId,
-          almacenId: dto.almacenDestinoId,
-        },
-      },
-      create: {
+    await this.prisma.$transaction((tx) =>
+      this.lotes.traspasar(tx, {
         productoId: dto.productoId,
-        almacenId: dto.almacenDestinoId,
-        existenciaActual: 0,
-        ultimoCosto: origen.ultimoCosto,
-        costoPromedio: origen.costoPromedio,
-      },
-      update: {},
-    });
-
-    return this.prisma.$transaction(async (tx) => {
-      await tx.movimientoInventario.create({
-        data: {
-          productoId: dto.productoId,
-          almacenId: dto.almacenOrigenId,
-          tipoMovimiento: 'TRASPASO_SALIDA',
-          cantidad: dto.cantidad,
-          costoUnitario: origen.ultimoCosto || 0,
-          costoTotal: (origen.ultimoCosto?.toNumber() || 0) * dto.cantidad,
-          existenciaAntes: origen.existenciaActual,
-          existenciaDespues: origen.existenciaActual.toNumber() - dto.cantidad,
-          usuarioId: userId,
-          observaciones: dto.observaciones,
-        },
-      });
-
-      await tx.movimientoInventario.create({
-        data: {
-          productoId: dto.productoId,
-          almacenId: dto.almacenDestinoId,
-          tipoMovimiento: 'TRASPASO_ENTRADA',
-          cantidad: dto.cantidad,
-          costoUnitario: origen.ultimoCosto || 0,
-          costoTotal: (origen.ultimoCosto?.toNumber() || 0) * dto.cantidad,
-          existenciaAntes: destino.existenciaActual,
-          existenciaDespues: destino.existenciaActual.toNumber() + dto.cantidad,
-          usuarioId: userId,
-          observaciones: dto.observaciones,
-        },
-      });
-
-      await tx.inventario.update({
-        where: {
-          productoId_almacenId: {
-            productoId: dto.productoId,
-            almacenId: dto.almacenOrigenId,
-          },
-        },
-        data: { existenciaActual: { decrement: dto.cantidad } },
-      });
-
-      await tx.inventario.update({
-        where: {
-          productoId_almacenId: {
-            productoId: dto.productoId,
-            almacenId: dto.almacenDestinoId,
-          },
-        },
-        data: { existenciaActual: { increment: dto.cantidad } },
-      });
-
-      return { message: 'Traspaso exitoso' };
-    });
+        origenId: dto.almacenOrigenId,
+        destinoId: dto.almacenDestinoId,
+        cantidad: dto.cantidad,
+        referenciaTipo: 'TRASPASO',
+        usuarioId: userId,
+        observaciones: dto.observaciones,
+      }),
+    );
+    return { message: 'Traspaso exitoso' };
   }
 
   async findLotes(query: { page?: number; limit?: number; productoId?: number; almacenId?: number; estatus?: string }) {
-    const page = query.page || 1;
-    const limit = query.limit || 30;
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 30;
     const skip = (page - 1) * limit;
 
     const where: any = {};

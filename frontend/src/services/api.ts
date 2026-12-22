@@ -333,8 +333,8 @@ export { api };
 // Fase 1 (ADR-011): catálogo de motivos y autorizaciones con PIN de supervisor.
 export const motivosApi = {
   list: (tipo?: string, todos = false) => api.get('/motivos', { params: { tipo, todos: todos || undefined } }),
-  create: (data: { tipo: string; descripcion: string }) => api.post('/motivos', data),
-  update: (id: number, data: { descripcion?: string; activo?: boolean }) => api.put(`/motivos/${id}`, data),
+  create: (data: { tipo: string; descripcion: string; evitable?: boolean }) => api.post('/motivos', data),
+  update: (id: number, data: { descripcion?: string; activo?: boolean; evitable?: boolean }) => api.put(`/motivos/${id}`, data),
   remove: (id: number) => api.delete(`/motivos/${id}`),
 };
 
@@ -343,4 +343,47 @@ export const autorizacionesApi = {
   miPin: () => api.get('/autorizaciones/mi-pin'),
   cambiarMiPin: (data: { password: string; pin?: string }) => api.put('/autorizaciones/mi-pin', data),
   asignarPin: (usuarioId: number, pin?: string) => api.put(`/autorizaciones/pin/${usuarioId}`, { pin }),
+};
+
+// Fase 2 — reparto (ADR-012)
+export const rutasApi = {
+  list: (params?: { estatus?: string; fecha?: string; page?: number }) => api.get('/rutas', { params }),
+  get: (id: number) => api.get(`/rutas/${id}`),
+  vehiculos: () => api.get('/rutas/vehiculos'),
+  pedidosDisponibles: (origenAlmacenId: number, exceptoRutaId?: number) =>
+    api.get('/rutas/pedidos-disponibles', { params: { origenAlmacenId, exceptoRutaId } }),
+  plan: (data: any) => api.post('/rutas', data),
+  replan: (id: number, data: any) => api.put(`/rutas/${id}`, data),
+  cargar: (id: number) => api.post(`/rutas/${id}/cargar`),
+  entregar: (id: number, paradaId: number, data: any) => api.post(`/rutas/${id}/paradas/${paradaId}/entregar`, data),
+  noEntregado: (id: number, paradaId: number, data: { motivoId?: number; motivo?: string }) =>
+    api.post(`/rutas/${id}/paradas/${paradaId}/no-entregado`, data),
+  cerrar: (id: number) => api.post(`/rutas/${id}/cerrar`),
+  cancelar: (id: number, motivo: string) => api.post(`/rutas/${id}/cancelar`, { motivo }),
+};
+
+export const traspasosApi = {
+  list: (params?: { estatus?: string; almacenId?: number; page?: number }) => api.get('/traspasos', { params }),
+  get: (id: number) => api.get(`/traspasos/${id}`),
+  enviar: (data: any) => api.post('/traspasos', data),
+  recibir: (id: number, data: any) => api.post(`/traspasos/${id}/recibir`, data),
+  cancelar: (id: number, motivo: string) => api.post(`/traspasos/${id}/cancelar`, { motivo }),
+};
+
+export const visitasApi = {
+  list: (params?: any) => api.get('/visitas', { params }),
+  agenda: (vendedorId?: number, fecha?: string) => api.get('/visitas/agenda', { params: { vendedorId, fecha } }),
+  resumen: (params: { vendedorId?: number; desde?: string; hasta?: string }) => api.get('/visitas/resumen', { params }),
+  cartera: (vendedorId?: number, sinAsignar = false) => api.get('/visitas/cartera', { params: { vendedorId, sinAsignar: sinAsignar || undefined } }),
+  asignar: (clienteId: number, data: { vendedorId?: number | null; dias?: number[]; ordenVisita?: number | null }) =>
+    api.put(`/visitas/cartera/${clienteId}`, data),
+  sinVenta: (data: { clienteId: number; vendedorId?: number; fecha?: string; motivoId: number; notas?: string }) =>
+    api.post('/visitas/sin-venta', data),
+};
+
+export const mermasApi = {
+  list: (params?: any) => api.get('/mermas', { params }),
+  reporte: (params?: { desde?: string; hasta?: string; almacenId?: number }) => api.get('/mermas/reporte', { params }),
+  create: (data: { productoId: number; almacenId: number; cantidad: number; motivoId: number; notas?: string }) => api.post('/mermas', data),
+  cancelar: (id: number, motivo: string) => api.post(`/mermas/${id}/cancelar`, { motivo }),
 };

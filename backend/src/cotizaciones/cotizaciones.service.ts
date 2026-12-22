@@ -10,8 +10,8 @@ export class CotizacionesService {
   ) {}
 
   async findAll(query: { page?: number; limit?: number; clienteId?: number; estatus?: string }, tenantId?: number | null) {
-    const page = query.page || 1;
-    const limit = query.limit || 20;
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 20;
     const skip = (page - 1) * limit;
 
     const where: any = {};

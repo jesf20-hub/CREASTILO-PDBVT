@@ -13,7 +13,7 @@ export class FacturacionService {
   // ==================== REMISIONES ====================
 
   async getRemisiones(query: any, tenantId?: number | null) {
-    const page = query.page || 1; const limit = query.limit || 20;
+    const page = Number(query.page) || 1; const limit = Number(query.limit) || 20;
     const where: any = {};
     if (query.estatus) where.estatus = query.estatus;
     if (query.clienteId) where.clienteId = +query.clienteId;
@@ -130,7 +130,7 @@ export class FacturacionService {
   // ==================== CONSULTA FACTURAS ====================
 
   async consultarFacturas(query: any, tenantId?: number | null) {
-    const page = query.page || 1; const limit = query.limit || 20;
+    const page = Number(query.page) || 1; const limit = Number(query.limit) || 20;
     const where: any = {};
     if (query.estatus) where.estatus = query.estatus;
     if (query.clienteId) where.venta = { clienteId: +query.clienteId };

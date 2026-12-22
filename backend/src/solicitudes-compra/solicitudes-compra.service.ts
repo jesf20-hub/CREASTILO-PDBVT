@@ -6,8 +6,8 @@ export class SolicitudesCompraService {
   constructor(private prisma: PrismaService) {}
 
   async findAll(query: { page?: number; limit?: number; estatus?: string }) {
-    const page = query.page || 1;
-    const limit = query.limit || 20;
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 20;
     const skip = (page - 1) * limit;
 
     const where: any = {};

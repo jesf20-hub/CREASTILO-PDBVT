@@ -1,7 +1,7 @@
 import { IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-export const TIPOS_MOTIVO = ['CANCELACION', 'DEVOLUCION', 'RETIRO', 'AJUSTE', 'MERMA', 'TRASPASO', 'VISITA'] as const;
+export const TIPOS_MOTIVO = ['CANCELACION', 'DEVOLUCION', 'RETIRO', 'AJUSTE', 'MERMA', 'TRASPASO', 'VISITA', 'NO_ENTREGA'] as const;
 
 export class CreateMotivoDto {
   @ApiProperty({ enum: TIPOS_MOTIVO })
@@ -13,6 +13,12 @@ export class CreateMotivoDto {
   @MinLength(2)
   @MaxLength(150)
   descripcion: string;
+
+  /** Solo para mermas: si la causa se podía evitar. */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  evitable?: boolean;
 }
 
 export class UpdateMotivoDto {
@@ -27,4 +33,9 @@ export class UpdateMotivoDto {
   @IsOptional()
   @IsBoolean()
   activo?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  evitable?: boolean;
 }

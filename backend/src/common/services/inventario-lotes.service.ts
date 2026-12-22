@@ -1,0 +1,203 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { Prisma, TipoMovimientoInventario, TipoReferenciaMovimiento } from '@prisma/client';
+
+type Tx = Prisma.TransactionClient;
+
+/** Una parte de la mercancía que se mueve, con el lote del que salió (o sin lote). */
+export interface Porcion {
+  loteId: number | null;
+  numeroLote: string | null;
+  cantidad: number;
+  costo: number;
+  fechaCaducidad: string | null;
+  fechaIngreso: string | null;
+  proveedorId: number | null;
+}
+
+interface Base {
+  productoId: number;
+  almacenId: number;
+  tipo: TipoMovimientoInventario;
+  referenciaTipo?: TipoReferenciaMovimiento | null;
+  referenciaId?: number | null;
+  usuarioId: number;
+  observaciones?: string | null;
+}
+
+const EPS = 0.00001;
+const fecha = (d: unknown): string | null => (d ? new Date(d as string).toISOString().slice(0, 10) : null);
+
+/**
+ * Movimientos de inventario que respetan los lotes (Fase 2).
+ *
+ * La salida reparte PEPS (primero lo que caduca antes) y devuelve de qué lotes
+ * salió; la entrada vuelve a poner esas porciones en lotes con el mismo número,
+ * costo y caducidad. Así un traspaso, la carga de una camioneta o la cancelación
+ * de una merma no pierden el costo ni la caducidad de la mercancía.
+ * Todo corre dentro de la transacción de quien llama.
+ */
+@Injectable()
+export class InventarioLotesService {
+  /** Toma `cantidad` de las porciones, en orden. Sirve para recibir o regresar solo una parte. */
+  static tomar(porciones: Porcion[], cantidad: number): Porcion[] {
+    const out: Porcion[] = [];
+    let resta = cantidad;
+    for (const p of porciones) {
+      if (resta <= EPS) break;
+      const toma = Math.min(resta, p.cantidad);
+      if (toma > EPS) out.push({ ...p, cantidad: toma });
+      resta -= toma;
+    }
+    return out;
+  }
+
+  /**
+   * Saca mercancía de un almacén. Con `parcial`, saca lo que haya (puede ser 0);
+   * sin él, falla si no alcanza.
+   */
+  async salida(tx: Tx, a: Base & { cantidad: number; parcial?: boolean }): Promise<Porcion[]> {
+    const producto = await tx.producto.findUnique({ where: { id: a.productoId } });
+    if (!producto) throw new BadRequestException(`Producto ${a.productoId} no encontrado`);
+
+    const [inv] = await tx.$queryRawUnsafe<any[]>(
+      `SELECT * FROM "inventario" WHERE "producto_id" = $1 AND "almacen_id" = $2 FOR UPDATE`,
+      a.productoId, a.almacenId,
+    );
+    const existencia = inv ? Number(inv.existencia_actual) : 0;
+    let cantidad = a.cantidad;
+    if (existencia + EPS < cantidad) {
+      if (!a.parcial) {
+        throw new BadRequestException(`Stock insuficiente: ${producto.descripcionCorta}. Disponible: ${existencia}`);
+      }
+      cantidad = Math.max(0, existencia);
+    }
+    if (cantidad <= EPS) return [];
+
+    const costoBase = Number(inv.ultimo_costo) || Number(inv.costo_promedio) || 0;
+    const porciones: Porcion[] = [];
+    let resta = cantidad;
+    if (producto.aplicaLote) {
+      const lotes = await tx.$queryRawUnsafe<any[]>(
+        `SELECT "id", "numero_lote", "cantidad_actual", "costo_unitario", "fecha_caducidad", "fecha_ingreso", "proveedor_id"
+         FROM "producto_lotes"
+         WHERE "producto_id" = $1 AND "almacen_id" = $2 AND "estatus" = 'DISPONIBLE' AND "cantidad_actual" > 0
+         ORDER BY "fecha_caducidad" ASC NULLS LAST, "fecha_ingreso" ASC, "id" ASC FOR UPDATE`,
+        a.productoId, a.almacenId,
+      );
+      for (const l of lotes) {
+        if (resta <= EPS) break;
+        const toma = Math.min(resta, Number(l.cantidad_actual));
+        if (toma <= EPS) continue;
+        const costo = Number(l.costo_unitario) > 0 ? Number(l.costo_unitario) : costoBase;
+        porciones.push({
+          loteId: l.id, numeroLote: l.numero_lote, cantidad: toma, costo,
+          fechaCaducidad: fecha(l.fecha_caducidad), fechaIngreso: fecha(l.fecha_ingreso), proveedorId: l.proveedor_id ?? null,
+        });
+        await tx.$executeRawUnsafe(
+          `UPDATE "producto_lotes" SET "cantidad_actual" = "cantidad_actual" - $1 WHERE "id" = $2`, toma, l.id,
+        );
+        resta -= toma;
+      }
+    }
+    // Existencia sin lote (datos viejos o productos que no manejan lote).
+    if (resta > EPS) {
+      porciones.push({ loteId: null, numeroLote: null, cantidad: resta, costo: costoBase, fechaCaducidad: null, fechaIngreso: null, proveedorId: null });
+    }
+
+    let antes = existencia;
+    for (const p of porciones) {
+      await tx.movimientoInventario.create({
+        data: {
+          productoId: a.productoId, almacenId: a.almacenId, loteId: p.loteId, tipoMovimiento: a.tipo,
+          referenciaTipo: a.referenciaTipo ?? null, referenciaId: a.referenciaId ?? null,
+          cantidad: p.cantidad, costoUnitario: p.costo, costoTotal: p.costo * p.cantidad,
+          existenciaAntes: antes, existenciaDespues: antes - p.cantidad,
+          usuarioId: a.usuarioId, observaciones: a.observaciones ?? null,
+        },
+      });
+      antes -= p.cantidad;
+    }
+    await tx.$executeRawUnsafe(
+      `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" - $1 WHERE "producto_id" = $2 AND "almacen_id" = $3`,
+      cantidad, a.productoId, a.almacenId,
+    );
+    return porciones;
+  }
+
+  /** Mete mercancía a un almacén; cada porción con número de lote vuelve a ese lote (o lo crea). */
+  async entrada(tx: Tx, a: Base & { porciones: Porcion[] }): Promise<number> {
+    const porciones = a.porciones.filter((p) => p.cantidad > EPS);
+    const total = porciones.reduce((s, p) => s + p.cantidad, 0);
+    if (total <= EPS) return 0;
+
+    const costoRef = porciones.reduce((s, p) => s + p.costo * p.cantidad, 0) / total;
+    await tx.inventario.upsert({
+      where: { productoId_almacenId: { productoId: a.productoId, almacenId: a.almacenId } },
+      create: { productoId: a.productoId, almacenId: a.almacenId, existenciaActual: 0, ultimoCosto: costoRef, costoPromedio: costoRef },
+      update: {},
+    });
+    const [inv] = await tx.$queryRawUnsafe<any[]>(
+      `SELECT * FROM "inventario" WHERE "producto_id" = $1 AND "almacen_id" = $2 FOR UPDATE`,
+      a.productoId, a.almacenId,
+    );
+    let antes = Number(inv.existencia_actual);
+
+    for (const p of porciones) {
+      let loteId: number | null = null;
+      if (p.numeroLote) {
+        const lote = await tx.productoLote.upsert({
+          where: { productoId_almacenId_numeroLote: { productoId: a.productoId, almacenId: a.almacenId, numeroLote: p.numeroLote } },
+          create: {
+            productoId: a.productoId, almacenId: a.almacenId, numeroLote: p.numeroLote, proveedorId: p.proveedorId,
+            fechaIngreso: p.fechaIngreso ? new Date(p.fechaIngreso) : new Date(),
+            fechaCaducidad: p.fechaCaducidad ? new Date(p.fechaCaducidad) : null,
+            cantidadInicial: p.cantidad, cantidadActual: p.cantidad, costoUnitario: p.costo, estatus: 'DISPONIBLE',
+          },
+          update: { cantidadActual: { increment: p.cantidad }, estatus: 'DISPONIBLE' },
+        });
+        loteId = lote.id;
+      }
+      await tx.movimientoInventario.create({
+        data: {
+          productoId: a.productoId, almacenId: a.almacenId, loteId, tipoMovimiento: a.tipo,
+          referenciaTipo: a.referenciaTipo ?? null, referenciaId: a.referenciaId ?? null,
+          cantidad: p.cantidad, costoUnitario: p.costo, costoTotal: p.costo * p.cantidad,
+          existenciaAntes: antes, existenciaDespues: antes + p.cantidad,
+          usuarioId: a.usuarioId, observaciones: a.observaciones ?? null,
+        },
+      });
+      antes += p.cantidad;
+    }
+    await tx.$executeRawUnsafe(
+      `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" + $1 WHERE "producto_id" = $2 AND "almacen_id" = $3`,
+      total, a.productoId, a.almacenId,
+    );
+    return total;
+  }
+
+  /** Pasa mercancía de un almacén a otro con sus lotes. Devuelve lo que se movió. */
+  async traspasar(
+    tx: Tx,
+    a: Omit<Base, 'almacenId' | 'tipo'> & { origenId: number; destinoId: number; cantidad: number; parcial?: boolean },
+  ): Promise<Porcion[]> {
+    if (a.origenId === a.destinoId) throw new BadRequestException('Los almacenes deben ser diferentes');
+    const comun = { productoId: a.productoId, referenciaTipo: a.referenciaTipo, referenciaId: a.referenciaId, usuarioId: a.usuarioId, observaciones: a.observaciones };
+    const porciones = await this.salida(tx, { ...comun, almacenId: a.origenId, tipo: 'TRASPASO_SALIDA', cantidad: a.cantidad, parcial: a.parcial });
+    await this.entrada(tx, { ...comun, almacenId: a.destinoId, tipo: 'TRASPASO_ENTRADA', porciones });
+    return porciones;
+  }
+}
+
+/** Siguiente folio PREFIJO-AAAAMM-000001 de una tabla con columna `folio`. */
+export async function siguienteFolio(delegate: { findFirst: (args: any) => Promise<{ folio: string } | null> }, prefijo: string) {
+  const hoy = new Date();
+  const base = `${prefijo}-${hoy.getFullYear()}${String(hoy.getMonth() + 1).padStart(2, '0')}-`;
+  const last = await delegate.findFirst({ where: { folio: { startsWith: base } }, orderBy: { id: 'desc' }, select: { folio: true } });
+  const n = last ? parseInt(last.folio.slice(base.length), 10) + 1 : 1;
+  return base + String(n).padStart(6, '0');
+}
+
+/** Fecha de negocio (AAAA-MM-DD) en la zona de la tienda, no en UTC. */
+export function hoyNegocio(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: process.env.TZ_NEGOCIO || 'America/Chihuahua' });
+}

@@ -14,8 +14,8 @@ export class AccountsReceivableService {
   // relacionada (venta.sucursalId siempre existe, a diferencia de CxP, ver
   // docs/vault/Decisiones/ADR-006-aislamiento-multi-tenant.md).
   async findAll(query: AccountsReceivableFilterDto, tenantId?: number | null) {
-    const page = query.page || 1;
-    const limit = query.limit || 20;
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 20;
     const skip = (page - 1) * limit;
 
     const where: any = {};

@@ -53,7 +53,7 @@ export class SeguridadService {
   async getAccessLog(query: { userId?: number; page?: number; limit?: number }) {
     const where: any = {};
     if (query.userId) where.usuarioId = +query.userId;
-    const page = query.page || 1; const limit = query.limit || 50;
+    const page = Number(query.page) || 1; const limit = Number(query.limit) || 50;
     const [data, total] = await Promise.all([
       this.prisma.accesoLog.findMany({ where, skip: (page - 1) * limit, take: limit, include: { usuario: { select: { username: true, nombre: true } } }, orderBy: { createdAt: 'desc' } }),
       this.prisma.accesoLog.count({ where }),

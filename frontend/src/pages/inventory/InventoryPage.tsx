@@ -111,7 +111,6 @@ export default function InventoryPage() {
               <select value={adjTipo} onChange={(e) => setAdjTipo(e.target.value)} className="input-field">
                 <option value="AJUSTE_POSITIVO">Entrada (Ajuste +)</option>
                 <option value="AJUSTE_NEGATIVO">Salida (Ajuste -)</option>
-                <option value="MERMA">Merma</option>
               </select>
               <input type="number" step="0.001" placeholder="Cantidad" value={adjCantidad} onChange={(e) => setAdjCantidad(e.target.value)} className="input-field" />
               <input type="text" placeholder="Observaciones" value={adjObs} onChange={(e) => setAdjObs(e.target.value)} className="input-field" />

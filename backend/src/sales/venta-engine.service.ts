@@ -69,13 +69,24 @@ export class VentaEngineService {
     return porciones;
   }
 
-  async registrar(dto: CreateSaleDto, userId: number, folio: string) {
+  /**
+   * Registra la venta. `almacenId` es de dónde sale la mercancía (por omisión, el
+   * id de la sucursal, como siempre lo hizo la caja); la ruta de reparto pasa la
+   * camioneta. Con `tx` corre dentro de la transacción de quien llama.
+   */
+  async registrar(
+    dto: CreateSaleDto,
+    userId: number,
+    folio: string,
+    opts: { almacenId?: number; tx?: Prisma.TransactionClient } = {},
+  ) {
     if (!dto.items?.length) throw new BadRequestException('La venta no tiene productos');
     const esCredito = dto.tipoVenta === 'CREDITO';
     if (esCredito && !dto.clienteId) throw new BadRequestException('La venta a crédito necesita un cliente');
     const pagos = (dto.pagos || []).filter((p) => Number(p.monto) > 0);
 
-    return this.prisma.$transaction(async (tx) => {
+    const almacenId = opts.almacenId ?? dto.sucursalId;
+    const run = async (tx: Prisma.TransactionClient) => {
       const config = await tx.configuracionGeneral.findFirst();
       const margenGeneral = Number(config?.margenMinimo ?? 0);
 
@@ -93,7 +104,7 @@ export class VentaEngineService {
 
         const [inv] = await tx.$queryRawUnsafe<any[]>(
           `SELECT * FROM "inventario" WHERE "producto_id" = $1 AND "almacen_id" = $2 FOR UPDATE`,
-          item.productoId, dto.sucursalId,
+          item.productoId, almacenId,
         );
         if (!inv || Number(inv.existencia_actual) < item.cantidad) {
           throw new BadRequestException(
@@ -108,7 +119,7 @@ export class VentaEngineService {
             `SELECT "id", "cantidad_actual", "costo_unitario" FROM "producto_lotes"
              WHERE "producto_id" = $1 AND "almacen_id" = $2 AND "estatus" = 'DISPONIBLE' AND "cantidad_actual" > 0
              ORDER BY "fecha_caducidad" ASC NULLS LAST, "fecha_ingreso" ASC, "id" ASC FOR UPDATE`,
-            item.productoId, dto.sucursalId,
+            item.productoId, almacenId,
           );
           porciones = VentaEngineService.repartirPeps(lotes, item.cantidad, costoBase);
         }
@@ -163,7 +174,7 @@ export class VentaEngineService {
 
           movimientos.push({
             productoId: item.productoId,
-            almacenId: dto.sucursalId,
+            almacenId,
             loteId: p.loteId,
             tipoMovimiento: 'SALIDA_VENTA',
             referenciaTipo: 'VENTA',
@@ -179,7 +190,7 @@ export class VentaEngineService {
 
         await tx.$executeRawUnsafe(
           `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" - $1 WHERE "producto_id" = $2 AND "almacen_id" = $3`,
-          item.cantidad, item.productoId, dto.sucursalId,
+          item.cantidad, item.productoId, almacenId,
         );
       }
 
@@ -293,6 +304,7 @@ export class VentaEngineService {
       }
 
       return { ...venta, cambio };
-    });
+    };
+    return opts.tx ? run(opts.tx) : this.prisma.$transaction(run);
   }
 }

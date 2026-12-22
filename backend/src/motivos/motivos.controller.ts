@@ -16,7 +16,7 @@ export class MotivosController {
 
   // Lectura abierta a cualquier usuario con sesión: la caja necesita la lista para cancelar o retirar.
   @Get()
-  @ApiOperation({ summary: 'Motivos por tipo (CANCELACION, DEVOLUCION, RETIRO, AJUSTE, MERMA, TRASPASO, VISITA)' })
+  @ApiOperation({ summary: 'Motivos por tipo (CANCELACION, DEVOLUCION, RETIRO, AJUSTE, MERMA, TRASPASO, VISITA, NO_ENTREGA)' })
   findAll(@Query('tipo') tipo?: string, @Query('todos') todos?: string) {
     return this.service.findAll(tipo, todos === 'true');
   }

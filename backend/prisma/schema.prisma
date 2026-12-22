@@ -87,6 +87,7 @@ enum TipoReferenciaMovimiento {
   AJUSTE
   MERMA
   DEVOLUCION
+  RUTA
 
   @@map("tipo_referencia_movimiento")
 }
@@ -149,6 +150,11 @@ model Almacen {
   solicitudes SolicitudCompra[]
   ordenesCompra OrdenCompra[]
   usuarios   Usuario[]        @relation("UsuarioAlmacen")
+  rutasVehiculo  Ruta[]       @relation("RutaVehiculo")
+  rutasOrigen    Ruta[]       @relation("RutaOrigen")
+  traspasosSalida  Traspaso[] @relation("TraspasoOrigen")
+  traspasosEntrada Traspaso[] @relation("TraspasoDestino")
+  mermas         Merma[]
 
   @@unique([sucursalId, codigo])
   @@map("almacenes")
@@ -330,6 +336,8 @@ model Producto {
   ordenesEcommerceDet   OrdenEcommerceDetalle[]
   remisionesDetalle     RemisionDetalle[]
   pedidosDetalle        PedidoDetalle[]
+  traspasosDetalle      TraspasoDetalle[]
+  mermas                Merma[]
 
   @@index([categoriaId])
   @@index([marcaId])
@@ -400,6 +408,9 @@ model Cliente {
   descuentoAplicado Decimal?  @db.Decimal(5, 2) @map("descuento_aplicado")
   ruta          String?       @db.VarChar(100)
   diaVisita     String?       @db.VarChar(20) @map("dia_visita")
+  // Vendedor que lo visita y su lugar en la ruta del día (Fase 2).
+  vendedorId    Int?          @map("vendedor_id")
+  ordenVisita   Int?          @map("orden_visita")
   latitud       Decimal?      @db.Decimal(10, 7)
   longitud      Decimal?      @db.Decimal(10, 7)
   estatus       EstatusGeneral @default(ACTIVO)
@@ -416,6 +427,9 @@ model Cliente {
   actividades      Actividad[]
   ordenesEcommerce OrdenEcommerce[]
   remisiones       Remision[]
+  vendedor         Usuario?   @relation("ClienteVendedor", fields: [vendedorId], references: [id])
+  paradasRuta      RutaParada[]
+  visitas          Visita[]
 
   @@index([estatus])
   @@index([rfc])
@@ -544,6 +558,10 @@ model Usuario {
   autorizacionesSolicitadas Autorizacion[] @relation("AutorizacionSolicita")
   autorizacionesOtorgadas   Autorizacion[] @relation("AutorizacionOtorga")
   accesos           AccesoLog[]
+  clientesAsignados Cliente[]         @relation("ClienteVendedor")
+  rutasChofer       Ruta[]            @relation("RutaChofer")
+  visitas           Visita[]          @relation("VisitaVendedor")
+  mermas            Merma[]           @relation("MermaUsuario")
 
   @@map("usuarios")
 }
@@ -957,6 +975,8 @@ model Pedido {
   vendedor  Usuario         @relation("PedidoVendedor", fields: [vendedorId], references: [id])
   sucursal  Sucursal        @relation(fields: [sucursalId], references: [id])
   detalles  PedidoDetalle[]
+  paradas   RutaParada[]
+  visitas   Visita[]
 
   @@index([estatus])
   @@index([vendedorId])
@@ -970,6 +990,9 @@ model PedidoDetalle {
   cantidad       Decimal @default(0) @db.Decimal(18, 4)
   precioUnitario Decimal @default(0) @db.Decimal(18, 2)
   subtotal       Decimal @default(0) @db.Decimal(18, 2)
+  // Reparto: lo que va en la camioneta y lo que ya se entregó (Fase 2).
+  cantidadEnTransito Decimal @default(0) @db.Decimal(18, 4) @map("cantidad_en_transito")
+  cantidadEntregada  Decimal @default(0) @db.Decimal(18, 4) @map("cantidad_entregada")
 
   pedido   Pedido   @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
   producto Producto @relation(fields: [productoId], references: [id])
@@ -2073,6 +2096,8 @@ model Motivo {
   id          Int      @id @default(autoincrement())
   tipo        String   @db.VarChar(20)
   descripcion String   @db.VarChar(150)
+  // Solo para mermas: si la causa se podía evitar (caducó, se maltrató) o no (robo, siniestro).
+  evitable    Boolean  @default(true)
   activo      Boolean  @default(true)
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
@@ -2099,4 +2124,153 @@ model Autorizacion {
 
   @@index([accion, createdAt])
   @@map("autorizaciones")
+}
+
+// ==================== FASE 2: REPARTO ====================
+// Ver docs/vault/Decisiones/ADR-012-fase-2-reparto.md
+
+// Ruta de reparto. La camioneta es un almacén de tipo VEHICULO: cargar es un
+// traspaso a ella, entregar es una venta desde ella y cerrar regresa el sobrante.
+model Ruta {
+  id                Int       @id @default(autoincrement())
+  folio             String    @unique @db.VarChar(30)
+  nombre            String    @db.VarChar(150)
+  fecha             DateTime  @db.Date
+  sucursalId        Int       @map("sucursal_id")
+  vehiculoAlmacenId Int       @map("vehiculo_almacen_id")
+  origenAlmacenId   Int       @map("origen_almacen_id")
+  choferId          Int?      @map("chofer_id")
+  estatus           String    @default("PLANEADA") @db.VarChar(20)
+  notas             String?   @db.Text
+  creadoPorId       Int       @map("creado_por_id")
+  cargadaAt         DateTime? @map("cargada_at") @db.Timestamptz()
+  cerradaAt         DateTime? @map("cerrada_at") @db.Timestamptz()
+  canceladaAt       DateTime? @map("cancelada_at") @db.Timestamptz()
+  canceladaPorId    Int?      @map("cancelada_por_id")
+  motivoCancelacion String?   @map("motivo_cancelacion") @db.Text
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  vehiculo Almacen      @relation("RutaVehiculo", fields: [vehiculoAlmacenId], references: [id])
+  origen   Almacen      @relation("RutaOrigen", fields: [origenAlmacenId], references: [id])
+  chofer   Usuario?     @relation("RutaChofer", fields: [choferId], references: [id])
+  paradas  RutaParada[]
+
+  @@index([estatus])
+  @@index([fecha])
+  @@map("rutas")
+}
+
+model RutaParada {
+  id          Int       @id @default(autoincrement())
+  rutaId      Int       @map("ruta_id")
+  pedidoId    Int       @map("pedido_id")
+  clienteId   Int       @map("cliente_id")
+  secuencia   Int       @default(0)
+  estatus     String    @default("PENDIENTE") @db.VarChar(20)
+  ventaId     Int?      @map("venta_id")
+  entregadoAt DateTime? @map("entregado_at") @db.Timestamptz()
+  recibio     String?   @db.VarChar(150)
+  motivoId    Int?      @map("motivo_id")
+  notas       String?   @db.Text
+
+  ruta    Ruta    @relation(fields: [rutaId], references: [id], onDelete: Cascade)
+  pedido  Pedido  @relation(fields: [pedidoId], references: [id])
+  cliente Cliente @relation(fields: [clienteId], references: [id])
+
+  @@index([rutaId])
+  @@index([pedidoId])
+  @@map("rutas_paradas")
+}
+
+// Traspaso con envío y recepción: sale del origen al enviar (PEPS) y entra al
+// destino con lo que de verdad llegó; la diferencia queda como faltante.
+model Traspaso {
+  id               Int       @id @default(autoincrement())
+  folio            String    @unique @db.VarChar(30)
+  almacenOrigenId  Int       @map("almacen_origen_id")
+  almacenDestinoId Int       @map("almacen_destino_id")
+  estatus          String    @default("ENVIADO") @db.VarChar(25)
+  motivoId         Int?      @map("motivo_id")
+  notas            String?   @db.Text
+  enviadoPorId     Int       @map("enviado_por_id")
+  enviadoAt        DateTime  @default(now()) @map("enviado_at") @db.Timestamptz()
+  recibidoPorId    Int?      @map("recibido_por_id")
+  recibidoAt       DateTime? @map("recibido_at") @db.Timestamptz()
+  notasRecepcion   String?   @map("notas_recepcion") @db.Text
+  canceladoPorId   Int?      @map("cancelado_por_id")
+  canceladoAt      DateTime? @map("cancelado_at") @db.Timestamptz()
+  motivoCancelacion String?  @map("motivo_cancelacion") @db.Text
+
+  origen   Almacen           @relation("TraspasoOrigen", fields: [almacenOrigenId], references: [id])
+  destino  Almacen           @relation("TraspasoDestino", fields: [almacenDestinoId], references: [id])
+  detalles TraspasoDetalle[]
+
+  @@index([estatus])
+  @@map("traspasos")
+}
+
+model TraspasoDetalle {
+  id               Int      @id @default(autoincrement())
+  traspasoId       Int      @map("traspaso_id")
+  productoId       Int      @map("producto_id")
+  cantidadEnviada  Decimal  @db.Decimal(18, 4) @map("cantidad_enviada")
+  cantidadRecibida Decimal? @db.Decimal(18, 4) @map("cantidad_recibida")
+  costoUnitario    Decimal  @default(0) @db.Decimal(18, 4) @map("costo_unitario")
+  // De qué lotes salió: [{numeroLote, cantidad, costo, fechaCaducidad, fechaIngreso}]
+  porciones        Json     @default("[]")
+
+  traspaso Traspaso @relation(fields: [traspasoId], references: [id], onDelete: Cascade)
+  producto Producto @relation(fields: [productoId], references: [id])
+
+  @@map("traspasos_detalles")
+}
+
+// Visita del vendedor a un cliente: con pedido o sin venta (con su motivo).
+model Visita {
+  id         Int      @id @default(autoincrement())
+  clienteId  Int      @map("cliente_id")
+  vendedorId Int      @map("vendedor_id")
+  fecha      DateTime @db.Date
+  pedidoId   Int?     @map("pedido_id")
+  motivoId   Int?     @map("motivo_id")
+  notas      String?  @db.Text
+  latitud    Decimal? @db.Decimal(10, 7)
+  longitud   Decimal? @db.Decimal(10, 7)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  cliente  Cliente @relation(fields: [clienteId], references: [id])
+  vendedor Usuario @relation("VisitaVendedor", fields: [vendedorId], references: [id])
+  pedido   Pedido? @relation(fields: [pedidoId], references: [id])
+
+  @@unique([clienteId, vendedorId, fecha])
+  @@index([vendedorId, fecha])
+  @@map("visitas")
+}
+
+// Merma: producto que se pierde (caducó, se maltrató, robo). Sale por PEPS y
+// solo se deshace cancelándola, que regresa la mercancía a sus lotes.
+model Merma {
+  id                Int       @id @default(autoincrement())
+  folio             String    @unique @db.VarChar(30)
+  productoId        Int       @map("producto_id")
+  almacenId         Int       @map("almacen_id")
+  cantidad          Decimal   @db.Decimal(18, 4)
+  costoTotal        Decimal   @default(0) @db.Decimal(18, 2) @map("costo_total")
+  motivoId          Int       @map("motivo_id")
+  notas             String?   @db.Text
+  estatus           String    @default("ACTIVA") @db.VarChar(20)
+  usuarioId         Int       @map("usuario_id")
+  fecha             DateTime  @default(now()) @db.Timestamptz()
+  canceladaPorId    Int?      @map("cancelada_por_id")
+  canceladaAt       DateTime? @map("cancelada_at") @db.Timestamptz()
+  motivoCancelacion String?   @map("motivo_cancelacion") @db.Text
+
+  producto Producto @relation(fields: [productoId], references: [id])
+  almacen  Almacen  @relation(fields: [almacenId], references: [id])
+  usuario  Usuario  @relation("MermaUsuario", fields: [usuarioId], references: [id])
+
+  @@index([fecha])
+  @@index([estatus])
+  @@map("mermas")
 }

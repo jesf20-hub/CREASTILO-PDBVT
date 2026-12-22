@@ -154,6 +154,7 @@ export default function WarehousesPage() {
                     <option value="ALMACEN">Almacén</option>
                     <option value="SUCURSAL">Sucursal</option>
                     <option value="BODEGA">Bodega</option>
+                    <option value="VEHICULO">Camioneta (reparto)</option>
                   </select>
                 </div>
                 <div className="col-span-2">

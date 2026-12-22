@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { InventoryService } from './inventory.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
+import { InventarioLotesService } from '../common/services/inventario-lotes.service';
 
 // Regresión: antes getInventory()/getMovements() solo filtraban por almacenId si
 // el cliente lo mandaba explícitamente — nunca por el tenant del usuario. Ver
@@ -21,6 +22,7 @@ describe('InventoryService — aislamiento por tenant', () => {
       providers: [
         InventoryService,
         TenantScopeService,
+        InventarioLotesService,
         { provide: PrismaService, useValue: mockPrisma },
       ],
     }).compile();

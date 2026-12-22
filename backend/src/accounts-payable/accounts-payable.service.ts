@@ -14,8 +14,8 @@ export class AccountsPayableService {
   // facturas OCR de un usuario sin sucursal asignada) se quedan sin atribuir y,
   // por diseño, invisibles para usuarios acotados por tenant. Ver ADR-007.
   async findAll(query: { page?: number; limit?: number; proveedorId?: number; estatus?: string }, tenantId?: number | null) {
-    const page = query.page || 1;
-    const limit = query.limit || 20;
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 20;
     const skip = (page - 1) * limit;
 
     const where: any = {};

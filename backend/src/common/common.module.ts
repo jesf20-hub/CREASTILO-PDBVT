@@ -6,6 +6,7 @@ import { AuditInterceptor } from './interceptors/audit.interceptor';
 import { CacheService } from './services/cache.service';
 import { TenantScopeService } from './services/tenant-scope.service';
 import { SupervisorService } from './services/supervisor.service';
+import { InventarioLotesService } from './services/inventario-lotes.service';
 
 @Global()
 @Module({
@@ -13,10 +14,11 @@ import { SupervisorService } from './services/supervisor.service';
     CacheService,
     TenantScopeService,
     SupervisorService,
+    InventarioLotesService,
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],
-  exports: [CacheService, TenantScopeService, SupervisorService],
+  exports: [CacheService, TenantScopeService, SupervisorService, InventarioLotesService],
 })
 export class CommonModule {}

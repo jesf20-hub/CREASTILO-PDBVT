@@ -11,6 +11,7 @@ const ESTATUS_COLORS: Record<string, string> = {
   CONVERTIDO: 'bg-green-100 text-green-800',
   CANCELADO: 'bg-red-100 text-red-800',
   ENTREGADO: 'bg-purple-100 text-purple-800',
+  ENTREGADO_PARCIAL: 'bg-orange-100 text-orange-800',
 };
 
 export default function PedidosPage() {
@@ -55,6 +56,7 @@ export default function PedidosPage() {
           <option value="EN_RUTA">En Ruta</option>
           <option value="CONVERTIDO">Convertido</option>
           <option value="ENTREGADO">Entregado</option>
+          <option value="ENTREGADO_PARCIAL">Entregado parcial</option>
           <option value="CANCELADO">Cancelado</option>
         </select>
         {user?.roles?.some((r: any) => r.nombre?.toLowerCase() === 'admin' || r.nivel <= 1) && (
@@ -96,7 +98,8 @@ export default function PedidosPage() {
                   <td className="px-4 py-3 text-right text-gray-500">{p.fechaEntrega ? new Date(p.fechaEntrega).toLocaleDateString() : '-'}</td>
                   <td className="px-4 py-3 text-center">
                     <div className="flex items-center justify-center gap-1">
-                      {p.estatus !== 'CONVERTIDO' && p.estatus !== 'CANCELADO' && (
+                      {/* Los pedidos en reparto se venden al entregarlos (Rutas de reparto). */}
+                      {p.estatus === 'PENDIENTE' && (
                         <button
                           onClick={() => { if (confirm('¿Convertir pedido a venta?')) convertirMutation.mutate(p.id); }}
                           className="p-1.5 rounded hover:bg-green-100 text-green-600"

@@ -125,7 +125,7 @@ ${venta.pagos?.map((p:any)=>`<div>${p.metodoPago}: $${p.monto}</div>`).join('')|
   // ==================== CORTES DE CAJA ====================
 
   async listarCortes(query: any, tenantId?: number | null) {
-    const page = query.page || 1; const limit = query.limit || 20;
+    const page = Number(query.page) || 1; const limit = Number(query.limit) || 20;
     const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
     const where: any = {};
     this.tenantScope.applyScope(where, sucursalIds);

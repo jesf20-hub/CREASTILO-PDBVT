@@ -148,7 +148,9 @@ async function main() {
   const recursos = ['dashboard', 'sales', 'products', 'purchases', 'inventory', 'clients', 'providers',
     'accounts_receivable', 'accounts_payable', 'users', 'roles', 'reports', 'audit', 'cfdi',
     'warehouses', 'cortes', 'commissions', 'promotions', 'catalog', 'configuracion', 'cotizaciones',
-    'devoluciones', 'backup', 'workflow', 'notifications', 'tenant', 'motivos'];
+    'devoluciones', 'backup', 'workflow', 'notifications', 'tenant', 'motivos',
+    // Fase 2 (reparto): ADR-012
+    'rutas', 'visitas', 'mermas'];
   const acciones = ['read', 'create', 'update', 'delete'];
   const permisosCreados: any[] = [];
   for (const recurso of recursos) {
@@ -168,6 +170,8 @@ async function main() {
     { nombre: 'purchases.receive', recurso: 'purchases', accion: 'receive' },
     { nombre: 'inventory.adjust', recurso: 'inventory', accion: 'adjust' },
     { nombre: 'inventory.transfer', recurso: 'inventory', accion: 'transfer' },
+    // Entregar en la parada (o marcarla no entregada): el chofer, sin poder planear rutas.
+    { nombre: 'rutas.deliver', recurso: 'rutas', accion: 'deliver' },
     { nombre: 'cortes.close', recurso: 'cortes', accion: 'close' },
     { nombre: 'cfdi.stamp', recurso: 'cfdi', accion: 'stamp' },
     { nombre: 'cfdi.cancel', recurso: 'cfdi', accion: 'cancel' },
@@ -259,6 +263,7 @@ async function main() {
     MERMA: ['Producto dañado', 'Producto caducado', 'Robo o faltante'],
     TRASPASO: ['Reabasto de sucursal', 'Devolución a bodega'],
     VISITA: ['Cliente cerrado', 'Tiene mercancía', 'Sin dinero', 'No estaba el encargado'],
+    NO_ENTREGA: ['Cliente cerrado', 'Rechazó la mercancía', 'No tenía para pagar', 'No se encontró el domicilio'],
   };
   let motivosCreados = 0;
   for (const [tipo, lista] of Object.entries(motivosBase)) {
@@ -267,6 +272,8 @@ async function main() {
       motivosCreados++;
     }
   }
+  // Mermas que no dependen de la tienda (no se podían evitar).
+  await prisma.motivo.updateMany({ where: { tipo: 'MERMA', descripcion: 'Robo o faltante' }, data: { evitable: false } });
   console.log(`  Motivos: ${motivosCreados}`);
 
 

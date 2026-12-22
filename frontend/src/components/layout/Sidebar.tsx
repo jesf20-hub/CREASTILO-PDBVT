@@ -6,7 +6,7 @@ import {
   Percent, Gift, Tag, Ruler, Building2, CalendarClock, Database, Key,
   FileSpreadsheet, Undo2, HardDrive, FileText, Target, Bell, Calendar,
   Globe,   PieChart, XCircle, Moon, Sun, UserCircle, ArrowRightLeft, Brain,
-  GitBranch, Mail, Scan, Map, ListChecks, ShieldCheck,
+  GitBranch, Mail, Scan, Map, ListChecks, ShieldCheck, CalendarCheck, Trash2,
 } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { useAuthStore } from '@/stores/authStore';
@@ -38,7 +38,9 @@ const sections: Section[] = [
     items: [
       { to: '/sales/history', icon: Receipt, label: 'Historial Ventas', permiso: 'sales.read' },
       { to: '/pedidos', icon: ClipboardList, label: 'Pedidos (Pre-Venta)', permiso: 'sales.read' },
-      { to: '/rutas', icon: Map, label: 'Rutas de Reparto', permiso: 'sales.read' },
+      { to: '/reparto', icon: Truck, label: 'Rutas de reparto', permiso: 'rutas.read' },
+      { to: '/visitas', icon: CalendarCheck, label: 'Visitas', permiso: 'visitas.read' },
+      { to: '/rutas', icon: Map, label: 'Mapa de clientes', permiso: 'sales.read' },
       { to: '/sales/remisiones', icon: Truck, label: 'Remisiones', permiso: 'remisiones.read' },
       {
         icon: FileText, label: 'Facturación',
@@ -90,6 +92,7 @@ const sections: Section[] = [
           { to: '/inventory', icon: ClipboardList, label: 'Existencias', permiso: 'inventory.read' },
           { to: '/inventory/movements', icon: BarChart3, label: 'Movimientos', permiso: 'inventory.movements' },
           { to: '/inventory/transfers', icon: ArrowRightLeft, label: 'Traspasos', permiso: 'inventory.transfer' },
+          { to: '/inventory/mermas', icon: Trash2, label: 'Mermas', permiso: 'mermas.read' },
           { to: '/inventory/lotes', icon: CalendarClock, label: 'Lotes/Caducidades', permiso: 'inventory.lotes' },
         ],
       },
