@@ -36,6 +36,28 @@ describe('VentaEngineService', () => {
     });
   });
 
+  describe('validarPaquete (Fase 4, ADR-014)', () => {
+    const d = (x: string) => new Date(x + 'T00:00:00Z');
+    const p = { descripcionCorta: 'Despensa', paqueteDesde: d('2026-12-01'), paqueteHasta: d('2026-12-31'), paqueteMaxPorVenta: 2 };
+    it('dentro de la vigencia y del máximo pasa', () => {
+      expect(() => VentaEngineService.validarPaquete(p, 3, 2, '2026-12-22')).not.toThrow();
+    });
+    it('antes de empezar o después de terminar no se vende', () => {
+      expect(() => VentaEngineService.validarPaquete(p, 3, 1, '2026-11-30')).toThrow(/empieza a venderse el 01\/12\/2026/);
+      expect(() => VentaEngineService.validarPaquete(p, 3, 1, '2027-01-01')).toThrow(/ya no está vigente/);
+    });
+    it('el último día todavía vale', () => {
+      expect(() => VentaEngineService.validarPaquete(p, 3, 1, '2026-12-31')).not.toThrow();
+    });
+    it('respeta el máximo por venta sumando todos los renglones', () => {
+      expect(() => VentaEngineService.validarPaquete(p, 3, 3, '2026-12-22')).toThrow(/como máximo 2/);
+    });
+    it('sin vigencia ni máximo sólo pide componentes', () => {
+      expect(() => VentaEngineService.validarPaquete({ descripcionCorta: 'X' }, 1, 100, '2026-12-22')).not.toThrow();
+      expect(() => VentaEngineService.validarPaquete({ descripcionCorta: 'X' }, 0, 1, '2026-12-22')).toThrow(BadRequestException);
+    });
+  });
+
   describe('precioMinimo', () => {
     it('con margen 0 el mínimo es el costo (no vender abajo del costo)', () => {
       expect(VentaEngineService.precioMinimo(80, 0)).toBe(80);

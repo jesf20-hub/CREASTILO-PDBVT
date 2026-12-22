@@ -2,6 +2,7 @@ import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { productsApi } from '@/services/api';
 import { ArrowLeft, Package } from 'lucide-react';
+import PaqueteCard from './PaqueteCard';
 
 export default function ProductDetailPage() {
   const { id } = useParams();
@@ -42,12 +43,14 @@ export default function ProductDetailPage() {
           <div className="border-t pt-4">
             <h3 className="font-semibold mb-3">Precios</h3>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="p-3 bg-gray-50 rounded-lg"><label className="text-xs text-gray-500">Compra</label><p className="text-lg font-bold">${Number(product.precioCompra).toFixed(2)}</p></div>
-              <div className="p-3 bg-green-50 rounded-lg"><label className="text-xs text-gray-500">Menudeo</label><p className="text-lg font-bold text-green-700">${Number(product.precioMenudeo).toFixed(2)}</p></div>
-              <div className="p-3 bg-blue-50 rounded-lg"><label className="text-xs text-gray-500">Mayoreo</label><p className="text-lg font-bold text-blue-700">${Number(product.precioMayoreo || 0).toFixed(2)}</p></div>
-              <div className="p-3 bg-purple-50 rounded-lg"><label className="text-xs text-gray-500">Distribuidor</label><p className="text-lg font-bold text-purple-700">${Number(product.precioDistribuidor || 0).toFixed(2)}</p></div>
+              <div className="p-3 bg-gray-50 dark:bg-gray-700 rounded-lg"><label className="text-xs text-gray-500">Compra</label><p className="text-lg font-bold">${Number(product.precioCompra).toFixed(2)}</p></div>
+              <div className="p-3 bg-green-50 dark:bg-green-900/30 rounded-lg"><label className="text-xs text-gray-500">Menudeo</label><p className="text-lg font-bold text-green-700">${Number(product.precioMenudeo).toFixed(2)}</p></div>
+              <div className="p-3 bg-blue-50 dark:bg-blue-900/30 rounded-lg"><label className="text-xs text-gray-500">Mayoreo</label><p className="text-lg font-bold text-blue-700">${Number(product.precioMayoreo || 0).toFixed(2)}</p></div>
+              <div className="p-3 bg-purple-50 dark:bg-purple-900/30 rounded-lg"><label className="text-xs text-gray-500">Distribuidor</label><p className="text-lg font-bold text-purple-700">${Number(product.precioDistribuidor || 0).toFixed(2)}</p></div>
             </div>
           </div>
+
+          <PaqueteCard productoId={product.id} precioPaquete={Number(product.precioMenudeo)} />
         </div>
 
         <div className="space-y-6">
@@ -56,7 +59,7 @@ export default function ProductDetailPage() {
             {product.inventario?.length > 0 ? (
               <div className="space-y-3">
                 {product.inventario.map((inv: any) => (
-                  <div key={inv.id} className="p-3 bg-gray-50 rounded-lg">
+                  <div key={inv.id} className="p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
                     <p className="text-sm font-medium">{inv.almacen?.nombre}</p>
                     <div className="flex justify-between mt-1">
                       <span className="text-sm text-gray-500">Actual: <strong>{Number(inv.existenciaActual).toFixed(0)}</strong></span>
@@ -73,7 +76,7 @@ export default function ProductDetailPage() {
             {product.lotes?.length > 0 ? (
               <div className="space-y-2">
                 {product.lotes.map((lote: any) => (
-                  <div key={lote.id} className="text-sm p-2 bg-gray-50 rounded flex justify-between">
+                  <div key={lote.id} className="text-sm p-2 bg-gray-50 dark:bg-gray-700 rounded flex justify-between">
                     <span className="font-mono">{lote.numeroLote}</span>
                     <span>{Number(lote.cantidadActual).toFixed(0)} uds</span>
                     {lote.fechaCaducidad && <span className={new Date(lote.fechaCaducidad) < new Date() ? 'text-red-600' : 'text-gray-500'}>{new Date(lote.fechaCaducidad).toLocaleDateString()}</span>}

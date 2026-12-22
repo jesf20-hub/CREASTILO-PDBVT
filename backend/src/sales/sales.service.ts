@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { almacenDeVenta, regresarDetalle } from './inventario-venta';
 import { NotificationsGateway } from '../websockets/websockets.gateway';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { SupervisorService } from '../common/services/supervisor.service';
@@ -117,48 +118,20 @@ export class SalesService {
       if (!venta) throw new NotFoundException('Venta no encontrada');
       if (venta.estatus === 'CANCELADA') throw new BadRequestException('Venta ya cancelada');
 
+      // Regresa al almacén del que salió (la camioneta en reparto); un paquete regresa sus componentes.
+      // Lo ya devuelto regresó al inventario con su devolución: sólo falta el resto.
+      const almacenId = almacenDeVenta(venta);
+      const previas = await tx.devolucionDetalle.findMany({
+        where: { ventaDetalle: { ventaId: id }, devolucion: { estatus: { not: 'CANCELADA' } } },
+        select: { ventaDetalleId: true, cantidad: true },
+      });
+      const devuelto = new Map<number, number>();
+      for (const p of previas) devuelto.set(p.ventaDetalleId, (devuelto.get(p.ventaDetalleId) ?? 0) + Number(p.cantidad));
       for (const detalle of venta.detalles) {
-        const [inv] = await tx.$queryRawUnsafe<any[]>(
-          `SELECT * FROM "inventario" WHERE "producto_id" = $1 AND "almacen_id" = $2 FOR UPDATE`,
-          detalle.productoId, venta.sucursalId
-        );
-        const existAct = Number(inv?.existencia_actual || 0);
-
-        if (detalle.loteId) {
-          const [lote] = await tx.$queryRawUnsafe<any[]>(
-            `SELECT * FROM "producto_lotes" WHERE "id" = $1 FOR UPDATE`,
-            detalle.loteId
-          );
-          if (lote) {
-            await tx.$executeRawUnsafe(
-              `UPDATE "producto_lotes" SET "cantidad_actual" = "cantidad_actual" + $1 WHERE "id" = $2`,
-              Number(detalle.cantidad), detalle.loteId
-            );
-          }
-        }
-
-        await tx.movimientoInventario.create({
-          data: {
-            productoId: detalle.productoId,
-            almacenId: venta.sucursalId,
-            loteId: detalle.loteId,
-            tipoMovimiento: 'DEVOLUCION_VENTA',
-            referenciaTipo: 'VENTA',
-            referenciaId: id,
-            cantidad: detalle.cantidad.toNumber(),
-            costoUnitario: detalle.costoUnitario || 0,
-            costoTotal: (detalle.costoUnitario?.toNumber() || 0) * detalle.cantidad.toNumber(),
-            existenciaAntes: existAct,
-            existenciaDespues: existAct + detalle.cantidad.toNumber(),
-            usuarioId: userId,
-            observaciones: `Cancelación venta ${venta.folio}`,
-          },
+        await regresarDetalle(tx, {
+          detalle, cantidad: Number(detalle.cantidad) - (devuelto.get(detalle.id) ?? 0), almacenId, userId,
+          referenciaTipo: 'VENTA', referenciaId: id, observaciones: `Cancelación venta ${venta.folio}`,
         });
-
-        await tx.$executeRawUnsafe(
-          `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" + $1 WHERE "producto_id" = $2 AND "almacen_id" = $3`,
-          Number(detalle.cantidad), detalle.productoId, venta.sucursalId
-        );
       }
 
       if (venta.tipoVenta === 'CREDITO') {

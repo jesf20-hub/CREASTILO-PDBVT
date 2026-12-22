@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { almacenDeVenta, regresarDetalle } from '../sales/inventario-venta';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { aColumna, c, hoy, p } from '../common/utils/fechas';
 
@@ -101,24 +102,15 @@ export class DevolucionesService {
         include: { detalles: true },
       });
 
+      // Antes se sumaba a la sucursal sin movimiento ni lote; ahora regresa al almacén de la
+      // venta, a su lote, y un paquete regresa sus componentes (ADR-014).
       for (const item of detallesData) {
-        await tx.inventario.upsert({
-          where: { productoId_almacenId: { productoId: item.productoId, almacenId: venta.sucursalId } },
-          create: {
-            productoId: item.productoId,
-            almacenId: venta.sucursalId,
-            existenciaActual: item.cantidad,
-            ultimoCosto: item.precioUnitario,
-          },
-          update: { existenciaActual: { increment: item.cantidad } },
+        const detalle = venta.detalles.find((d) => d.id === item.ventaDetalleId)!;
+        await regresarDetalle(tx, {
+          detalle, cantidad: Number(item.cantidad), almacenId: almacenDeVenta(venta), userId,
+          referenciaTipo: 'DEVOLUCION', referenciaId: dev.id,
+          observaciones: `Devolución ${dev.folio} de la venta ${venta.folio}`,
         });
-
-        if (item.loteId) {
-          await tx.productoLote.update({
-            where: { id: item.loteId },
-            data: { cantidadActual: { increment: item.cantidad } },
-          });
-        }
       }
 
       // Venta a crédito: la devolución baja primero lo que el cliente todavía debe de esa

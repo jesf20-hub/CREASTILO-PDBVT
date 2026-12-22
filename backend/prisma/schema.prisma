@@ -307,6 +307,10 @@ model Producto {
   fraccionUnidadId           Int?           @map("fraccion_unidad_id")
   fraccionCantidad           Decimal?       @map("fraccion_cantidad") @db.Decimal(18, 4)
   esCompuesto                Boolean        @default(false) @map("es_compuesto")
+  // Paquete (esCompuesto): vigencia y máximo por venta (Fase 4, ADR-014).
+  paqueteDesde               DateTime?      @map("paquete_desde") @db.Date
+  paqueteHasta               DateTime?      @map("paquete_hasta") @db.Date
+  paqueteMaxPorVenta         Decimal?       @map("paquete_max_por_venta") @db.Decimal(18, 3)
   aplicaLote                 Boolean        @default(false) @map("aplica_lote")
   aplicaCaducidad            Boolean        @default(false) @map("aplica_caducidad")
   estatus                    EstatusGeneral @default(ACTIVO)
@@ -340,6 +344,7 @@ model Producto {
   mermas               Merma[]
   listaPrecioItems     ListaPrecioItem[]
   cambiosPrecio        CambioPrecio[]
+  componentesVendidos  VentaDetalleComponente[]
 
   @@index([categoriaId])
   @@index([marcaId])
@@ -620,6 +625,7 @@ model ProductoLote {
   almacen       Almacen                @relation(fields: [almacenId], references: [id])
   movimientos   MovimientoInventario[]
   ventasDetalle VentaDetalle[]
+  componentesVendidos VentaDetalleComponente[]
 
   @@unique([productoId, almacenId, numeroLote])
   @@index([estatus])
@@ -876,6 +882,8 @@ model Venta {
   id                  Int       @id @default(autoincrement())
   folio               String    @unique @db.VarChar(30)
   sucursalId          Int       @map("sucursal_id")
+  // Almacén del que salió la mercancía (la camioneta en reparto). Null en ventas viejas: la sucursal.
+  almacenId           Int?      @map("almacen_id")
   clienteId           Int?      @map("cliente_id")
   usuarioId           Int       @map("usuario_id")
   tipoVenta           TipoVenta @default(CONTADO) @map("tipo_venta")
@@ -936,6 +944,7 @@ model VentaDetalle {
   producto            Producto            @relation(fields: [productoId], references: [id])
   lote                ProductoLote?       @relation(fields: [loteId], references: [id])
   devolucionesDetalle DevolucionDetalle[]
+  componentes         VentaDetalleComponente[]
 
   @@index([ventaId])
   @@index([productoId])
@@ -2563,4 +2572,22 @@ model CambioPrecio {
   @@index([productoId, createdAt])
   @@index([createdAt])
   @@map("cambios_precio")
+}
+
+/// Lo que salió de cada componente al vender un paquete (Fase 4, ADR-014). Cantidad total
+/// del renglón; cancelar o devolver regresa la parte proporcional a los mismos lotes.
+model VentaDetalleComponente {
+  id             Int      @id @default(autoincrement())
+  ventaDetalleId Int      @map("venta_detalle_id")
+  productoId     Int      @map("producto_id")
+  loteId         Int?     @map("lote_id")
+  cantidad       Decimal  @db.Decimal(18, 4)
+  costoUnitario  Decimal  @default(0) @map("costo_unitario") @db.Decimal(18, 4)
+
+  ventaDetalle VentaDetalle  @relation(fields: [ventaDetalleId], references: [id], onDelete: Cascade)
+  producto     Producto      @relation(fields: [productoId], references: [id])
+  lote         ProductoLote? @relation(fields: [loteId], references: [id])
+
+  @@index([ventaDetalleId])
+  @@map("ventas_detalle_componentes")
 }

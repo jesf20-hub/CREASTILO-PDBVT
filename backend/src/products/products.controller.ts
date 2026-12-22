@@ -3,6 +3,8 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ProductsService } from './products.service';
 import { BarcodeService } from './barcode.service';
 import { PriceService } from './price.service';
+import { PaqueteService } from './paquete.service';
+import { GuardarPaqueteDto } from './dto/paquete.dto';
 import { CreateProductDto, UpdateProductDto, ProductFilterDto } from './dto/create-product.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
@@ -22,6 +24,7 @@ export class ProductsController {
     private readonly productsService: ProductsService,
     private readonly barcodeService: BarcodeService,
     private readonly priceService: PriceService,
+    private readonly paqueteService: PaqueteService,
   ) {}
 
   @Get()
@@ -135,6 +138,21 @@ export class ProductsController {
   @ApiOperation({ summary: 'Actualizar producto' })
   async update(@Param('id') id: string, @Body() dto: UpdateProductDto, @CurrentUser('id') userId: number) {
     return this.productsService.update(+id, dto, userId);
+  }
+
+  @Get(':id/paquete')
+  @Permissions('products.read')
+  @ApiOperation({ summary: 'Componentes, vigencia y máximo por venta de un paquete' })
+  async paquete(@Param('id') id: string) {
+    return this.paqueteService.obtener(+id);
+  }
+
+  @Put(':id/paquete')
+  @Permissions('products.update')
+  @Audit('PRODUCTO', 'EDITAR_PAQUETE', 'INFO')
+  @ApiOperation({ summary: 'Guardar los componentes de un paquete (vacío: deja de ser paquete)' })
+  async guardarPaquete(@Param('id') id: string, @Body() dto: GuardarPaqueteDto) {
+    return this.paqueteService.guardar(+id, dto);
   }
 
   @Post(':id/image')

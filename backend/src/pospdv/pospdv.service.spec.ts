@@ -101,6 +101,8 @@ describe('PospdvService — caja', () => {
           update: jest.fn(),
         },
         devolucionDetalle: { findMany: jest.fn().mockResolvedValue([]) },
+        ventaDetalleComponente: { findMany: jest.fn().mockResolvedValue([]) },
+        inventario: { upsert: jest.fn() },
         $queryRawUnsafe: jest.fn().mockResolvedValue([{ existencia_actual: 4 }]),
         $executeRawUnsafe: jest.fn(),
         movimientoInventario: { create: jest.fn() },

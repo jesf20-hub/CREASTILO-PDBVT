@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { almacenDeVenta, regresarDetalle } from '../sales/inventario-venta';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { SupervisorService } from '../common/services/supervisor.service';
 import { VentaEngineService } from '../sales/venta-engine.service';
@@ -37,7 +38,7 @@ export class PospdvService {
       },
       select: {
         id: true, codigoInterno: true, codigoBarras: true, descripcionCorta: true,
-        precioMenudeo: true, precioMayoreo: true, iva: true,
+        precioMenudeo: true, precioMayoreo: true, iva: true, esCompuesto: true,
         inventario: { select: { existenciaActual: true }, where: { almacenId: 1 } },
       },
       take: 20,
@@ -438,30 +439,10 @@ ${venta.pagos?.map((p:any)=>`<div>${p.metodoPago}: $${p.monto}</div>`).join('')|
             precioUnitario: d.precioUnitario, subtotal: sub, iva: ivaLinea, total: sub + ivaLinea,
           });
 
-          const [inv] = await tx.$queryRawUnsafe<any[]>(
-            `SELECT "existencia_actual" FROM "inventario" WHERE "producto_id" = $1 AND "almacen_id" = $2 FOR UPDATE`,
-            d.productoId, venta.sucursalId,
-          );
-          const antes = Number(inv?.existencia_actual ?? 0);
-          await tx.$executeRawUnsafe(
-            `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" + $1 WHERE "producto_id" = $2 AND "almacen_id" = $3`,
-            cant, d.productoId, venta.sucursalId,
-          );
-          if (d.loteId) {
-            await tx.$executeRawUnsafe(
-              `UPDATE "producto_lotes" SET "cantidad_actual" = "cantidad_actual" + $1 WHERE "id" = $2`,
-              cant, d.loteId,
-            );
-          }
-          await tx.movimientoInventario.create({
-            data: {
-              productoId: d.productoId, almacenId: venta.sucursalId, loteId: d.loteId,
-              tipoMovimiento: 'DEVOLUCION_VENTA', referenciaTipo: 'DEVOLUCION', referenciaId: venta.id,
-              cantidad: cant, costoUnitario: d.costoUnitario ?? 0,
-              costoTotal: Number(d.costoUnitario ?? 0) * cant,
-              existenciaAntes: antes, existenciaDespues: antes + cant,
-              usuarioId: userId, observaciones: `Devolución ${folio} de la venta ${venta.folio}`,
-            },
+          await regresarDetalle(tx, {
+            detalle: d, cantidad: cant, almacenId: almacenDeVenta(venta), userId,
+            referenciaTipo: 'DEVOLUCION', referenciaId: venta.id,
+            observaciones: `Devolución ${folio} de la venta ${venta.folio}`,
           });
         }
       }

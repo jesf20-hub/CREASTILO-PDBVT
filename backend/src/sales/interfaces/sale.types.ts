@@ -9,6 +9,8 @@ export interface DetalleCreateInput {
   total: number;
   costoUnitario: number;
   utilidad: number;
+  /** Paquete: lo que salió de cada componente (ADR-014). */
+  componentes?: { create: { productoId: number; loteId: number | null; cantidad: number; costoUnitario: number }[] };
 }
 
 export interface SalesQuery {

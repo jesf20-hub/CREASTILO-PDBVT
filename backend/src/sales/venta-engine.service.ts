@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SupervisorService } from '../common/services/supervisor.service';
 import { CreateSaleDto } from './dto/sale.dto';
 import { DetalleCreateInput } from './interfaces/sale.types';
+import { diaDeColumna, hoy } from '../common/utils/fechas';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -70,6 +71,102 @@ export class VentaEngineService {
   }
 
   /**
+   * Revisa que un paquete se pueda vender hoy (ADR-014), como el ComboService del CRM:
+   * dentro de su vigencia, sin pasar del máximo por venta y con componentes.
+   */
+  static validarPaquete(
+    paquete: { descripcionCorta: string; paqueteDesde?: Date | null; paqueteHasta?: Date | null; paqueteMaxPorVenta?: unknown },
+    componentes: number,
+    cantidadEnLaVenta: number,
+    dia: string,
+  ) {
+    const nombre = paquete.descripcionCorta;
+    const fmt = (d: Date) => diaDeColumna(d).split('-').reverse().join('/');
+    if (paquete.paqueteDesde && dia < diaDeColumna(paquete.paqueteDesde)) {
+      throw new BadRequestException(`El paquete "${nombre}" empieza a venderse el ${fmt(paquete.paqueteDesde)}`);
+    }
+    if (paquete.paqueteHasta && dia > diaDeColumna(paquete.paqueteHasta)) {
+      throw new BadRequestException(`El paquete "${nombre}" ya no está vigente (terminó el ${fmt(paquete.paqueteHasta)})`);
+    }
+    const max = paquete.paqueteMaxPorVenta != null ? Number(paquete.paqueteMaxPorVenta) : null;
+    if (max !== null && cantidadEnLaVenta > max + 1e-9) {
+      throw new BadRequestException(`Del paquete "${nombre}" se venden como máximo ${max} por venta`);
+    }
+    if (componentes === 0) throw new BadRequestException(`El paquete "${nombre}" no tiene productos`);
+  }
+
+  /**
+   * Saca `cantidad` de un producto del almacén: bloquea su existencia, reparte por PEPS
+   * entre lotes, descuenta y anota el movimiento de cada porción (referenciaId se pone al
+   * crear la venta).
+   */
+  private async sacar(
+    tx: Prisma.TransactionClient,
+    productoId: number,
+    cantidad: number,
+    almacenId: number,
+    userId: number,
+    movimientos: Prisma.MovimientoInventarioUncheckedCreateInput[],
+    observaciones?: string,
+  ): Promise<Porcion[]> {
+    const producto = await tx.producto.findUnique({ where: { id: productoId }, select: { descripcionCorta: true, aplicaLote: true, esCompuesto: true } });
+    if (!producto) throw new NotFoundException(`Producto ${productoId} no encontrado`);
+    if (producto.esCompuesto) throw new BadRequestException(`${producto.descripcionCorta} es un paquete: no puede ser componente de otro paquete`);
+    const [inv] = await tx.$queryRawUnsafe<any[]>(
+      `SELECT * FROM "inventario" WHERE "producto_id" = $1 AND "almacen_id" = $2 FOR UPDATE`,
+      productoId, almacenId,
+    );
+    if (!inv || Number(inv.existencia_actual) < cantidad - 1e-9) {
+      throw new BadRequestException(
+        `Stock insuficiente: ${producto.descripcionCorta}. Disponible: ${inv ? Number(inv.existencia_actual) : 0}${observaciones ? ` (${observaciones})` : ''}`,
+      );
+    }
+    const costoBase = Number(inv.ultimo_costo) || Number(inv.costo_promedio) || 0;
+
+    let porciones: Porcion[] = [{ loteId: null, cantidad, costo: costoBase }];
+    if (producto.aplicaLote) {
+      const lotes = await tx.$queryRawUnsafe<any[]>(
+        `SELECT "id", "cantidad_actual", "costo_unitario" FROM "producto_lotes"
+         WHERE "producto_id" = $1 AND "almacen_id" = $2 AND "estatus" = 'DISPONIBLE' AND "cantidad_actual" > 0
+         ORDER BY "fecha_caducidad" ASC NULLS LAST, "fecha_ingreso" ASC, "id" ASC FOR UPDATE`,
+        productoId, almacenId,
+      );
+      porciones = VentaEngineService.repartirPeps(lotes, cantidad, costoBase);
+    }
+
+    const existencia = Number(inv.existencia_actual);
+    let vendido = 0;
+    for (const p of porciones) {
+      if (p.loteId) {
+        await tx.$executeRawUnsafe(
+          `UPDATE "producto_lotes" SET "cantidad_actual" = "cantidad_actual" - $1 WHERE "id" = $2`,
+          p.cantidad, p.loteId,
+        );
+      }
+      movimientos.push({
+        productoId,
+        almacenId,
+        loteId: p.loteId,
+        tipoMovimiento: 'SALIDA_VENTA',
+        referenciaTipo: 'VENTA',
+        cantidad: p.cantidad,
+        costoUnitario: p.costo,
+        costoTotal: p.costo * p.cantidad,
+        existenciaAntes: existencia - vendido,
+        existenciaDespues: existencia - vendido - p.cantidad,
+        usuarioId: userId,
+        ...(observaciones ? { observaciones } : {}),
+      });
+      vendido += p.cantidad;
+    }
+    await tx.$executeRawUnsafe(
+      `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" - $1 WHERE "producto_id" = $2 AND "almacen_id" = $3`,
+      cantidad, productoId, almacenId,
+    );
+    return porciones;
+  }
+
+  /**
    * Registra la venta. `almacenId` es de dónde sale la mercancía (por omisión, el
    * id de la sucursal, como siempre lo hizo la caja); la ruta de reparto pasa la
    * camioneta. Con `tx` corre dentro de la transacción de quien llama.
@@ -98,36 +195,34 @@ export class VentaEngineService {
       // Se crean después de la venta, para guardar su id en referenciaId.
       const movimientos: Prisma.MovimientoInventarioUncheckedCreateInput[] = [];
 
+      // Cuánto de cada producto lleva la venta: el máximo de un paquete es por venta.
+      const totalPorProducto = new Map<number, number>();
+      for (const it of dto.items) totalPorProducto.set(it.productoId, (totalPorProducto.get(it.productoId) ?? 0) + it.cantidad);
+      const dia = hoy();
+
       for (const item of dto.items) {
         const producto = await tx.producto.findUnique({ where: { id: item.productoId } });
         if (!producto) throw new NotFoundException(`Producto ${item.productoId} no encontrado`);
 
-        const [inv] = await tx.$queryRawUnsafe<any[]>(
-          `SELECT * FROM "inventario" WHERE "producto_id" = $1 AND "almacen_id" = $2 FOR UPDATE`,
-          item.productoId, almacenId,
-        );
-        if (!inv || Number(inv.existencia_actual) < item.cantidad) {
-          throw new BadRequestException(
-            `Stock insuficiente: ${producto.descripcionCorta}. Disponible: ${inv ? Number(inv.existencia_actual) : 0}`,
-          );
+        // Un paquete no tiene existencia propia: salen sus componentes (ADR-014).
+        let salidas: { productoId: number; cantidad: number }[] = [{ productoId: producto.id, cantidad: item.cantidad }];
+        if (producto.esCompuesto) {
+          const comps = await tx.productoComponente.findMany({ where: { productoPadreId: producto.id }, orderBy: { id: 'asc' } });
+          VentaEngineService.validarPaquete(producto, comps.length, totalPorProducto.get(producto.id) ?? item.cantidad, dia);
+          salidas = comps.map((c) => ({ productoId: c.productoComponenteId, cantidad: item.cantidad * Number(c.cantidad) }));
         }
-        const costoBase = Number(inv.ultimo_costo) || Number(inv.costo_promedio) || 0;
-
-        let porciones: Porcion[] = [{ loteId: null, cantidad: item.cantidad, costo: costoBase }];
-        if (producto.aplicaLote) {
-          const lotes = await tx.$queryRawUnsafe<any[]>(
-            `SELECT "id", "cantidad_actual", "costo_unitario" FROM "producto_lotes"
-             WHERE "producto_id" = $1 AND "almacen_id" = $2 AND "estatus" = 'DISPONIBLE' AND "cantidad_actual" > 0
-             ORDER BY "fecha_caducidad" ASC NULLS LAST, "fecha_ingreso" ASC, "id" ASC FOR UPDATE`,
-            item.productoId, almacenId,
-          );
-          porciones = VentaEngineService.repartirPeps(lotes, item.cantidad, costoBase);
+        const sacado: { productoId: number; porciones: Porcion[] }[] = [];
+        for (const s of salidas) {
+          const porciones = await this.sacar(tx, s.productoId, s.cantidad, almacenId, userId, movimientos,
+            producto.esCompuesto ? `Paquete ${producto.descripcionCorta}` : undefined);
+          sacado.push({ productoId: s.productoId, porciones });
         }
 
-        // Margen: precio neto (con descuento) contra el costo promedio de lo que sale.
+        // Margen: precio neto (con descuento) contra el costo de lo que sale.
         const descuentoItem = item.descuento || 0;
         const precioNeto = item.precioUnitario - descuentoItem / item.cantidad;
-        const costoItem = porciones.reduce((s, p) => s + p.costo * p.cantidad, 0) / item.cantidad;
+        const costoTotal = sacado.reduce((s, x) => s + x.porciones.reduce((t, p) => t + p.costo * p.cantidad, 0), 0);
+        const costoItem = costoTotal / item.cantidad;
         const margenMinimo = producto.margenMinimo != null ? Number(producto.margenMinimo) : margenGeneral;
         const minimo = VentaEngineService.precioMinimo(costoItem, margenMinimo);
         if (minimo !== null && precioNeto < minimo - 0.005) {
@@ -142,9 +237,11 @@ export class VentaEngineService {
         }
 
         const tasaIva = Number(producto.iva) / 100;
-        const existencia = Number(inv.existencia_actual);
-        let vendido = 0;
-        for (const p of porciones) {
+        // Un renglón por lote para un producto normal; uno solo para el paquete, con sus componentes.
+        const lineas: { loteId: number | null; cantidad: number; costo: number }[] = producto.esCompuesto
+          ? [{ loteId: null, cantidad: item.cantidad, costo: costoItem }]
+          : sacado[0].porciones;
+        for (const p of lineas) {
           const bruto = item.precioUnitario * p.cantidad;
           const desc = descuentoItem * (p.cantidad / item.cantidad);
           const iva = (bruto - desc) * tasaIva;
@@ -163,35 +260,15 @@ export class VentaEngineService {
             total: bruto - desc + iva,
             costoUnitario: p.costo,
             utilidad: bruto - desc - p.costo * p.cantidad,
+            ...(producto.esCompuesto
+              ? {
+                  componentes: {
+                    create: sacado.flatMap((x) => x.porciones.map((q) => ({ productoId: x.productoId, loteId: q.loteId, cantidad: q.cantidad, costoUnitario: q.costo }))),
+                  },
+                }
+              : {}),
           });
-
-          if (p.loteId) {
-            await tx.$executeRawUnsafe(
-              `UPDATE "producto_lotes" SET "cantidad_actual" = "cantidad_actual" - $1 WHERE "id" = $2`,
-              p.cantidad, p.loteId,
-            );
-          }
-
-          movimientos.push({
-            productoId: item.productoId,
-            almacenId,
-            loteId: p.loteId,
-            tipoMovimiento: 'SALIDA_VENTA',
-            referenciaTipo: 'VENTA',
-            cantidad: p.cantidad,
-            costoUnitario: p.costo,
-            costoTotal: p.costo * p.cantidad,
-            existenciaAntes: existencia - vendido,
-            existenciaDespues: existencia - vendido - p.cantidad,
-            usuarioId: userId,
-          });
-          vendido += p.cantidad;
         }
-
-        await tx.$executeRawUnsafe(
-          `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" - $1 WHERE "producto_id" = $2 AND "almacen_id" = $3`,
-          item.cantidad, item.productoId, almacenId,
-        );
       }
 
       const total = r2(subtotal - descuentoTotal + ivaTotal);
@@ -244,6 +321,8 @@ export class VentaEngineService {
         data: {
           folio,
           sucursalId: dto.sucursalId,
+          // De dónde salió: cancelar y devolver regresan ahí (ADR-014).
+          almacenId,
           clienteId: dto.clienteId,
           usuarioId: userId,
           tipoVenta: dto.tipoVenta as any,
