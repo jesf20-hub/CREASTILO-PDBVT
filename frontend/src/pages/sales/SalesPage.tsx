@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { salesApi, pospdvApi, motivosApi } from '@/services/api';
 import { usePinAutorizacion } from '@/components/ui/PinAutorizacion';
 import { useAuthStore } from '@/stores/authStore';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Search, Plus, Trash2, X, ShoppingCart, Printer, XCircle, Pause, Play, ArrowDownCircle, ArrowUpCircle, ClipboardList, BarChart3, RotateCcw, HelpCircle, AlertTriangle, Inbox, Scale } from 'lucide-react';
 import { abrirCajon as pulsoCajon, esEscritorio, escucharBascula, imprimir, leerEquipo, type EstadoBascula } from '@/lib/hardware';
 import type { Lectura } from '@/lib/bascula';
@@ -16,6 +16,7 @@ import { usePreciosLista } from '@/hooks/usePreciosLista';
 const PAYMENT_METHODS = ['EFECTIVO', 'TARJETA', 'TRANSFERENCIA', 'TARJETA_CREDITO'];
 
 export default function SalesPage() {
+  const navigate = useNavigate();
   const location = useLocation();
   const searchRef = useRef<HTMLInputElement>(null);
   const initialView = location.pathname === '/sales/history' ? 'list' : 'pos';
@@ -89,6 +90,12 @@ export default function SalesPage() {
       if (e.key === 'F5') { e.preventDefault(); if (items.length > 0 && confirm('¿Limpiar carrito?')) { setItems([]); setPayments([{ metodoPago: 'EFECTIVO', monto: 0 }]); } }
       if (e.key === 'F6') { e.preventDefault(); handleHoldRef.current(); }
       if (e.key === 'F7') { e.preventDefault(); setShowHeldSales(true); loadHeldSales(); }
+      // Shift+F8: registrar una merma (como el F8 "Salidas" del CRM; aquí F8 es cobrar). ADR-015.
+      if (e.key === 'F8' && e.shiftKey) {
+        e.preventDefault();
+        if (items.length === 0 || confirm('Hay una venta en curso. ¿Salir a registrar una merma? Pausa la venta (F6) si la quieres conservar.')) navigate('/inventory/mermas?nueva=1');
+        return;
+      }
       if (e.key === 'F8') { e.preventDefault(); if (items.length > 0) handleCheckoutRef.current(); }
       if (e.key === 'F9') { e.preventDefault(); setShowRetiro(true); }
       if (e.key === 'F10') { e.preventDefault(); setShowEntrada(true); }
@@ -352,7 +359,7 @@ export default function SalesPage() {
             <button onClick={() => setShowShortcuts(false)}><X className="w-5 h-5" /></button>
           </div>
           <div className="grid grid-cols-2 gap-2 text-sm">
-            {[['F1','Ayuda'],['F2','Buscar producto'],['F3','Cliente'],['F4','Cliente Rapido'],['F5','Limpiar carrito'],['F6','Pausar venta (Hold)'],['F7','Recuperar venta'],['F8','Cobrar (Checkout)'],['F9','Retiro efectivo'],['F10','Entrada efectivo'],['F11','Reporte X'],['F12','Devolucion'],['Enter','Agregar producto']].map(([k,v])=>(
+            {[['F1','Ayuda'],['F2','Buscar producto'],['F3','Cliente'],['F4','Cliente Rapido'],['F5','Limpiar carrito'],['F6','Pausar venta (Hold)'],['F7','Recuperar venta'],['F8','Cobrar (Checkout)'],['Shift+F8','Registrar merma'],['F9','Retiro efectivo'],['F10','Entrada efectivo'],['F11','Reporte X'],['F12','Devolucion'],['Enter','Agregar producto']].map(([k,v])=>(
               <div key={k as string} className="flex gap-2 items-center bg-gray-50 rounded p-2">
                 <kbd className="px-2 py-1 bg-gray-700 text-white rounded text-xs font-mono min-w-[40px] text-center">{k}</kbd>
                 <span>{v}</span>

@@ -164,6 +164,14 @@ export class MermasService {
     }, { timeout: 30000 });
   }
 
+  /** Costo que tendría la merma si se registrara ahora, por lote (no mueve nada). */
+  async estimar(query: { productoId?: string; almacenId?: string; cantidad?: string }, tenantId?: number | null) {
+    const productoId = Number(query.productoId), almacenId = Number(query.almacenId), cantidad = Number(query.cantidad);
+    if (!productoId || !almacenId || !(cantidad > 0)) throw new BadRequestException('Indica producto, almacén y cantidad');
+    await this.asegurarAlcance(almacenId, tenantId);
+    return this.lotes.estimarSalida(this.prisma, productoId, almacenId, cantidad);
+  }
+
   /** Regresa la mercancía a los lotes de donde salió; solo se puede una vez. */
   async cancelar(id: number, dto: CancelarMermaDto, userId: number, tenantId?: number | null) {
     const razon = dto.motivo?.trim();

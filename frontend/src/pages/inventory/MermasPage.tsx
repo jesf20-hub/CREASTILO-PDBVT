@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, X } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -30,7 +31,9 @@ export default function MermasPage() {
   const [desde, setDesde] = useState(inicioMes());
   const [hasta, setHasta] = useState(iso(new Date()));
   const [page, setPage] = useState(1);
-  const [nueva, setNueva] = useState(false);
+  // ?nueva=1 abre el formulario (atajo Shift+F8 del punto de venta, ADR-015).
+  const [params] = useSearchParams();
+  const [nueva, setNueva] = useState(() => params.get('nueva') === '1');
   const [cancelando, setCancelando] = useState<any>(null);
   const [razon, setRazon] = useState('');
 
@@ -170,6 +173,14 @@ function NuevaMerma({ onClose, onListo }: { onClose: () => void; onListo: () => 
     enabled: busqueda.length > 1 && !producto,
   });
 
+  // Costo estimado antes de guardar, de los lotes de los que saldría (ADR-015).
+  const cant = Number(cantidad);
+  const { data: estimado } = useQuery({
+    queryKey: ['merma-estimar', producto?.id, almacenId, cant],
+    queryFn: () => mermasApi.estimar({ productoId: producto.id, almacenId: Number(almacenId), cantidad: cant }).then((r) => r.data),
+    enabled: !!producto && !!almacenId && cant > 0,
+  });
+
   const guardar = useMutation({
     mutationFn: () => mermasApi.create({ productoId: producto.id, almacenId: Number(almacenId), cantidad: Number(cantidad), motivoId: Number(motivoId), notas: notas || undefined }),
     onSuccess: (r) => { toast.success(`Merma ${r.data.folio} registrada: ${money(r.data.costoTotal)}`); onListo(); },
@@ -221,7 +232,21 @@ function NuevaMerma({ onClose, onListo }: { onClose: () => void; onListo: () => 
           <label htmlFor="nm-notas" className="block text-sm font-medium mb-1">Notas</label>
           <input id="nm-notas" className="input-field" value={notas} onChange={(e) => setNotas(e.target.value)} />
         </div>
-        <button type="submit" className="btn-primary w-full" disabled={!producto || guardar.isPending}>Registrar</button>
+        {estimado && (
+          <div className={`rounded-lg p-3 text-sm ${estimado.alcanza ? 'bg-gray-50 dark:bg-gray-700/50' : 'bg-red-50 text-red-700'}`} aria-live="polite">
+            {estimado.alcanza ? (
+              <>
+                <p>Costo estimado: <b>{money(estimado.costo)}</b></p>
+                <p className="text-xs text-gray-500">
+                  {estimado.porciones.map((p: any) => `${p.numeroLote ? 'Lote ' + p.numeroLote : 'Sin lote'}: ${p.cantidad} × ${money(p.costo)}`).join(' · ')}
+                </p>
+              </>
+            ) : (
+              <p>Solo hay {estimado.disponible} en ese almacén.</p>
+            )}
+          </div>
+        )}
+        <button type="submit" className="btn-primary w-full" disabled={!producto || guardar.isPending || (estimado && !estimado.alcanza)}>Registrar</button>
       </form>
     </Modal>
   );

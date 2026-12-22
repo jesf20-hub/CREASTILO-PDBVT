@@ -52,6 +52,42 @@ export class InventarioLotesService {
     return out;
   }
 
+  /**
+   * De qué lotes y a qué costo saldría `cantidad` si se sacara ahora, sin mover nada ni
+   * bloquear filas. Mismo orden que `salida` (primero lo que caduca antes). Sirve para
+   * mostrar el costo de una merma antes de guardarla (Fase 5, ADR-015).
+   */
+  async estimarSalida(db: Pick<Tx, 'producto' | '$queryRawUnsafe'>, productoId: number, almacenId: number, cantidad: number) {
+    const producto = await db.producto.findUnique({ where: { id: productoId } });
+    if (!producto) throw new BadRequestException(`Producto ${productoId} no encontrado`);
+    const [inv] = await db.$queryRawUnsafe<any[]>(
+      `SELECT "existencia_actual", "ultimo_costo", "costo_promedio" FROM "inventario" WHERE "producto_id" = $1 AND "almacen_id" = $2`,
+      productoId, almacenId,
+    );
+    const disponible = inv ? Number(inv.existencia_actual) : 0;
+    const costoBase = inv ? Number(inv.ultimo_costo) || Number(inv.costo_promedio) || 0 : 0;
+    const porciones: { numeroLote: string | null; cantidad: number; costo: number; fechaCaducidad: string | null }[] = [];
+    let resta = Math.min(cantidad, Math.max(0, disponible));
+    if (producto.aplicaLote && resta > EPS) {
+      const lotes = await db.$queryRawUnsafe<any[]>(
+        `SELECT "numero_lote", "cantidad_actual", "costo_unitario", "fecha_caducidad"
+         FROM "producto_lotes"
+         WHERE "producto_id" = $1 AND "almacen_id" = $2 AND "estatus" = 'DISPONIBLE' AND "cantidad_actual" > 0
+         ORDER BY "fecha_caducidad" ASC NULLS LAST, "fecha_ingreso" ASC, "id" ASC`,
+        productoId, almacenId,
+      );
+      for (const l of lotes) {
+        if (resta <= EPS) break;
+        const toma = Math.min(resta, Number(l.cantidad_actual));
+        porciones.push({ numeroLote: l.numero_lote, cantidad: toma, costo: Number(l.costo_unitario) > 0 ? Number(l.costo_unitario) : costoBase, fechaCaducidad: fecha(l.fecha_caducidad) });
+        resta -= toma;
+      }
+    }
+    if (resta > EPS) porciones.push({ numeroLote: null, cantidad: resta, costo: costoBase, fechaCaducidad: null });
+    const costo = Math.round(porciones.reduce((s, p) => s + p.cantidad * p.costo, 0) * 100) / 100;
+    return { disponible, alcanza: disponible + EPS >= cantidad, costo, porciones };
+  }
+
   /** Lo que queda de las porciones después de tomar `cantidad` (la cola de `tomar`). */
   static resto(porciones: Porcion[], cantidad: number): Porcion[] {
     const out: Porcion[] = [];

@@ -193,6 +193,7 @@ export const reportsApi = {
   topProducts: (params?: any) => api.get('/reports/top-products', { params }),
   clientProfitability: () => api.get('/reports/client-profitability'),
   rentabilidad: (params?: any) => api.get('/reports/rentabilidad', { params }),
+  ajustesMermas: (params?: any) => api.get('/reports/ajustes-mermas', { params }),
   inventoryRotation: () => api.get('/reports/inventory-rotation'),
   salesByCategory: (params?: any) => api.get('/reports/sales-by-category', { params }),
   filtros: (reporte?: string) => api.get('/reports/filtros', { params: { reporte } }),
@@ -456,6 +457,7 @@ export const mermasApi = {
   create: (data: { productoId: number; almacenId: number; cantidad: number; motivoId: number; notas?: string }) => api.post('/mermas', data),
   cancelar: (id: number, motivo: string) => api.post(`/mermas/${id}/cancelar`, { motivo }),
   bajaLote: (loteId: number, data: { motivoId?: number; notas?: string }) => api.post(`/mermas/lote/${loteId}`, data),
+  estimar: (params: { productoId: number; almacenId: number; cantidad: number }) => api.get('/mermas/estimar', { params }),
 };
 
 // Fase 4: ADR-014

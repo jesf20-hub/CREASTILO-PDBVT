@@ -17,6 +17,8 @@ describe('DashboardService — aislamiento por tenant', () => {
     cuentaCobrar: { aggregate: jest.fn() },
     cuentaPagar: { aggregate: jest.fn() },
     ventaDetalle: { groupBy: jest.fn(), aggregate: jest.fn() },
+    merma: { groupBy: jest.fn().mockResolvedValue([]) },
+    motivo: { findMany: jest.fn().mockResolvedValue([]) },
     productoLote: { count: jest.fn() },
     solicitudCompra: { count: jest.fn() },
     ordenCompra: { count: jest.fn() },

@@ -23,6 +23,12 @@ export class MermasController {
     return this.service.findAll(query, tenantId);
   }
 
+  @Get('estimar')
+  @Permissions('mermas.create')
+  estimar(@Query() query: any, @CurrentUser('tenantId') tenantId: Tenant) {
+    return this.service.estimar(query, tenantId);
+  }
+
   @Get('reporte')
   @Permissions('mermas.read')
   reporte(@Query() query: any, @CurrentUser('tenantId') tenantId: Tenant) {

@@ -63,6 +63,34 @@ const REPORTES: Record<string, Reporte> = {
       ];
     },
   },
+  'ajustes-mermas': {
+    nombre: 'Ajustes y mermas', usaFechas: true, grafica: 'pastel',
+    cargar: (p) => reportsApi.ajustesMermas(p).then((r) => r.data),
+    filas: (d) => (d?.filas ?? []).map((x: any) => ({
+      fecha: x.fecha, tipo: x.tipo === 'MERMA' ? 'Merma' : x.tipo === 'AJUSTE_POSITIVO' ? 'Sobrante (ajuste +)' : 'Faltante (ajuste −)',
+      folio: x.folio, producto: x.producto, almacen: x.almacen, cantidad: x.cantidad, costo: x.costo,
+      motivo: x.motivo, evitable: x.evitable === null ? '' : x.evitable ? 'Sí' : 'No', usuario: x.usuario,
+      perdida: x.costo < 0 ? -x.costo : 0,
+    })),
+    columnas: [
+      { key: 'fecha', label: 'Fecha', tipo: 'fecha' }, { key: 'tipo', label: 'Tipo', tipo: 'lista' },
+      { key: 'folio', label: 'Folio', tipo: 'texto' }, { key: 'producto', label: 'Producto', tipo: 'texto' },
+      { key: 'almacen', label: 'Almacén', tipo: 'lista' }, { key: 'cantidad', label: 'Cantidad', tipo: 'numero' },
+      { key: 'costo', label: 'Costo', tipo: 'numero', dinero: true, total: true }, { key: 'motivo', label: 'Motivo', tipo: 'texto' },
+      { key: 'evitable', label: '¿Evitable?', tipo: 'lista' }, { key: 'usuario', label: 'Usuario', tipo: 'lista' },
+    ],
+    eje: { nombre: 'tipo', valor: 'perdida', etiquetaValor: 'Pérdida' },
+    resumen: (d) => {
+      const t = d?.totales;
+      if (!t) return [];
+      return [
+        { label: 'Sobrantes en conteo', valor: money(t.sobrantes), tono: 'bien' },
+        { label: 'Faltantes en conteo', valor: money(t.faltantes), tono: 'mal' },
+        { label: 'Mermas', valor: money(t.mermas), tono: 'mal' },
+        { label: 'Neto a costo', valor: money(t.neto), tono: t.neto >= 0 ? 'bien' : 'mal' },
+      ];
+    },
+  },
   'top-products': {
     nombre: 'Productos más vendidos', usaFechas: true, grafica: 'barras',
     cargar: (p) => reportsApi.topProducts({ ...p, limit: 50 }).then((r) => r.data),

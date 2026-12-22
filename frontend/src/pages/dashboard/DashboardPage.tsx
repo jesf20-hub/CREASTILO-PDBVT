@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { dashboardApi, inventoryApi, purchasesApi } from '@/services/api';
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { DollarSign, ShoppingCart, Package, AlertTriangle, CreditCard, TrendingUp, Archive, Clock, Receipt, ArrowUp, ArrowDown } from 'lucide-react';
+import { DollarSign, ShoppingCart, Package, AlertTriangle, CreditCard, TrendingUp, TrendingDown, Archive, Clock, Receipt, ArrowUp, ArrowDown } from 'lucide-react';
 
 export default function DashboardPage() {
   const { data, isLoading } = useQuery({
@@ -28,8 +28,9 @@ export default function DashboardPage() {
   const diffVentas = ventasAyer > 0 ? ((ventasHoy - ventasAyer) / ventasAyer * 100).toFixed(1) : '0';
   const stats = [
     { label: 'Ventas del Dia', value: `$${ventasHoy.toLocaleString()}`, icon: ShoppingCart, color: 'bg-blue-500', sub: ventasAyer > 0 ? { text: `${diffVentas}% vs ayer`, up: Number(diffVentas) >= 0 } : null },
-    { label: 'Ventas del Mes', value: `$${(data?.ventasMes?.total || 0).toLocaleString()}`, icon: TrendingUp, color: 'bg-green-500' },
-    { label: 'Utilidad del Mes', value: `$${((data?.ventasMes?.utilidad || 0)).toLocaleString()}`, icon: DollarSign, color: 'bg-emerald-500' },
+    // Merma y utilidad real (Fase 5, ADR-015): la utilidad del mes ya descuenta lo que se mermó.
+    { label: 'Merma de hoy', value: `$${(data?.mermasDia?.costo || 0).toLocaleString()}`, icon: TrendingDown, color: 'bg-red-400', nota: `${data?.mermasDia?.registros || 0} registros · $${(data?.mermasDia?.evitable || 0).toLocaleString()} evitable` },
+    { label: 'Utilidad real del mes', value: `$${(data?.ventasMes?.utilidadReal ?? data?.ventasMes?.utilidad ?? 0).toLocaleString()}`, icon: DollarSign, color: 'bg-emerald-500', nota: `bruta $${(data?.ventasMes?.utilidad || 0).toLocaleString()} menos merma $${(data?.ventasMes?.merma || 0).toLocaleString()}` },
     { label: 'Inventario Valorizado', value: `$${(data?.inventarioValorizado?.valorCosto || 0).toLocaleString()}`, icon: Archive, color: 'bg-purple-500' },
     { label: 'Productos Agotados', value: data?.productosAgotados || 0, icon: AlertTriangle, color: 'bg-red-500' },
     { label: 'CxC Pendiente', value: `$${(data?.cxcTotal?.total || 0).toLocaleString()}`, icon: CreditCard, color: 'bg-yellow-500' },
@@ -74,6 +75,7 @@ export default function DashboardPage() {
             <div className="min-w-0">
               <p className="text-sm text-gray-500 truncate">{stat.label}</p>
               <p className="text-2xl font-bold">{stat.value}</p>
+              {'nota' in stat && stat.nota && <p className="text-xs text-gray-500 truncate">{stat.nota}</p>}
               {stat.sub && (
                 <p className={`text-xs flex items-center gap-1 ${stat.sub.up ? 'text-green-600' : 'text-red-600'}`}>
                   {stat.sub.up ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
@@ -112,8 +114,16 @@ export default function DashboardPage() {
                 <span className="font-semibold text-green-600">${(data?.ventasMes?.total || 0).toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
-                <span className="text-gray-600">Utilidad</span>
+                <span className="text-gray-600">Utilidad bruta</span>
                 <span className="font-semibold text-emerald-600">${(data?.ventasMes?.utilidad || 0).toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                <span className="text-gray-600">Merma del mes</span>
+                <span className="font-semibold text-red-600">-${(data?.mermasMes?.costo || 0).toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                <span className="text-gray-600">Utilidad real</span>
+                <span className="font-semibold text-emerald-700">${(data?.ventasMes?.utilidadReal ?? data?.ventasMes?.utilidad ?? 0).toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
                 <span className="text-gray-600">Cuentas por Cobrar</span>

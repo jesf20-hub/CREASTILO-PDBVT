@@ -10,6 +10,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { FiltrosReporteService } from './filtros-reporte.service';
 import { GuardarFiltroDto } from './filtros-reporte.dto';
 import { RentabilidadService } from './rentabilidad.service';
+import { AjustesMermasService } from './ajustes-mermas.service';
 
 @ApiTags('Reportes')
 @ApiBearerAuth()
@@ -21,6 +22,7 @@ export class ReportsController {
     private readonly exportService: ExportService,
     private readonly filtros: FiltrosReporteService,
     private readonly rentabilidad: RentabilidadService,
+    private readonly ajustesMermas: AjustesMermasService,
   ) {}
 
   // ---- Mis filtros (ADR-014): cada quien los suyos ----
@@ -185,6 +187,13 @@ export class ReportsController {
   @ApiOperation({ summary: 'Utilidad real del periodo: ventas menos costo, devoluciones y merma, por producto' })
   async rentabilidadReal(@Query() query: any, @CurrentUser('tenantId') tenantId: number | null) {
     return this.rentabilidad.calcular(query, tenantId);
+  }
+
+  @Get('ajustes-mermas')
+  @Permissions('reports.read', 'mermas.read')
+  @ApiOperation({ summary: 'Ajustes de inventario y mermas del periodo, a costo' })
+  async ajustesYMermas(@Query() query: any, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.ajustesMermas.reporte(query, tenantId);
   }
 
   @Get('client-profitability')

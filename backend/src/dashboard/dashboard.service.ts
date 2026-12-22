@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
+import { hoy, inicioDelDia, sumarDias } from '../common/utils/fechas';
 
 @Injectable()
 export class DashboardService {
@@ -39,6 +40,8 @@ export class DashboardService {
       topProductos,
       lotesPorCaducar,
       ventasUltimas,
+      mermasDia,
+      mermasMes,
     ] = await Promise.all([
       this.getVentasPeriodo(startOfDay, now, sucursalIds),
       this.getVentasPeriodo(startOfYesterday, startOfDay, sucursalIds),
@@ -53,11 +56,17 @@ export class DashboardService {
       this.getTopProductos(startOfMonth, now, sucursalIds),
       this.getLotesPorCaducar(30, almacenIds),
       this.getUltimasVentas(sucursalIds),
+      // Días de la tienda, como los reportes (ADR-014): la merma de la tarde no cae en mañana.
+      this.getMermas(inicioDelDia(hoy()), inicioDelDia(sumarDias(hoy(), 1)), almacenIds),
+      this.getMermas(inicioDelDia(hoy().slice(0, 8) + '01'), inicioDelDia(sumarDias(hoy(), 1)), almacenIds),
     ]);
 
     return {
       ventasDia: { ...ventasDia, ayer: ventasAyer.total },
-      ventasMes: { ...ventasMes, utilidad: ventasMesUtilidad },
+      // Utilidad real: la del mes menos lo que se mermó (Fase 5, ADR-015).
+      ventasMes: { ...ventasMes, utilidad: ventasMesUtilidad, merma: mermasMes.costo, utilidadReal: Math.round((Number(ventasMesUtilidad) - mermasMes.costo) * 100) / 100 },
+      mermasDia,
+      mermasMes,
       ventasDiaCount,
       inventarioValorizado,
       productosAgotados,
@@ -199,6 +208,22 @@ export class DashboardService {
     };
     this.tenantScope.applyScope(where, almacenIds, 'almacenId');
     return this.prisma.productoLote.count({ where });
+  }
+
+  /** Costo de lo mermado en [desde, hasta), sin canceladas; y cuánto de eso era evitable. */
+  private async getMermas(desde: Date, hasta: Date, almacenIds: number[] | null) {
+    const where: any = { estatus: 'ACTIVA', fecha: { gte: desde, lt: hasta } };
+    if (almacenIds !== null) where.almacenId = { in: almacenIds };
+    const filas = await this.prisma.merma.groupBy({ by: ['motivoId'], where, _sum: { costoTotal: true }, _count: { _all: true } });
+    const evitables = new Set(
+      (await this.prisma.motivo.findMany({ where: { id: { in: filas.map((f) => f.motivoId) }, evitable: true }, select: { id: true } })).map((m) => m.id),
+    );
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    return {
+      costo: r2(filas.reduce((s, f) => s + Number(f._sum.costoTotal ?? 0), 0)),
+      evitable: r2(filas.filter((f) => evitables.has(f.motivoId)).reduce((s, f) => s + Number(f._sum.costoTotal ?? 0), 0)),
+      registros: filas.reduce((s, f) => s + f._count._all, 0),
+    };
   }
 
   private async getUtilidadPeriodo(inicio: Date, fin: Date, sucursalIds: number[] | null) {
