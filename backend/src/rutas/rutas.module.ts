@@ -8,5 +8,6 @@ import { RutasService } from './rutas.service';
   imports: [PrismaModule, SalesModule],
   controllers: [RutasController],
   providers: [RutasService],
+  exports: [RutasService],
 })
 export class RutasModule {}

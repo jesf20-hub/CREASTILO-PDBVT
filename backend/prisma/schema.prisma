@@ -581,7 +581,8 @@ model Usuario {
   mermas                     Merma[]                @relation("MermaUsuario")
   cambiosPrecio              CambioPrecio[]
   transformaciones           Transformacion[]       @relation("TransformacionUsuario")
-  filtrosReporte FiltroReporte[]
+  filtrosReporte             FiltroReporte[]
+  operacionesMovil           OperacionMovil[]       @relation("OperacionMovilUsuario")
 
   @@map("usuarios")
 }
@@ -1430,27 +1431,27 @@ model PromocionPaquete {
 }
 
 model ConfiguracionGeneral {
-  id                 Int      @id @default(autoincrement())
-  empresaNombre      String   @map("empresa_nombre") @db.VarChar(200)
-  empresaRfc         String   @map("empresa_rfc") @db.VarChar(20)
-  empresaDireccion   String?  @map("empresa_direccion") @db.Text
-  empresaTelefono    String?  @map("empresa_telefono") @db.VarChar(20)
-  empresaEmail       String?  @map("empresa_email") @db.VarChar(100)
-  ivaPorcentaje      Decimal  @default(16) @map("iva_porcentaje") @db.Decimal(5, 2)
-  moneda             String   @default("MXN") @db.VarChar(10)
-  logoUrl            String?  @map("logo_url")
+  id                  Int      @id @default(autoincrement())
+  empresaNombre       String   @map("empresa_nombre") @db.VarChar(200)
+  empresaRfc          String   @map("empresa_rfc") @db.VarChar(20)
+  empresaDireccion    String?  @map("empresa_direccion") @db.Text
+  empresaTelefono     String?  @map("empresa_telefono") @db.VarChar(20)
+  empresaEmail        String?  @map("empresa_email") @db.VarChar(100)
+  ivaPorcentaje       Decimal  @default(16) @map("iva_porcentaje") @db.Decimal(5, 2)
+  moneda              String   @default("MXN") @db.VarChar(10)
+  logoUrl             String?  @map("logo_url")
   // Margen mínimo general (%). 0 = no vender abajo del costo sin autorización.
-  margenMinimo       Decimal  @default(0) @map("margen_minimo") @db.Decimal(5, 2)
+  margenMinimo        Decimal  @default(0) @map("margen_minimo") @db.Decimal(5, 2)
   // Efectivo máximo en caja antes de avisar que hay que hacer un retiro. Null = sin límite.
-  limiteEfectivoCaja Decimal? @map("limite_efectivo_caja") @db.Decimal(18, 2)
+  limiteEfectivoCaja  Decimal? @map("limite_efectivo_caja") @db.Decimal(18, 2)
   // Equipo de la caja (Fase 4, ADR-014). Etiquetas de báscula EAN-13 20–29: NO, PESO (gramos) o PRECIO (centavos).
-  etiquetaBasculaModo String @default("NO") @map("etiqueta_bascula_modo") @db.VarChar(10)
+  etiquetaBasculaModo String   @default("NO") @map("etiqueta_bascula_modo") @db.VarChar(10)
   // Dígitos del PLU en la etiqueta: 4, 5 o 6 (el valor ocupa los demás).
-  etiquetaBasculaPlu  Int     @default(5) @map("etiqueta_bascula_plu")
+  etiquetaBasculaPlu  Int      @default(5) @map("etiqueta_bascula_plu")
   // Abrir el cajón al cobrar con efectivo (en la app de escritorio).
-  abrirCajonEfectivo  Boolean @default(false) @map("abrir_cajon_efectivo")
-  createdAt          DateTime @default(now()) @map("created_at")
-  updatedAt          DateTime @updatedAt @map("updated_at")
+  abrirCajonEfectivo  Boolean  @default(false) @map("abrir_cajon_efectivo")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
 
   @@map("configuracion_general")
 }
@@ -2673,4 +2674,29 @@ model FiltroReporte {
 
   @@unique([usuarioId, reporte, nombre])
   @@map("filtros_reporte")
+}
+
+// Operaciones que manda la app del celular (Fase 4, ADR-014). El uuid lo genera el
+// teléfono: si la misma operación llega dos veces (reintento sin señal), se devuelve el
+// resultado guardado en vez de aplicarla otra vez.
+model OperacionMovil {
+  id             Int      @id @default(autoincrement())
+  uuid           String   @unique @db.VarChar(36)
+  usuarioId      Int      @map("usuario_id")
+  tipo           String   @db.VarChar(20)
+  // EN_PROCESO mientras se aplica; APLICADA o RECHAZADA (regla de negocio) al terminar.
+  estatus        String   @default("EN_PROCESO") @db.VarChar(15)
+  datos          Json
+  resultado      Json?
+  error          String?  @db.Text
+  referenciaTipo String?  @map("referencia_tipo") @db.VarChar(20)
+  referenciaId   Int?     @map("referencia_id")
+  fechaTelefono  DateTime @map("fecha_telefono") @db.Timestamptz()
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  usuario Usuario @relation("OperacionMovilUsuario", fields: [usuarioId], references: [id])
+
+  @@index([usuarioId, createdAt])
+  @@map("operaciones_movil")
 }

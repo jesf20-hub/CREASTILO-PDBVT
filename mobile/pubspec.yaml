@@ -1,29 +1,25 @@
 name: erp_abarrotes_mobile
-description: ERP Abarrotes - App Móvil de Ventas e Inventarios
+description: ERP Abarrotes - app del chofer y del vendedor (trabaja sin señal)
 publish_to: 'none'
-version: 1.0.0+1
+version: 2.0.0+2
 
 environment:
-  sdk: '>=3.0.0 <4.0.0'
+  sdk: ^3.11.0
 
 dependencies:
+  connectivity_plus: ^7.3.2
   flutter:
     sdk: flutter
-  http: ^1.1.0
-  shared_preferences: ^2.2.0
-  provider: ^6.0.5
-  flutter_barcode_scanner: ^2.0.0
-  intl: ^0.18.1
-  local_auth: ^2.1.6
-  connectivity_plus: ^5.0.1
-  sqflite: ^2.3.0
-  path_provider: ^2.1.1
-  path: ^1.8.3
+  http: ^1.7.0
+  path: ^1.9.1
+  provider: ^6.1.6
+  shared_preferences: ^2.5.6
+  sqflite: ^2.4.2+1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^3.0.1
+  flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true
