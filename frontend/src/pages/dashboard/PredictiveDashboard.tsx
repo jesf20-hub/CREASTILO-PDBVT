@@ -25,7 +25,10 @@ export default function PredictiveDashboard() {
 
   return (
     <div className="space-y-6">
-      <h1 className="page-title">Dashboard IA Predictiva</h1>
+      <h1 className="page-title">Tendencias y Proyecciones</h1>
+      <p className="text-sm text-gray-500 -mt-4">
+        Proyección estadística (regresión sobre ventas históricas) — no es un modelo de IA entrenado.
+      </p>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="card">

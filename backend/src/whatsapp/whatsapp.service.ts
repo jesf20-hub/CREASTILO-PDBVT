@@ -1,25 +1,58 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import * as https from 'https';
+import * as Twilio from 'twilio';
 
 @Injectable()
 export class WhatsAppService {
   private readonly logger = new Logger(WhatsAppService.name);
+  private twilioClient: Twilio.Twilio | null = null;
+  private twilioChecked = false;
 
   constructor(private prisma: PrismaService) {}
 
+  /** Cliente Twilio a partir de env vars. Devuelve null si no está configurado (fallback a link wa.me). */
+  private getTwilioClient(): Twilio.Twilio | null {
+    if (this.twilioChecked) return this.twilioClient;
+    this.twilioChecked = true;
+
+    const { TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM } = process.env;
+    if (!TWILIO_ACCOUNT_SID || !TWILIO_AUTH_TOKEN || !TWILIO_WHATSAPP_FROM) {
+      this.logger.warn('Twilio no configurado (faltan TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN/TWILIO_WHATSAPP_FROM en .env) — se generará solo un link wa.me (modo simulado)');
+      return null;
+    }
+
+    this.twilioClient = Twilio(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN);
+    return this.twilioClient;
+  }
+
   private async sendMessage(phone: string, message: string) {
-    const waNumber = phone.replace(/\D/g, '');
-    const url = `https://api.whatsapp.com/send?phone=52${waNumber}&text=${encodeURIComponent(message)}`;
+    const waNumber = `52${phone.replace(/\D/g, '')}`;
+    const client = this.getTwilioClient();
 
-    this.logger.log(`WhatsApp link generado: ${waNumber}`);
+    if (!client) {
+      const url = `https://api.whatsapp.com/send?phone=${waNumber}&text=${encodeURIComponent(message)}`;
+      this.logger.log(`WhatsApp link generado (simulado): ${waNumber}`);
+      return {
+        success: true,
+        mode: 'SIMULATED' as const,
+        waLink: url,
+        phone: waNumber,
+        message: 'Envio simulado. Configura TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN/TWILIO_WHATSAPP_FROM para enviar mensajes reales.',
+      };
+    }
 
-    return {
-      success: true,
-      waLink: url,
-      phone: waNumber,
-      message: 'Envio simulado. En produccion conecta con Twilio/WhatsApp Business API.',
-    };
+    try {
+      const result = await client.messages.create({
+        from: `whatsapp:${process.env.TWILIO_WHATSAPP_FROM}`,
+        to: `whatsapp:+${waNumber}`,
+        body: message,
+      });
+      this.logger.log(`WhatsApp enviado a ${waNumber} (sid=${result.sid})`);
+      return { success: true, mode: 'TWILIO' as const, phone: waNumber, sid: result.sid, status: result.status };
+    } catch (err: any) {
+      this.logger.error(`Error enviando WhatsApp a ${waNumber}: ${err.message}`);
+      return { success: false, mode: 'TWILIO' as const, phone: waNumber, error: err.message };
+    }
   }
 
   async enviarFactura(ventaId: number) {

@@ -1,14 +1,18 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { CreatePedidoDto } from './dto/pedido.dto';
 
 @Injectable()
 export class PedidosService {
   private readonly logger = new Logger(PedidosService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenantScope: TenantScopeService,
+  ) {}
 
-  async findAll(query: { page?: number; limit?: number; estatus?: string; vendedorId?: number; clienteId?: number }) {
+  async findAll(query: { page?: number; limit?: number; estatus?: string; vendedorId?: number; clienteId?: number }, tenantId?: number | null) {
     const page = query.page || 1;
     const limit = query.limit || 20;
     const skip = (page - 1) * limit;
@@ -17,6 +21,8 @@ export class PedidosService {
     if (query.estatus) where.estatus = query.estatus;
     if (query.vendedorId) where.vendedorId = Number(query.vendedorId);
     if (query.clienteId) where.clienteId = Number(query.clienteId);
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    this.tenantScope.applyScope(where, sucursalIds);
 
     const [data, total] = await Promise.all([
       this.prisma.pedido.findMany({
@@ -37,9 +43,13 @@ export class PedidosService {
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
-  async findOne(id: number) {
-    const pedido = await this.prisma.pedido.findUnique({
-      where: { id },
+  async findOne(id: number, tenantId?: number | null) {
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    const where: any = { id };
+    this.tenantScope.applyScope(where, sucursalIds);
+
+    const pedido = await this.prisma.pedido.findFirst({
+      where,
       include: {
         cliente: true,
         vendedor: { select: { id: true, nombre: true, apellidos: true } },

@@ -1,11 +1,17 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { TenantScopeService } from '../common/services/tenant-scope.service';
 
 @Injectable()
 export class DevolucionesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenantScope: TenantScopeService,
+  ) {}
 
-  async findAll(query: { page?: number; limit?: number; ventaId?: number; estatus?: string }) {
+  // Devolucion no tiene sucursalId propio — se filtra vía venta.sucursalId (siempre
+  // presente, a diferencia de CxP; ver docs/vault/Decisiones/ADR-006-aislamiento-multi-tenant.md)
+  async findAll(query: { page?: number; limit?: number; ventaId?: number; estatus?: string }, tenantId?: number | null) {
     const page = query.page || 1;
     const limit = query.limit || 20;
     const skip = (page - 1) * limit;
@@ -13,6 +19,8 @@ export class DevolucionesService {
     const where: any = {};
     if (query.ventaId) where.ventaId = query.ventaId;
     if (query.estatus) where.estatus = query.estatus;
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    if (sucursalIds !== null) where.venta = { sucursalId: { in: sucursalIds } };
 
     const [data, total] = await Promise.all([
       this.prisma.devolucion.findMany({
@@ -30,9 +38,13 @@ export class DevolucionesService {
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
-  async findOne(id: number) {
-    const d = await this.prisma.devolucion.findUnique({
-      where: { id },
+  async findOne(id: number, tenantId?: number | null) {
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    const where: any = { id };
+    if (sucursalIds !== null) where.venta = { sucursalId: { in: sucursalIds } };
+
+    const d = await this.prisma.devolucion.findFirst({
+      where,
       include: {
         venta: { include: { cliente: { select: { razonSocial: true } } } },
         usuario: { select: { id: true, nombre: true, apellidos: true } },

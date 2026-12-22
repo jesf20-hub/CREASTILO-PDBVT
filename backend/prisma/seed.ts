@@ -86,11 +86,69 @@ async function main() {
   }
   console.log(`  Métodos de pago: ${metodos.length}`);
 
+  // === Catálogos SAT (cfdi_catalogos) ===
+  // El modelo CfdiCatalogo existe y CfdiService.getCatalogo() ya lo consulta, pero
+  // nunca se sembraba — el endpoint GET /cfdi/catalogos/:tipo siempre devolvía [].
+  // Este es un subconjunto curado de uso común, NO el catálogo oficial completo del
+  // SAT (c_RegimenFiscal, c_UsoCFDI, c_FormaPago, c_ClaveUnidad tienen cientos o
+  // miles de claves). Para cumplimiento fiscal completo hay que importar los
+  // catálogos oficiales del SAT — ver docs/vault/Decisiones/ADR-005.
+  const catalogosSat: { tipo: string; codigo: string; descripcion: string }[] = [
+    // c_FormaPago (subconjunto común)
+    { tipo: 'FORMA_PAGO', codigo: '01', descripcion: 'Efectivo' },
+    { tipo: 'FORMA_PAGO', codigo: '02', descripcion: 'Cheque nominativo' },
+    { tipo: 'FORMA_PAGO', codigo: '03', descripcion: 'Transferencia electrónica de fondos' },
+    { tipo: 'FORMA_PAGO', codigo: '04', descripcion: 'Tarjeta de crédito' },
+    { tipo: 'FORMA_PAGO', codigo: '28', descripcion: 'Tarjeta de débito' },
+    { tipo: 'FORMA_PAGO', codigo: '99', descripcion: 'Por definir' },
+    // c_MetodoPago (completo — solo son 2)
+    { tipo: 'METODO_PAGO', codigo: 'PUE', descripcion: 'Pago en una sola exhibición' },
+    { tipo: 'METODO_PAGO', codigo: 'PPD', descripcion: 'Pago en parcialidades o diferido' },
+    // c_RegimenFiscal (subconjunto común, personas físicas y morales)
+    { tipo: 'REGIMEN_FISCAL', codigo: '601', descripcion: 'General de Ley Personas Morales' },
+    { tipo: 'REGIMEN_FISCAL', codigo: '603', descripcion: 'Personas Morales con Fines no Lucrativos' },
+    { tipo: 'REGIMEN_FISCAL', codigo: '605', descripcion: 'Sueldos y Salarios e Ingresos Asimilados a Salarios' },
+    { tipo: 'REGIMEN_FISCAL', codigo: '606', descripcion: 'Arrendamiento' },
+    { tipo: 'REGIMEN_FISCAL', codigo: '608', descripcion: 'Demás ingresos' },
+    { tipo: 'REGIMEN_FISCAL', codigo: '612', descripcion: 'Personas Físicas con Actividades Empresariales y Profesionales' },
+    { tipo: 'REGIMEN_FISCAL', codigo: '616', descripcion: 'Sin obligaciones fiscales' },
+    { tipo: 'REGIMEN_FISCAL', codigo: '621', descripcion: 'Incorporación Fiscal' },
+    { tipo: 'REGIMEN_FISCAL', codigo: '626', descripcion: 'Régimen Simplificado de Confianza (RESICO)' },
+    // c_UsoCFDI (subconjunto común)
+    { tipo: 'USO_CFDI', codigo: 'G01', descripcion: 'Adquisición de mercancías' },
+    { tipo: 'USO_CFDI', codigo: 'G02', descripcion: 'Devoluciones, descuentos o bonificaciones' },
+    { tipo: 'USO_CFDI', codigo: 'G03', descripcion: 'Gastos en general' },
+    { tipo: 'USO_CFDI', codigo: 'I01', descripcion: 'Construcciones' },
+    { tipo: 'USO_CFDI', codigo: 'I04', descripcion: 'Equipo de computo' },
+    { tipo: 'USO_CFDI', codigo: 'P01', descripcion: 'Por definir' },
+    { tipo: 'USO_CFDI', codigo: 'S01', descripcion: 'Sin efectos fiscales' },
+    { tipo: 'USO_CFDI', codigo: 'CP01', descripcion: 'Pagos' },
+    // c_ClaveUnidad (subconjunto usado en Carta Porte e inventario de abarrotes)
+    { tipo: 'CLAVE_UNIDAD', codigo: 'H87', descripcion: 'Pieza' },
+    { tipo: 'CLAVE_UNIDAD', codigo: 'KGM', descripcion: 'Kilogramo' },
+    { tipo: 'CLAVE_UNIDAD', codigo: 'GRM', descripcion: 'Gramo' },
+    { tipo: 'CLAVE_UNIDAD', codigo: 'LTR', descripcion: 'Litro' },
+    { tipo: 'CLAVE_UNIDAD', codigo: 'MTR', descripcion: 'Metro' },
+    { tipo: 'CLAVE_UNIDAD', codigo: 'XBX', descripcion: 'Caja' },
+    { tipo: 'CLAVE_UNIDAD', codigo: 'XPK', descripcion: 'Paquete' },
+    { tipo: 'CLAVE_UNIDAD', codigo: 'XUN', descripcion: 'Unidad' },
+    { tipo: 'CLAVE_UNIDAD', codigo: 'E48', descripcion: 'Unidad de servicio' },
+    { tipo: 'CLAVE_UNIDAD', codigo: 'ACT', descripcion: 'Actividad' },
+  ];
+  for (const c of catalogosSat) {
+    await prisma.cfdiCatalogo.upsert({
+      where: { tipo_codigo: { tipo: c.tipo, codigo: c.codigo } },
+      update: { descripcion: c.descripcion },
+      create: c,
+    });
+  }
+  console.log(`  Catálogos SAT (subconjunto): ${catalogosSat.length}`);
+
   // === Permisos ===
   const recursos = ['dashboard', 'sales', 'products', 'purchases', 'inventory', 'clients', 'providers',
     'accounts_receivable', 'accounts_payable', 'users', 'roles', 'reports', 'audit', 'cfdi',
     'warehouses', 'cortes', 'commissions', 'promotions', 'catalog', 'configuracion', 'cotizaciones',
-    'devoluciones', 'backup'];
+    'devoluciones', 'backup', 'workflow', 'notifications', 'tenant'];
   const acciones = ['read', 'create', 'update', 'delete'];
   const permisosCreados: any[] = [];
   for (const recurso of recursos) {
@@ -114,6 +172,13 @@ async function main() {
     { nombre: 'cfdi.stamp', recurso: 'cfdi', accion: 'stamp' },
     { nombre: 'cfdi.cancel', recurso: 'cfdi', accion: 'cancel' },
     { nombre: 'reports.export', recurso: 'reports', accion: 'export' },
+    { nombre: 'backup.restore', recurso: 'backup', accion: 'restore' },
+    // Estos tres ya se usaban en @Permissions() de sus controladores pero nunca se
+    // habían sembrado — el endpoint era inalcanzable para todos, incluido ADMIN.
+    // Ver docs/vault/Decisiones/ADR-004-endpoints-sin-guardia-y-huecos-medios.md
+    { nombre: 'purchases.cancel', recurso: 'purchases', accion: 'cancel' },
+    { nombre: 'accounts_payable.payment', recurso: 'accounts_payable', accion: 'payment' },
+    { nombre: 'accounts_receivable.payment', recurso: 'accounts_receivable', accion: 'payment' },
   ];
   for (const ep of extraPermisos) {
     const p = await prisma.permiso.upsert({

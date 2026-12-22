@@ -7,6 +7,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Audit } from '../common/decorators/audit.decorator';
 
 @ApiTags('Compras')
 @ApiBearerAuth()
@@ -21,15 +22,15 @@ export class PurchasesController {
   @Get('orders')
   @Permissions('purchases.read')
   @ApiOperation({ summary: 'Listar órdenes de compra' })
-  async findAllOrders(@Query() query: any) {
-    return this.purchasesService.findAllOrders(query);
+  async findAllOrders(@Query() query: any, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.purchasesService.findAllOrders(query, tenantId);
   }
 
   @Get('orders/:id')
   @Permissions('purchases.read')
   @ApiOperation({ summary: 'Obtener orden de compra' })
-  async findOrder(@Param('id') id: string) {
-    return this.purchasesService.findOrder(+id);
+  async findOrder(@Param('id') id: string, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.purchasesService.findOrder(+id, tenantId);
   }
 
   @Post('orders')
@@ -41,6 +42,7 @@ export class PurchasesController {
 
   @Post('orders/:id/approve')
   @Permissions('purchases.approve')
+  @Audit('ORDEN_COMPRA', 'APROBAR')
   @ApiOperation({ summary: 'Aprobar orden de compra' })
   async approveOrder(@Param('id') id: string, @CurrentUser('id') userId: number) {
     return this.purchasesService.approveOrder(+id, userId);
@@ -48,6 +50,7 @@ export class PurchasesController {
 
   @Post('orders/:id/cancel')
   @Permissions('purchases.cancel')
+  @Audit('ORDEN_COMPRA', 'CANCELAR', 'WARNING')
   @ApiOperation({ summary: 'Cancelar orden de compra' })
   async cancelOrder(@Param('id') id: string, @Body('motivo') motivo: string, @CurrentUser('id') userId: number) {
     return this.purchasesService.cancelOrder(+id, motivo, userId);
@@ -55,6 +58,7 @@ export class PurchasesController {
 
   @Post('receive')
   @Permissions('purchases.receive')
+  @Audit('ORDEN_COMPRA', 'RECIBIR_MERCANCIA')
   @ApiOperation({ summary: 'Recibir mercancía (contra OC)' })
   async receive(@Body() dto: ReceivePurchaseDto, @CurrentUser('id') userId: number) {
     return this.purchasesService.receive(dto, userId);

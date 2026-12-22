@@ -8,6 +8,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
 import { Public } from '../common/decorators/public.decorator';
+import { Audit } from '../common/decorators/audit.decorator';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Express } from 'express';
 
@@ -108,6 +109,7 @@ export class ProductsController {
 
   @Post('update-prices')
   @Permissions('products.update')
+  @Audit('PRODUCTO', 'ACTUALIZAR_PRECIOS_MASIVO', 'WARNING')
   @ApiOperation({ summary: 'Actualizacion masiva de precios' })
   async updatePricesMasivo(@Body() data: any) {
     return this.priceService.updatePricesMasivo(data);

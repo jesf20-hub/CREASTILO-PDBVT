@@ -62,6 +62,16 @@ jobs:
         env:
           DATABASE_URL: postgresql://erp_user:erp_password@localhost:5432/erp_abarrotes_test
 
+      # Antes este paso no existía — el pipeline compilaba y sembraba pero nunca
+      # corría los tests, incluidos los de regresión (2FA, auditoría, aislamiento
+      # multi-tenant, el bug de FK de purchases.receive(), etc.)
+      - name: Test (Jest)
+        run: npm test
+        working-directory: ./backend
+        env:
+          DATABASE_URL: postgresql://erp_user:erp_password@localhost:5432/erp_abarrotes_test
+          JWT_SECRET: ci-test-secret
+
       - name: Docker Build
         run: docker build -t erp-backend .
         working-directory: ./backend
@@ -80,6 +90,11 @@ jobs:
         run: npm ci
         working-directory: ./frontend
 
+      # Antes tampoco corría — 1 archivo de test de componente sin cubrir en CI.
+      - name: Test (Vitest)
+        run: npm test
+        working-directory: ./frontend
+
       - name: Build
         run: npm run build
         working-directory: ./frontend
@@ -89,6 +104,80 @@ jobs:
         with:
           name: frontend-dist
           path: frontend/dist/
+
+  e2e:
+    needs: [build-backend, build-frontend]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: erp_abarrotes_e2e
+          POSTGRES_USER: erp_user
+          POSTGRES_PASSWORD: erp_password
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    env:
+      DATABASE_URL: postgresql://erp_user:erp_password@localhost:5432/erp_abarrotes_e2e
+      JWT_SECRET: ci-e2e-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install + build backend
+        working-directory: ./backend
+        run: |
+          npm ci
+          npx prisma generate
+          npx prisma db push --skip-generate
+          npx prisma db seed
+          npm run build
+
+      - name: Start backend
+        working-directory: ./backend
+        run: nohup npm run start:prod > backend.log 2>&1 &
+
+      - name: Wait for backend health
+        run: |
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:3000/api/v1/health && exit 0
+            sleep 2
+          done
+          echo "Backend nunca respondió sano — log:"; cat backend/backend.log; exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend deps
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Install Playwright browsers
+        working-directory: ./frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E
+        working-directory: ./frontend
+        run: npm run test:e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
 
   docker-compose-test:
     needs: [build-backend, build-frontend]

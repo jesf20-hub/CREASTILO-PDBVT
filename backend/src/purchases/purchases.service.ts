@@ -1,14 +1,18 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { CreatePurchaseOrderDto, ReceivePurchaseDto } from './dto/purchase.dto';
 
 @Injectable()
 export class PurchasesService {
   private readonly logger = new Logger(PurchasesService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenantScope: TenantScopeService,
+  ) {}
 
-  async findAllOrders(query: { page?: number; limit?: number; estatus?: string; proveedorId?: number }) {
+  async findAllOrders(query: { page?: number; limit?: number; estatus?: string; proveedorId?: number }, tenantId?: number | null) {
     const page = query.page || 1;
     const limit = query.limit || 20;
     const skip = (page - 1) * limit;
@@ -16,6 +20,8 @@ export class PurchasesService {
     const where: any = {};
     if (query.estatus) where.estatus = query.estatus;
     if (query.proveedorId) where.proveedorId = query.proveedorId;
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    this.tenantScope.applyScope(where, sucursalIds);
 
     const [data, total] = await Promise.all([
       this.prisma.ordenCompra.findMany({
@@ -36,9 +42,13 @@ export class PurchasesService {
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
-  async findOrder(id: number) {
-    const order = await this.prisma.ordenCompra.findUnique({
-      where: { id },
+  async findOrder(id: number, tenantId?: number | null) {
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    const where: any = { id };
+    this.tenantScope.applyScope(where, sucursalIds);
+
+    const order = await this.prisma.ordenCompra.findFirst({
+      where,
       include: {
         proveedor: true,
         almacenDestino: true,
@@ -247,7 +257,12 @@ export class PurchasesService {
       });
 
       if (dto.facturaProveedor) {
-        await tx.facturaProveedor.create({
+        // Antes: `cuentaPagar.create` usaba `recepcion.id` como facturaProveedorId
+        // — apuntaba a la tabla equivocada (RecepcionCompra, no FacturaProveedor),
+        // porque el resultado de la creación de abajo nunca se capturaba. Con IDs
+        // que no coinciden habría fallado por FK; con IDs que sí coinciden por
+        // coincidencia, habría vinculado la CxP a la factura de otra recepción.
+        const factura = await tx.facturaProveedor.create({
           data: {
             folio: dto.facturaProveedor,
             proveedorId: orden.proveedorId,
@@ -264,8 +279,9 @@ export class PurchasesService {
 
         await tx.cuentaPagar.create({
           data: {
-            facturaProveedorId: recepcion.id,
+            facturaProveedorId: factura.id,
             proveedorId: orden.proveedorId,
+            sucursalId: orden.sucursalId,
             fechaFactura: dto.facturaFecha || new Date(),
             fechaVencimiento: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
             montoOriginal: recepcion.total,

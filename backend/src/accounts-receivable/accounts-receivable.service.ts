@@ -1,12 +1,19 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { RegisterPaymentDto, AccountsReceivableFilterDto } from './dto/accounts-receivable.dto';
 
 @Injectable()
 export class AccountsReceivableService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenantScope: TenantScopeService,
+  ) {}
 
-  async findAll(query: AccountsReceivableFilterDto) {
+  // CuentaCobrar no tiene sucursalId propio — se filtra a través de la venta
+  // relacionada (venta.sucursalId siempre existe, a diferencia de CxP, ver
+  // docs/vault/Decisiones/ADR-006-aislamiento-multi-tenant.md).
+  async findAll(query: AccountsReceivableFilterDto, tenantId?: number | null) {
     const page = query.page || 1;
     const limit = query.limit || 20;
     const skip = (page - 1) * limit;
@@ -14,6 +21,8 @@ export class AccountsReceivableService {
     const where: any = {};
     if (query.clienteId) where.clienteId = query.clienteId;
     if (query.estatus) where.estatus = query.estatus;
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    if (sucursalIds !== null) where.venta = { sucursalId: { in: sucursalIds } };
 
     const [data, total] = await Promise.all([
       this.prisma.cuentaCobrar.findMany({

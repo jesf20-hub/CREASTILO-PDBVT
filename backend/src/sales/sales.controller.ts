@@ -7,6 +7,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Audit } from '../common/decorators/audit.decorator';
 
 @ApiTags('Ventas y Facturacion')
 @ApiBearerAuth()
@@ -23,8 +24,8 @@ export class SalesController {
   @Get()
   @Permissions('sales.read')
   @ApiOperation({ summary: 'Historial de ventas' })
-  async findAll(@Query() query: any) {
-    return this.salesService.findAll(query);
+  async findAll(@Query() query: any, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.salesService.findAll(query, tenantId);
   }
 
   // ==================== REMISIONES A CLIENTES ====================
@@ -32,15 +33,15 @@ export class SalesController {
   @Get('remisiones')
   @Permissions('sales.read')
   @ApiOperation({ summary: 'Listar remisiones (notas de entrega)' })
-  async getRemisiones(@Query() query: any) {
-    return this.facturacion.getRemisiones(query);
+  async getRemisiones(@Query() query: any, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.facturacion.getRemisiones(query, tenantId);
   }
 
   @Get('remisiones/:id')
   @Permissions('sales.read')
   @ApiOperation({ summary: 'Detalle de remision' })
-  async getRemision(@Param('id') id: string) {
-    return this.facturacion.getRemision(+id);
+  async getRemision(@Param('id') id: string, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.facturacion.getRemision(+id, tenantId);
   }
 
   @Post('remisiones')
@@ -69,12 +70,13 @@ export class SalesController {
   @Get('facturas')
   @Permissions('sales.read')
   @ApiOperation({ summary: 'Consulta de facturas a clientes' })
-  async consultarFacturas(@Query() query: any) {
-    return this.facturacion.consultarFacturas(query);
+  async consultarFacturas(@Query() query: any, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.facturacion.consultarFacturas(query, tenantId);
   }
 
   @Post('facturas/:id/cancelar')
   @Permissions('sales.cancel')
+  @Audit('FACTURA', 'CANCELAR', 'WARNING')
   @ApiOperation({ summary: 'Cancelar factura a cliente' })
   async cancelarFactura(@Param('id') id: string, @Body('motivo') motivo: string) {
     return this.facturacion.cancelarFactura(+id, motivo);
@@ -85,12 +87,13 @@ export class SalesController {
   @Get(':id')
   @Permissions('sales.read')
   @ApiOperation({ summary: 'Detalle de venta' })
-  async findOne(@Param('id') id: string) {
-    return this.salesService.findOne(+id);
+  async findOne(@Param('id') id: string, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.salesService.findOne(+id, tenantId);
   }
 
   @Post(':id/cancel')
   @Permissions('sales.cancel')
+  @Audit('VENTA', 'CANCELAR', 'WARNING')
   @ApiOperation({ summary: 'Cancelar venta' })
   async cancel(@Param('id') id: string, @Body() dto: CancelSaleDto, @CurrentUser('id') userId: number) {
     return this.salesService.cancel(+id, dto, userId);

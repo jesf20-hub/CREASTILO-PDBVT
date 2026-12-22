@@ -6,7 +6,7 @@ interface AuthState {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (username: string, password: string) => Promise<void>;
+  login: (username: string, password: string, totpToken?: string) => Promise<void>;
   logout: () => Promise<void>;
   loadProfile: () => Promise<void>;
 }
@@ -16,8 +16,8 @@ export const useAuthStore = create<AuthState>((set) => ({
   isAuthenticated: !!localStorage.getItem('accessToken'),
   isLoading: false,
 
-  login: async (username: string, password: string) => {
-    const { data } = await authApi.login({ username, password });
+  login: async (username: string, password: string, totpToken?: string) => {
+    const { data } = await authApi.login({ username, password, totpToken });
     localStorage.setItem('accessToken', data.accessToken);
     localStorage.setItem('refreshToken', data.refreshToken);
     set({ user: data.user, isAuthenticated: true });

@@ -16,15 +16,15 @@ export class DevolucionesController {
   @Get()
   @Permissions('sales.read')
   @ApiOperation({ summary: 'Listar devoluciones' })
-  async findAll(@Query() query: any) {
-    return this.service.findAll(query);
+  async findAll(@Query() query: any, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.service.findAll(query, tenantId);
   }
 
   @Get(':id')
   @Permissions('sales.read')
   @ApiOperation({ summary: 'Obtener devolución' })
-  async findOne(@Param('id') id: string) {
-    return this.service.findOne(+id);
+  async findOne(@Param('id') id: string, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.service.findOne(+id, tenantId);
   }
 
   @Post()

@@ -1,4 +1,4 @@
-import { IsString, IsNumber, IsOptional, IsArray, ValidateNested, IsBoolean } from 'class-validator';
+import { IsString, IsNumber, IsOptional, IsArray, ValidateNested, IsBoolean, Matches } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -36,8 +36,9 @@ export class CartaPorteUbicacionDto {
   @IsString()
   estado: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Código postal — 5 dígitos, formato SAT' })
   @IsString()
+  @Matches(/^\d{5}$/, { message: 'cp debe ser un código postal de 5 dígitos' })
   cp: string;
 
   @ApiPropertyOptional()
@@ -87,8 +88,9 @@ export class CartaPorteMercanciaDto {
 }
 
 export class CartaPorteVehiculoDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Placa vehicular — alfanumérica, sin espacios ni guiones' })
   @IsString()
+  @Matches(/^[A-Za-z0-9]{5,10}$/, { message: 'placa debe ser alfanumérica, entre 5 y 10 caracteres, sin espacios' })
   placa: string;
 
   @ApiPropertyOptional()

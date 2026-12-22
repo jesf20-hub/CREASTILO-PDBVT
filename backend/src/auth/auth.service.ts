@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto, ChangePasswordDto } from './dto/login.dto';
+import { verifyTotpToken } from '../common/utils/totp.util';
 
 @Injectable()
 export class AuthService {
@@ -56,6 +57,15 @@ export class AuthService {
       }
 
       throw new UnauthorizedException('Credenciales inválidas');
+    }
+
+    if (user.twoFactorEnabled) {
+      if (!dto.totpToken) {
+        throw new UnauthorizedException('2FA_REQUIRED');
+      }
+      if (!user.twoFactorSecret || !verifyTotpToken(user.twoFactorSecret, dto.totpToken)) {
+        throw new UnauthorizedException('Token 2FA inválido');
+      }
     }
 
     await this.prisma.usuario.update({

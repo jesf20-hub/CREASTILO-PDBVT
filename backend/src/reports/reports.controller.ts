@@ -5,6 +5,8 @@ import { ExportService } from '../common/export.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
+import { Audit } from '../common/decorators/audit.decorator';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
 
 @ApiTags('Reportes')
 @ApiBearerAuth()
@@ -19,22 +21,22 @@ export class ReportsController {
   @Get('inventory')
   @Permissions('reports.read')
   @ApiOperation({ summary: 'Reporte de inventarios' })
-  async inventoryReport(@Query() query: any) {
-    return this.reportsService.inventoryReport(query);
+  async inventoryReport(@Query() query: any, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.reportsService.inventoryReport(query, tenantId);
   }
 
   @Get('sales')
   @Permissions('reports.read')
   @ApiOperation({ summary: 'Reporte de ventas' })
-  async salesReport(@Query() query: any) {
-    return this.reportsService.salesReport(query);
+  async salesReport(@Query() query: any, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.reportsService.salesReport(query, tenantId);
   }
 
   @Get('purchases')
   @Permissions('reports.read')
   @ApiOperation({ summary: 'Reporte de compras' })
-  async purchasesReport(@Query() query: any) {
-    return this.reportsService.purchasesReport(query);
+  async purchasesReport(@Query() query: any, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.reportsService.purchasesReport(query, tenantId);
   }
 
   @Get('top-products')
@@ -43,9 +45,10 @@ export class ReportsController {
   async topProducts(
     @Query('fechaInicio') fechaInicio: string,
     @Query('fechaFin') fechaFin: string,
-    @Query('limit') limit?: string,
+    @Query('limit') limit: string,
+    @CurrentUser('tenantId') tenantId: number | null,
   ) {
-    return this.reportsService.topProducts(fechaInicio, fechaFin, limit ? +limit : 10);
+    return this.reportsService.topProducts(fechaInicio, fechaFin, limit ? +limit : 10, tenantId);
   }
 
   // ==================== REPORTES FINANCIEROS ====================
@@ -73,20 +76,68 @@ export class ReportsController {
 
   @Get('export/:type')
   @Permissions('reports.read')
+  @Audit('REPORTE', 'EXPORTAR')
   @ApiOperation({ summary: 'Exportar reporte a CSV o Excel' })
+  @ApiQuery({ name: 'periodoId', required: false, description: 'Requerido para income-statement, balance-sheet y cash-flow' })
   async exportReport(
     @Param('type') type: string,
     @Query() query: any,
     @Res() res: any,
+    @CurrentUser('tenantId') tenantId: number | null,
   ) {
     let data: any[] = [];
-    if (type === 'inventory') {
-      data = await this.reportsService.inventoryReport(query);
-    } else if (type === 'sales') {
-      const r = await this.reportsService.salesReport(query);
-      data = r.ventas || [];
-    } else if (type === 'top-products') {
-      data = await this.reportsService.topProducts(query.fechaInicio, query.fechaFin);
+
+    switch (type) {
+      case 'inventory':
+        data = await this.reportsService.inventoryReport(query, tenantId);
+        break;
+      case 'sales': {
+        const r = await this.reportsService.salesReport(query, tenantId);
+        data = r.ventas || [];
+        break;
+      }
+      case 'top-products':
+        data = await this.reportsService.topProducts(query.fechaInicio, query.fechaFin, 10, tenantId);
+        break;
+      case 'client-profitability':
+        data = await this.reportsService.clientProfitability(tenantId);
+        break;
+      case 'inventory-rotation':
+        data = await this.reportsService.inventoryRotation(tenantId);
+        break;
+      case 'income-statement': {
+        const r = await this.reportsService.incomeStatement(+query.periodoId);
+        data = [
+          ...r.ingresos.cuentas.map((c: any) => ({ seccion: 'INGRESO', ...c })),
+          ...r.costos.cuentas.map((c: any) => ({ seccion: 'COSTO', ...c })),
+          ...r.gastos.cuentas.map((c: any) => ({ seccion: 'GASTO', ...c })),
+          { seccion: 'TOTAL', cuenta: 'Utilidad Bruta', codigo: '', tipo: '', monto: r.utilidadBruta },
+          { seccion: 'TOTAL', cuenta: 'Utilidad Neta', codigo: '', tipo: '', monto: r.utilidadNeta },
+        ];
+        break;
+      }
+      case 'balance-sheet': {
+        const r = await this.reportsService.balanceSheet(+query.periodoId);
+        data = [
+          ...r.activo.cuentas.map((c: any) => ({ seccion: 'ACTIVO', ...c })),
+          ...r.pasivo.cuentas.map((c: any) => ({ seccion: 'PASIVO', ...c })),
+          ...r.capital.cuentas.map((c: any) => ({ seccion: 'CAPITAL', ...c })),
+          { seccion: 'TOTAL', codigo: '', nombre: 'Total Activo', tipo: '', naturaleza: '', monto: r.activo.total },
+          { seccion: 'TOTAL', codigo: '', nombre: 'Total Pasivo + Capital', tipo: '', naturaleza: '', monto: r.pasivo.total + r.capital.total },
+        ];
+        break;
+      }
+      case 'cash-flow': {
+        const r = await this.reportsService.cashFlow(+query.periodoId);
+        data = [
+          ...r.entradas.map((e: any) => ({ tipo: 'ENTRADA', ...e })),
+          ...r.salidas.map((s: any) => ({ tipo: 'SALIDA', ...s })),
+          { tipo: 'TOTAL', poliza: '', cuenta: '', concepto: 'Saldo Final', monto: r.saldoFinal },
+        ];
+        break;
+      }
+      default:
+        data = [];
     }
 
     const format = query.format || 'csv';
@@ -105,28 +156,28 @@ export class ReportsController {
   @Get('client-profitability')
   @Permissions('reports.read')
   @ApiOperation({ summary: 'Rentabilidad por cliente' })
-  async clientProfitability() {
-    return this.reportsService.clientProfitability();
+  async clientProfitability(@CurrentUser('tenantId') tenantId: number | null) {
+    return this.reportsService.clientProfitability(tenantId);
   }
 
   @Get('inventory-rotation')
   @Permissions('reports.read')
   @ApiOperation({ summary: 'Rotacion de inventario' })
-  async inventoryRotation() {
-    return this.reportsService.inventoryRotation();
+  async inventoryRotation(@CurrentUser('tenantId') tenantId: number | null) {
+    return this.reportsService.inventoryRotation(tenantId);
   }
 
   @Get('sales-by-category')
   @Permissions('reports.read')
   @ApiOperation({ summary: 'Ventas por categoria' })
-  async salesByCategory(@Query() query: any) {
-    return this.reportsService.salesByCategory(query);
+  async salesByCategory(@Query() query: any, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.reportsService.salesByCategory(query, tenantId);
   }
 
   @Get('monthly-sales')
   @Permissions('reports.read')
   @ApiOperation({ summary: 'Ventas mensuales por ejercicio' })
-  async monthlySales(@Query('ejercicio') ejercicio: string) {
-    return this.reportsService.monthlySales(+ejercicio || new Date().getFullYear());
+  async monthlySales(@Query('ejercicio') ejercicio: string, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.reportsService.monthlySales(+ejercicio || new Date().getFullYear(), tenantId);
   }
 }

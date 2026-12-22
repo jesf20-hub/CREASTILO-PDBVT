@@ -46,6 +46,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       apellidos: user.apellidos,
       sucursalId: user.sucursalId,
       almacenId: user.almacenId,
+      tenantId: user.tenantId,
       roles: user.roles.map((ur) => ({
         id: ur.rol.id,
         nombre: ur.rol.nombre,

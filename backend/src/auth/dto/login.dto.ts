@@ -11,6 +11,11 @@ export class LoginDto {
   @IsString()
   @MinLength(6)
   password: string;
+
+  @ApiProperty({ required: false, description: 'Código TOTP de 6 dígitos — obligatorio solo si el usuario tiene 2FA activado' })
+  @IsOptional()
+  @IsString()
+  totpToken?: string;
 }
 
 export class ChangePasswordDto {

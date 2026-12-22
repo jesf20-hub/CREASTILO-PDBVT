@@ -6,6 +6,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Audit } from '../common/decorators/audit.decorator';
 
 @ApiTags('Cortes de Caja')
 @ApiBearerAuth()
@@ -17,15 +18,15 @@ export class CortesController {
   @Get()
   @Permissions('cortes.read')
   @ApiOperation({ summary: 'Listar cortes de caja' })
-  async findAll(@Query() query: any) {
-    return this.service.findAll(query);
+  async findAll(@Query() query: any, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.service.findAll(query, tenantId);
   }
 
   @Get('current/:sucursalId')
   @Permissions('cortes.read')
   @ApiOperation({ summary: 'Obtener corte abierto actual' })
-  async findCurrent(@Param('sucursalId') sucursalId: string) {
-    return this.service.findCurrent(+sucursalId);
+  async findCurrent(@Param('sucursalId') sucursalId: string, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.service.findCurrent(+sucursalId, tenantId);
   }
 
   @Post()
@@ -37,6 +38,7 @@ export class CortesController {
 
   @Post(':id/cerrar')
   @Permissions('cortes.close')
+  @Audit('CORTE_CAJA', 'CERRAR')
   @ApiOperation({ summary: 'Cerrar corte de caja' })
   async cerrar(@Param('id') id: string, @Body() dto: CerrarCorteDto, @CurrentUser('id') userId: number) {
     return this.service.cerrar(+id, dto, userId);

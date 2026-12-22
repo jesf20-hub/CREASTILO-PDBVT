@@ -22,7 +22,7 @@ export default function EmailPage() {
 
   const { data: history, isLoading: histLoading } = useQuery({
     queryKey: ['email-history'],
-    queryFn: () => emailApi.history().then((r: any) => r.data).catch(() => []),
+    queryFn: () => emailApi.history().then((r: any) => r.data?.data || []).catch(() => []),
   });
 
   const { data: sales } = useQuery({
@@ -34,13 +34,19 @@ export default function EmailPage() {
   useQuery({
     queryKey: ['smtp-config'],
     queryFn: () => emailApi.smtpConfig().then((r: any) => {
-      if (r.data) setSmtpForm(r.data);
+      // La contraseña nunca vuelve del backend (getConfig() la omite a propósito)
+      // — se conserva lo que haya en el formulario en vez de sobreescribir con undefined.
+      if (r.data && r.data.origen !== 'NINGUNO') {
+        setSmtpForm((prev) => ({ ...prev, host: r.data.host || '', port: r.data.port || 587, user: r.data.user || '', from: r.data.from || '' }));
+      }
       return r.data;
     }).catch(() => null),
   });
 
   const smtpMutation = useMutation({
-    mutationFn: (data: any) => emailApi.updateSmtp(data),
+    // El backend espera `pass`, no `password` — se traduce aquí para no romper
+    // el resto del formulario, que sigue usando `password` como nombre de campo.
+    mutationFn: (data: typeof smtpForm) => emailApi.updateSmtp({ host: data.host, port: data.port, user: data.user, pass: data.password, from: data.from }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['smtp-config'] });
       toast.success('Config SMTP guardada');
@@ -161,8 +167,8 @@ export default function EmailPage() {
                   <td className="px-4 py-3 text-sm font-mono">{h.recipient || h.email || h.to || '-'}</td>
                   <td className="px-4 py-3 text-sm">{h.subject || h.asunto || '-'}</td>
                   <td className="px-4 py-3">
-                    <span className={h.status === 'sent' || h.estatus === 'enviado' ? 'badge-success' : 'badge-danger'}>
-                      {h.status || h.estatus || '-'}
+                    <span className={h.exitoso !== false ? 'badge-success' : 'badge-danger'}>
+                      {h.exitoso === false ? 'ERROR' : (h.modo || h.status || h.estatus || 'OK')}
                     </span>
                   </td>
                 </tr>

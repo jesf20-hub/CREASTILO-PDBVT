@@ -6,6 +6,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Audit } from '../common/decorators/audit.decorator';
 
 @ApiTags('Cuentas por Cobrar')
 @ApiBearerAuth()
@@ -17,8 +18,8 @@ export class AccountsReceivableController {
   @Get()
   @Permissions('accounts_receivable.read')
   @ApiOperation({ summary: 'Listar cuentas por cobrar' })
-  async findAll(@Query() query: AccountsReceivableFilterDto) {
-    return this.service.findAll(query);
+  async findAll(@Query() query: AccountsReceivableFilterDto, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.service.findAll(query, tenantId);
   }
 
   @Get('aging')
@@ -30,6 +31,7 @@ export class AccountsReceivableController {
 
   @Post('payments')
   @Permissions('accounts_receivable.payment')
+  @Audit('CUENTA_COBRAR', 'REGISTRAR_ABONO')
   @ApiOperation({ summary: 'Registrar abono' })
   async registerPayment(@Body() dto: RegisterPaymentDto, @CurrentUser('id') userId: number) {
     return this.service.registerPayment(dto, userId);

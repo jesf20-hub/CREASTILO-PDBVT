@@ -4,6 +4,29 @@ import { Observable, tap } from 'rxjs';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AUDIT_KEY } from '../decorators/audit.decorator';
 
+// Claves que nunca deben llegar a la bitácora en texto plano, sin importar el endpoint.
+// 'pass'/'pwd' cubren campos cortos como el `pass` de EmailConfiguracion —
+// "password" como substring no los detectaba (ver ADR-008).
+const SENSITIVE_KEYS = [
+  'password', 'pass', 'pwd', 'contrasena', 'contraseña', 'passwordActual', 'passwordNuevo',
+  'token', 'refreshToken', 'accessToken', 'secret', 'twoFactorSecret', 'apiKey', 'csd',
+];
+
+export function redact(value: any, depth = 0): any {
+  if (value === null || value === undefined || depth > 4) return value;
+  if (Array.isArray(value)) return value.map((v) => redact(v, depth + 1));
+  if (typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = SENSITIVE_KEYS.some((s) => k.toLowerCase().includes(s.toLowerCase()))
+        ? '[REDACTED]'
+        : redact(v, depth + 1);
+    }
+    return out;
+  }
+  return value;
+}
+
 @Injectable()
 export class AuditInterceptor implements NestInterceptor {
   private readonly logger = new Logger(AuditInterceptor.name);
@@ -20,9 +43,8 @@ export class AuditInterceptor implements NestInterceptor {
     const request = context.switchToHttp().getRequest();
     const user = request.user;
     const method = request.method;
-    const url = request.url;
 
-    const bodyBefore = method !== 'GET' ? request.body : undefined;
+    const bodyRedacted = method !== 'GET' ? redact(request.body) : undefined;
 
     return next.handle().pipe(
       tap(async (responseData) => {
@@ -41,8 +63,11 @@ export class AuditInterceptor implements NestInterceptor {
               accion: auditMeta.accion,
               recursoTipo: auditMeta.recursoTipo,
               recursoId,
-              datosAnteriores: method === 'PUT' || method === 'PATCH' ? bodyBefore : undefined,
-              datosNuevos: bodyBefore,
+              // No se registra "datos anteriores": el interceptor solo ve el body de la
+              // request, que ES el estado nuevo — guardarlo dos veces daría una falsa
+              // sensación de tener un diff. Un before/after real requeriría leer el
+              // registro antes de mutarlo, que corresponde al servicio, no al interceptor.
+              datosNuevos: bodyRedacted,
               nivel: auditMeta.nivel || 'INFO',
             },
           });

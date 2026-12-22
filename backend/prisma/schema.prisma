@@ -2,7 +2,15 @@
 // Para BD existente: "npx prisma db push" para aplicar cambios de schema
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  // "native" cubre desarrollo local (Windows/macOS/tu distro).
+  // "linux-musl-openssl-3.0.x" es para el contenedor Docker: node:20-alpine
+  // (Alpine 3.23) trae OpenSSL 3.x (libssl.so.3), no 1.1 — sin esto, Prisma
+  // no detecta la versión de OpenSSL del contenedor y genera por defecto el
+  // engine para 1.1.x, que no existe ahí (P1010 / "Error loading shared
+  // library libssl.so.1.1"). Encontrado y corregido corriendo docker-compose
+  // de verdad, ver docs/vault/Roadmap.md.
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
 }
 
 datasource db {
@@ -114,6 +122,8 @@ model Sucursal {
   cajas          Caja[]
   pedidos        Pedido[]
   tenantSucursales TenantSucursal[]
+  cuentasPagar   CuentaPagar[]
+  ordenesEcommerce OrdenEcommerce[]
 
   @@map("sucursales")
 }
@@ -266,6 +276,10 @@ model Producto {
   marcaId               Int?       @map("marca_id")
   categoriaId           Int        @map("categoria_id")
   unidadMedidaId        Int        @map("unidad_medida_id")
+  // Clave del catálogo c_ClaveProdServ del SAT (8 dígitos) — usada por CFDI y
+  // Carta Porte. Opcional: el catálogo oficial tiene ~52,000 claves, no se
+  // valida su existencia real, solo el formato. Ver ADR-008.
+  claveProdServ         String?    @db.VarChar(8) @map("clave_prod_serv")
   iva                   Decimal       @default(0) @db.Decimal(5, 2)
   ieps                  Decimal       @default(0) @db.Decimal(5, 2)
   precioCompra          Decimal       @default(0) @db.Decimal(18, 4) @map("precio_compra")
@@ -477,6 +491,7 @@ model Usuario {
   avatarUrl        String?       @map("avatar_url")
   sucursalId       Int?       @map("sucursal_id")
   almacenId        Int?       @map("almacen_id")
+  tenantId         Int?       @map("tenant_id")
   esSistema        Boolean       @default(false) @map("es_sistema")
   intentosFallidos Int          @default(0) @map("intentos_fallidos")
   bloqueadoHasta   DateTime?     @map("bloqueado_hasta") @db.Timestamptz()
@@ -492,6 +507,7 @@ model Usuario {
 
   sucursal          Sucursal?              @relation(fields: [sucursalId], references: [id])
   almacen           Almacen?               @relation("UsuarioAlmacen", fields: [almacenId], references: [id])
+  tenant            Tenant?                @relation(fields: [tenantId], references: [id])
   almacenResponsable Almacen[]             @relation("AlmacenResponsable")
   roles             UsuariosRoles[]
   refreshTokens     RefreshToken[]
@@ -1084,6 +1100,10 @@ model CuentaPagar {
   id                Int   @id @default(autoincrement())
   facturaProveedorId Int  @map("factura_proveedor_id")
   proveedorId       Int   @map("proveedor_id")
+  // Nullable a propósito: registros existentes antes de esta columna se quedan sin
+  // atribuir y por diseño quedan invisibles para usuarios acotados por tenant (no
+  // para usuarios sin tenant, que siguen viendo todo). Ver ADR-006/ADR-007.
+  sucursalId        Int?     @map("sucursal_id")
   fechaFactura      DateTime @map("fecha_factura") @db.Date
   fechaVencimiento  DateTime @map("fecha_vencimiento") @db.Date
   montoOriginal     Decimal  @default(0) @db.Decimal(18, 2) @map("monto_original")
@@ -1095,6 +1115,7 @@ model CuentaPagar {
 
   facturaProveedor FacturaProveedor @relation(fields: [facturaProveedorId], references: [id], onDelete: Cascade)
   proveedor        Proveedor        @relation(fields: [proveedorId], references: [id])
+  sucursal         Sucursal?        @relation(fields: [sucursalId], references: [id])
   pagos            CuentaPagarPago[]
 
   @@index([estatus])
@@ -1887,10 +1908,15 @@ model OrdenEcommerce {
   estatus       String   @default("PENDIENTE") @db.VarChar(20)
   notas         String?  @db.Text
   ventaId       Int?     @map("venta_id")
+  // Se llena al hacer checkout con la sucursal del almacén de la tienda en línea
+  // (ver EcommerceService.getAlmacenTienda) — antes esto era el único camino hacia
+  // la sucursal y era vía venta.ventaId, opcional. Ver ADR-006/ADR-007.
+  sucursalId    Int?     @map("sucursal_id")
   createdAt     DateTime @default(now()) @map("created_at")
 
   cliente Cliente? @relation(fields: [clienteId], references: [id])
   venta   Venta?   @relation(fields: [ventaId], references: [id])
+  sucursal Sucursal? @relation(fields: [sucursalId], references: [id])
   detalles OrdenEcommerceDetalle[]
 
   @@index([estatus])
@@ -1973,6 +1999,7 @@ model Tenant {
   createdAt DateTime @default(now())
 
   sucursales TenantSucursal[]
+  usuarios   Usuario[]
 
   @@map("tenants")
 }
@@ -1987,4 +2014,43 @@ model TenantSucursal {
 
   @@unique([tenantId, sucursalId])
   @@map("tenant_sucursales")
+}
+
+// ──────────────────────────────────────────
+// EMAIL — config editable desde BD + historial
+// ──────────────────────────────────────────
+
+// Antes la config SMTP solo vivía en .env (ver ADR-001) y EmailPage.tsx llamaba
+// a GET/PUT /notifications/email/config sin que el endpoint existiera. Se decidió
+// hacerla editable desde BD, con .env como fallback si no hay config activa aquí
+// — mismo patrón de "capa opcional sobre el comportamiento anterior" de ADR-001.
+model EmailConfiguracion {
+  id        Int      @id @default(autoincrement())
+  host      String   @db.VarChar(255)
+  port      Int      @default(587)
+  secure    Boolean  @default(false)
+  user      String   @db.VarChar(255)
+  pass      String   @db.VarChar(255)
+  from      String?  @db.VarChar(255)
+  activo    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("email_configuracion")
+}
+
+// Historial de envíos — antes EmailPage.tsx pedía GET .../history contra un
+// endpoint que no existía; el `.catch(() => [])` del frontend lo escondía.
+model EmailLog {
+  id           Int      @id @default(autoincrement())
+  destinatario String   @db.VarChar(255)
+  asunto       String   @db.VarChar(255)
+  tipo         String   @db.VarChar(30)
+  modo         String   @db.VarChar(20)
+  exitoso      Boolean  @default(true)
+  error        String?  @db.Text
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt(sort: Desc)])
+  @@map("email_log")
 }

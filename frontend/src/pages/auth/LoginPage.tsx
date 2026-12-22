@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { api } from '@/services/api';
-import { Package, Eye, EyeOff, Mail, Key, ArrowLeft } from 'lucide-react';
+import { Package, Eye, EyeOff, Mail, Key, ArrowLeft, ShieldCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function LoginPage() {
@@ -11,6 +11,8 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
+  const [needs2FA, setNeeds2FA] = useState(false);
+  const [totpToken, setTotpToken] = useState('');
   const [showForgot, setShowForgot] = useState(false);
   const [showReset, setShowReset] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
@@ -24,16 +26,24 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!username.trim() || !password) return toast.error('Ingrese usuario y contraseña');
+    if (needs2FA && !totpToken.trim()) return toast.error('Ingrese el código de su app de autenticación');
     setLoading(true);
     try {
-      await login(username, password);
+      await login(username, password, needs2FA ? totpToken.trim() : undefined);
       if (rememberMe) localStorage.setItem('rememberedUser', username);
       else localStorage.removeItem('rememberedUser');
       toast.success('Bienvenido');
       navigate('/');
     } catch (err: any) {
       const msg = err.response?.data?.message || 'Error al iniciar sesion';
-      toast.error(msg.includes('bloqueado') ? 'Usuario bloqueado. Intente mas tarde.' : msg);
+      if (msg === '2FA_REQUIRED') {
+        setNeeds2FA(true);
+        toast('Ingrese el código de 6 dígitos de su app de autenticación', { icon: '🔐' });
+      } else if (msg.includes('bloqueado')) {
+        toast.error('Usuario bloqueado. Intente mas tarde.');
+      } else {
+        toast.error(needs2FA ? 'Código 2FA inválido' : msg);
+      }
     } finally { setLoading(false); }
   };
 
@@ -95,6 +105,24 @@ export default function LoginPage() {
                 </button>
               </div>
             </div>
+            {needs2FA && (
+              <div>
+                <label className="flex items-center gap-1.5 text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  <ShieldCheck className="w-4 h-4 text-primary-600" /> Código de autenticación (2FA)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={totpToken}
+                  onChange={(e) => setTotpToken(e.target.value.replace(/\D/g, ''))}
+                  className="input-field font-mono tracking-widest text-center"
+                  placeholder="000000"
+                  autoFocus
+                />
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Abra su app de autenticación (Google Authenticator, Authy) y escriba el código de 6 dígitos.</p>
+              </div>
+            )}
             <div className="flex justify-between items-center">
               <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400 cursor-pointer">
                 <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} className="rounded" />
@@ -105,7 +133,7 @@ export default function LoginPage() {
               </button>
             </div>
             <button type="submit" disabled={loading} className="btn-primary w-full py-3">
-              {loading ? 'Iniciando sesion...' : 'Iniciar Sesion'}
+              {loading ? 'Iniciando sesion...' : needs2FA ? 'Verificar y entrar' : 'Iniciar Sesion'}
             </button>
           </div>
         </form>

@@ -1,11 +1,15 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { TenantScopeService } from '../common/services/tenant-scope.service';
 
 @Injectable()
 export class CotizacionesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenantScope: TenantScopeService,
+  ) {}
 
-  async findAll(query: { page?: number; limit?: number; clienteId?: number; estatus?: string }) {
+  async findAll(query: { page?: number; limit?: number; clienteId?: number; estatus?: string }, tenantId?: number | null) {
     const page = query.page || 1;
     const limit = query.limit || 20;
     const skip = (page - 1) * limit;
@@ -13,6 +17,8 @@ export class CotizacionesService {
     const where: any = {};
     if (query.clienteId) where.clienteId = query.clienteId;
     if (query.estatus) where.estatus = query.estatus;
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    this.tenantScope.applyScope(where, sucursalIds);
 
     const [data, total] = await Promise.all([
       this.prisma.cotizacion.findMany({
@@ -30,9 +36,13 @@ export class CotizacionesService {
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
-  async findOne(id: number) {
-    const c = await this.prisma.cotizacion.findUnique({
-      where: { id },
+  async findOne(id: number, tenantId?: number | null) {
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    const where: any = { id };
+    this.tenantScope.applyScope(where, sucursalIds);
+
+    const c = await this.prisma.cotizacion.findFirst({
+      where,
       include: {
         cliente: true,
         sucursal: { select: { id: true, nombre: true } },

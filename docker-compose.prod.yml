@@ -33,6 +33,7 @@ services:
       PORT: 3000
       NODE_ENV: production
       CORS_ORIGINS: http://localhost:3000
+      FRONTEND_DIST_PATH: /app/frontend/dist
     ports:
       - "3000:3000"
     volumes:

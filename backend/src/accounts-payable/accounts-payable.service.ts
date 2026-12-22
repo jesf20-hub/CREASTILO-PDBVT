@@ -1,12 +1,19 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { RegisterPaymentCxpDto } from './dto/accounts-payable.dto';
 
 @Injectable()
 export class AccountsPayableService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenantScope: TenantScopeService,
+  ) {}
 
-  async findAll(query: { page?: number; limit?: number; proveedorId?: number; estatus?: string }) {
+  // CuentaPagar.sucursalId es nullable — filas creadas antes de esa columna (o
+  // facturas OCR de un usuario sin sucursal asignada) se quedan sin atribuir y,
+  // por diseño, invisibles para usuarios acotados por tenant. Ver ADR-007.
+  async findAll(query: { page?: number; limit?: number; proveedorId?: number; estatus?: string }, tenantId?: number | null) {
     const page = query.page || 1;
     const limit = query.limit || 20;
     const skip = (page - 1) * limit;
@@ -14,6 +21,8 @@ export class AccountsPayableService {
     const where: any = {};
     if (query.proveedorId) where.proveedorId = query.proveedorId;
     if (query.estatus) where.estatus = query.estatus;
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    this.tenantScope.applyScope(where, sucursalIds);
 
     const [data, total] = await Promise.all([
       this.prisma.cuentaPagar.findMany({

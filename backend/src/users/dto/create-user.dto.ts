@@ -39,6 +39,11 @@ export class CreateUserDto {
   @IsInt()
   almacenId?: number;
 
+  @ApiPropertyOptional({ description: 'Tenant al que pertenece el usuario — sin asignar, ve todas las sucursales (comportamiento previo a multi-tenant)' })
+  @IsOptional()
+  @IsInt()
+  tenantId?: number;
+
   @ApiPropertyOptional({ example: [1, 2] })
   @IsOptional()
   @IsArray()
@@ -76,6 +81,11 @@ export class UpdateUserDto {
   @IsOptional()
   @IsInt()
   almacenId?: number;
+
+  @ApiPropertyOptional({ description: 'Tenant al que pertenece el usuario — null lo deja sin restricción' })
+  @IsOptional()
+  @IsInt()
+  tenantId?: number;
 
   @ApiPropertyOptional()
   @IsOptional()

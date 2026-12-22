@@ -10,3 +10,6 @@ Thumbs.db
 *.dump
 release/
 *.exe
+logs/
+*.lnk
+.claude/

@@ -1,15 +1,41 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { TenantScopeService } from '../common/services/tenant-scope.service';
 
 @Injectable()
 export class EcommerceService {
   private readonly logger = new Logger(EcommerceService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenantScope: TenantScopeService,
+  ) {}
+
+  // Antes: `almacenId: 1` hardcodeado en todo el módulo — asumía que el almacén con
+  // ID 1 siempre era el de la tienda online, sin importar la sucursal/almacén real
+  // configurados. Se resuelve dinámicamente: primero un almacén tipo PRINCIPAL
+  // activo, si no existe cualquier almacén activo (ordenado por id, estable).
+  private async getAlmacenTienda(): Promise<{ id: number; sucursalId: number }> {
+    const almacen =
+      (await this.prisma.almacen.findFirst({
+        where: { activo: true, tipo: 'PRINCIPAL' },
+        orderBy: { id: 'asc' },
+        select: { id: true, sucursalId: true },
+      })) ||
+      (await this.prisma.almacen.findFirst({
+        where: { activo: true },
+        orderBy: { id: 'asc' },
+        select: { id: true, sucursalId: true },
+      }));
+
+    if (!almacen) throw new BadRequestException('No hay ningún almacén activo configurado para la tienda en línea');
+    return almacen;
+  }
 
   // ==================== Catalogo Publico ====================
 
   async getPublicProducts(query: { search?: string; categoriaId?: number; page?: number; limit?: number }) {
+    const almacen = await this.getAlmacenTienda();
     const where: any = { estatus: 'ACTIVO', precioMenudeo: { gt: 0 } };
     if (query.search) {
       where.OR = [
@@ -30,7 +56,7 @@ export class EcommerceService {
           precioMenudeo: true, precioMayoreo: true, imagenUrl: true,
           categoria: { select: { nombre: true } },
           marca: { select: { nombre: true } },
-          inventario: { select: { existenciaActual: true, almacenId: true }, where: { almacenId: 1 } },
+          inventario: { select: { existenciaActual: true, almacenId: true }, where: { almacenId: almacen.id } },
         },
         orderBy: { createdAt: 'desc' },
       }),
@@ -40,6 +66,7 @@ export class EcommerceService {
   }
 
   async getPublicProduct(id: number) {
+    const almacen = await this.getAlmacenTienda();
     const p = await this.prisma.producto.findUnique({
       where: { id },
       select: {
@@ -49,7 +76,7 @@ export class EcommerceService {
         categoria: { select: { nombre: true } },
         marca: { select: { nombre: true } },
         unidadMedida: { select: { abreviacion: true } },
-        inventario: { select: { existenciaActual: true }, where: { almacenId: 1 } },
+        inventario: { select: { existenciaActual: true }, where: { almacenId: almacen.id } },
       },
     });
     if (!p) throw new NotFoundException('Producto no encontrado');
@@ -78,9 +105,10 @@ export class EcommerceService {
       throw new BadRequestException('El carrito esta vacio');
     }
 
+    const almacen = await this.getAlmacenTienda();
     const productos = await this.prisma.producto.findMany({
       where: { id: { in: data.items.map((i) => i.productoId) } },
-      include: { inventario: { where: { almacenId: 1 } } },
+      include: { inventario: { where: { almacenId: almacen.id } } },
     });
 
     let subtotal = 0;
@@ -125,6 +153,7 @@ export class EcommerceService {
         iva: ivaTotal,
         total,
         notas: data.notas,
+        sucursalId: almacen.sucursalId,
         detalles: { create: detalles },
       },
       include: { detalles: true },
@@ -142,12 +171,13 @@ export class EcommerceService {
     if (!orden) throw new NotFoundException('Orden no encontrada');
     if (orden.estatus !== 'PENDIENTE') throw new BadRequestException('Orden ya procesada');
 
+    const almacen = await this.getAlmacenTienda();
     const folio = await this.generateFolio('VT');
 
     const venta = await this.prisma.venta.create({
       data: {
         folio,
-        sucursalId: 1,
+        sucursalId: almacen.sucursalId,
         clienteId: orden.clienteId || undefined,
         usuarioId: userId,
         tipoVenta: 'CONTADO',
@@ -179,9 +209,11 @@ export class EcommerceService {
 
   // ==================== Admin ====================
 
-  async getOrdenes(query: { estatus?: string; page?: number; limit?: number }) {
+  async getOrdenes(query: { estatus?: string; page?: number; limit?: number }, tenantId?: number | null) {
     const where: any = {};
     if (query.estatus) where.estatus = query.estatus;
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    this.tenantScope.applyScope(where, sucursalIds);
 
     const [data, total] = await Promise.all([
       this.prisma.ordenEcommerce.findMany({
@@ -200,9 +232,13 @@ export class EcommerceService {
     return { data, total, page: query.page || 1 };
   }
 
-  async getOrden(id: number) {
-    const o = await this.prisma.ordenEcommerce.findUnique({
-      where: { id },
+  async getOrden(id: number, tenantId?: number | null) {
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    const where: any = { id };
+    this.tenantScope.applyScope(where, sucursalIds);
+
+    const o = await this.prisma.ordenEcommerce.findFirst({
+      where,
       include: {
         cliente: true,
         venta: { select: { folio: true, total: true } },

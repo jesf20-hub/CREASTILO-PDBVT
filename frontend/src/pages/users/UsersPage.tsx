@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { usersApi, sucursalesApi } from '@/services/api';
+import { usersApi, sucursalesApi, tenantsApi } from '@/services/api';
 import { Search, Shield, Plus, Edit2, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -9,7 +9,7 @@ export default function UsersPage() {
   const [page, setPage] = useState(1);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<any>(null);
-  const [form, setForm] = useState({ username: '', password: '', nombre: '', apellidos: '', email: '', sucursalId: '' as number | '', estatus: 'ACTIVO' });
+  const [form, setForm] = useState({ username: '', password: '', nombre: '', apellidos: '', email: '', sucursalId: '' as number | '', tenantId: '' as number | '', estatus: 'ACTIVO' });
 
   const { data, isLoading } = useQuery({
     queryKey: ['users', page],
@@ -19,6 +19,12 @@ export default function UsersPage() {
   const { data: sucursales } = useQuery({
     queryKey: ['sucursales'],
     queryFn: () => sucursalesApi.list().then((r) => r.data),
+    enabled: showModal,
+  });
+
+  const { data: tenants } = useQuery({
+    queryKey: ['tenants'],
+    queryFn: () => tenantsApi.list().then((r) => r.data),
     enabled: showModal,
   });
 
@@ -34,13 +40,13 @@ export default function UsersPage() {
     onError: (err: any) => toast.error(err?.response?.data?.message || 'Error'),
   });
 
-  const openCreate = () => { setEditing(null); setForm({ username: '', password: '', nombre: '', apellidos: '', email: '', sucursalId: '', estatus: 'ACTIVO' }); setShowModal(true); };
-  const openEdit = (u: any) => { setEditing(u); setForm({ username: u.username, password: '', nombre: u.nombre, apellidos: u.apellidos || '', email: u.email || '', sucursalId: u.sucursalId ?? '', estatus: u.estatus }); setShowModal(true); };
+  const openCreate = () => { setEditing(null); setForm({ username: '', password: '', nombre: '', apellidos: '', email: '', sucursalId: '', tenantId: '', estatus: 'ACTIVO' }); setShowModal(true); };
+  const openEdit = (u: any) => { setEditing(u); setForm({ username: u.username, password: '', nombre: u.nombre, apellidos: u.apellidos || '', email: u.email || '', sucursalId: u.sucursalId ?? '', tenantId: u.tenantId ?? '', estatus: u.estatus }); setShowModal(true); };
   const closeModal = () => { setShowModal(false); setEditing(null); };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const payload: any = { username: form.username, nombre: form.nombre, apellidos: form.apellidos, email: form.email, sucursalId: form.sucursalId || null, estatus: form.estatus };
+    const payload: any = { username: form.username, nombre: form.nombre, apellidos: form.apellidos, email: form.email, sucursalId: form.sucursalId || null, tenantId: form.tenantId || null, estatus: form.estatus };
     if (!editing) payload.password = form.password;
     if (editing) updateMutation.mutate({ id: editing.id, data: payload });
     else createMutation.mutate(payload);
@@ -55,10 +61,10 @@ export default function UsersPage() {
       <div className="card p-0 overflow-hidden">
         <table className="w-full">
           <thead className="bg-gray-50 border-b">
-            <tr><th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Usuario</th><th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Nombre</th><th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Email</th><th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Roles</th><th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Sucursal</th><th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Estatus</th><th className="text-right px-4 py-3 text-sm font-medium text-gray-500">Último Acceso</th><th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Acción</th></tr>
+            <tr><th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Usuario</th><th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Nombre</th><th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Email</th><th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Roles</th><th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Sucursal</th><th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Tenant</th><th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Estatus</th><th className="text-right px-4 py-3 text-sm font-medium text-gray-500">Último Acceso</th><th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Acción</th></tr>
           </thead>
           <tbody className="divide-y">
-            {isLoading ? <tr><td colSpan={8} className="text-center py-8 text-gray-400">Cargando...</td></tr> :
+            {isLoading ? <tr><td colSpan={9} className="text-center py-8 text-gray-400">Cargando...</td></tr> :
              data?.data?.map((u: any) => (
               <tr key={u.id} className="hover:bg-gray-50">
                 <td className="px-4 py-3 text-sm font-mono flex items-center gap-2"><Shield className="w-4 h-4 text-gray-400" />{u.username}</td>
@@ -66,6 +72,7 @@ export default function UsersPage() {
                 <td className="px-4 py-3 text-sm text-gray-500">{u.email}</td>
                 <td className="px-4 py-3 text-sm">{u.roles?.map((r: any) => <span key={r.rol?.id} className="badge-info mr-1">{r.rol?.nombre}</span>)}</td>
                 <td className="px-4 py-3 text-sm text-gray-500">{u.sucursal?.nombre || '-'}</td>
+                <td className="px-4 py-3 text-sm text-gray-500">{u.tenant?.nombre || '-'}</td>
                 <td className="px-4 py-3 text-center"><span className={u.estatus === 'ACTIVO' ? 'badge-success' : 'badge-danger'}>{u.estatus}</span></td>
                 <td className="px-4 py-3 text-sm text-right text-gray-500">{u.ultimoAcceso ? new Date(u.ultimoAcceso).toLocaleString() : 'Nunca'}</td>
                 <td className="px-4 py-3 text-center">
@@ -113,6 +120,13 @@ export default function UsersPage() {
                   <select className="input-field" value={form.sucursalId} onChange={(e) => setForm({ ...form, sucursalId: e.target.value ? Number(e.target.value) as any : '' })}>
                     <option value="">Seleccionar...</option>
                     {sucursales?.map((s: any) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Tenant</label>
+                  <select className="input-field" value={form.tenantId} onChange={(e) => setForm({ ...form, tenantId: e.target.value ? Number(e.target.value) as any : '' })}>
+                    <option value="">Sin tenant (ve todas las sucursales)</option>
+                    {tenants?.map((t: any) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
                   </select>
                 </div>
                 <div>

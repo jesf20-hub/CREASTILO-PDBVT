@@ -4,6 +4,7 @@ import { CfdiService } from './cfdi.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
+import { Audit } from '../common/decorators/audit.decorator';
 
 @ApiTags('CFDI 4.0 - Facturación Electrónica')
 @ApiBearerAuth()
@@ -63,6 +64,7 @@ export class CfdiController {
 
   @Post('cancel/:ventaId')
   @Permissions('sales.cancel')
+  @Audit('CFDI', 'CANCELAR', 'WARNING')
   @ApiOperation({ summary: 'Cancelar CFDI' })
   async cancelar(@Param('ventaId') ventaId: string, @Body('motivo') motivo: string) {
     return this.cfdiService.cancelarFactura(+ventaId, motivo);

@@ -25,6 +25,7 @@ interface ProductForm {
   esPerecedero: boolean;
   esFraccion: boolean;
   aplicaIVA: boolean;
+  claveProdServ: string;
 }
 
 const defaultForm: ProductForm = {
@@ -33,6 +34,7 @@ const defaultForm: ProductForm = {
   precioCompra: 0, precioMenudeo: 0, precioMayoreo: 0, cantMayoreoDesde: 0,
   ivaTasa: 16, iepsTasa: 0, estatus: 'ACTIVO',
   esPerecedero: false, esFraccion: false, aplicaIVA: true,
+  claveProdServ: '',
 };
 
 export default function ProductsPage() {
@@ -130,6 +132,7 @@ export default function ProductsPage() {
         esPerecedero: productDetail.esPerecedero || false,
         esFraccion: productDetail.esFraccion || false,
         aplicaIVA: productDetail.aplicaIVA ?? true,
+        claveProdServ: productDetail.claveProdServ || '',
       });
     }
   }, [productDetail]);
@@ -263,6 +266,21 @@ export default function ProductsPage() {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Código Barras</label>
                   <input type="text" className="input-field" value={form.codigoBarras} onChange={(e) => setForm({ ...form, codigoBarras: e.target.value })} />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Clave prod/serv SAT
+                    <span className="text-gray-400 font-normal" title="Catálogo c_ClaveProdServ, 8 dígitos. Requerida para incluir este producto en una Carta Porte."> (8 dígitos, para Carta Porte)</span>
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={8}
+                    pattern="\d{8}"
+                    className="input-field font-mono"
+                    placeholder="50202306"
+                    value={form.claveProdServ}
+                    onChange={(e) => setForm({ ...form, claveProdServ: e.target.value.replace(/\D/g, '') })}
+                  />
                 </div>
                 <div className="col-span-2">
                   <label className="block text-sm font-medium text-gray-700 mb-1">Descripción Corta *</label>

@@ -115,9 +115,9 @@ const sections: Section[] = [
       { to: '/accounts-payable', icon: CreditCard, label: 'CxP', permiso: 'accounts-payable.read' },
       { to: '/presupuestos', icon: PieChart, label: 'Presupuestos', permiso: 'presupuestos.read' },
       { to: '/catalog/sucursales', icon: Building2, label: 'Sucursales', permiso: 'sucursales.read' },
-      { to: '/admin/tenants', icon: Building2, label: 'Tenants (SaaS)', permiso: 'admin.read' },
-      { to: '/admin/email', icon: Mail, label: 'Email', permiso: 'admin.read' },
-      { to: '/workflow', icon: GitBranch, label: 'Workflow BPM', permiso: 'admin.read' },
+      { to: '/admin/tenants', icon: Building2, label: 'Tenants (SaaS)', permiso: 'tenant.read' },
+      { to: '/admin/email', icon: Mail, label: 'Email', permiso: 'notifications.create' },
+      { to: '/workflow', icon: GitBranch, label: 'Workflow BPM', permiso: 'workflow.read' },
       { to: '/backup', icon: HardDrive, label: 'Backup', permiso: 'backup.read' },
       { to: '/carta-porte', icon: FileText, label: 'Carta Porte', permiso: 'carta-porte.read' },
       {
@@ -136,7 +136,7 @@ const sections: Section[] = [
     items: [
       { to: '/', icon: LayoutDashboard, label: 'Dashboard', exact: true, permiso: 'dashboard.read' },
       { to: '/dashboard/executive', icon: PieChart, label: 'Dashboard BI', permiso: 'dashboard.bi' },
-      { to: '/dashboard/predictive', icon: Brain, label: 'Dashboard IA Predictiva', permiso: 'dashboard.read' },
+      { to: '/dashboard/predictive', icon: Brain, label: 'Tendencias y Proyecciones', permiso: 'dashboard.read' },
       { to: '/reports', icon: BarChart3, label: 'Reportes', permiso: 'reports.read' },
       { to: '/reports/financial', icon: FileSpreadsheet, label: 'Reportes Financieros', permiso: 'reports.read' },
       { to: '/audit', icon: Shield, label: 'Auditoría', permiso: 'audit.read' },

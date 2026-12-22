@@ -103,11 +103,11 @@ export class PospdvController {
 
   @Get('cortes')
   @Permissions('cortes.read')
-  async listarCortes(@Query() query: any) { return this.service.listarCortes(query); }
+  async listarCortes(@Query() query: any, @CurrentUser('tenantId') tenantId: number | null) { return this.service.listarCortes(query, tenantId); }
 
   @Get('corte/current/:sucursalId')
   @Permissions('cortes.read')
-  async corteActual(@Param('sucursalId') id: string) { return this.service.corteActual(+id); }
+  async corteActual(@Param('sucursalId') id: string, @CurrentUser('tenantId') tenantId: number | null) { return this.service.corteActual(+id, tenantId); }
 
   @Post('corte/open')
   @Permissions('cortes.create')
@@ -141,5 +141,5 @@ export class PospdvController {
   @Get('corte/reporte-x/:sucursalId')
   @Permissions('cortes.read')
   @ApiOperation({ summary: 'Reporte X (corte parcial)' })
-  async reporteX(@Param('sucursalId') id: string) { return this.service.reporteX(+id); }
+  async reporteX(@Param('sucursalId') id: string, @CurrentUser('tenantId') tenantId: number | null) { return this.service.reporteX(+id, tenantId); }
 }

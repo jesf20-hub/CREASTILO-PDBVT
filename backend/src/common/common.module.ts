@@ -4,15 +4,17 @@ import { GlobalExceptionFilter } from './filters/global-exception.filter';
 import { ResponseInterceptor } from './interceptors/response.interceptor';
 import { AuditInterceptor } from './interceptors/audit.interceptor';
 import { CacheService } from './services/cache.service';
+import { TenantScopeService } from './services/tenant-scope.service';
 
 @Global()
 @Module({
   providers: [
     CacheService,
+    TenantScopeService,
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],
-  exports: [CacheService],
+  exports: [CacheService, TenantScopeService],
 })
 export class CommonModule {}

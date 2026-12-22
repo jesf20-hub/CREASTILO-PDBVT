@@ -1,18 +1,30 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { AbrirCorteDto, CerrarCorteDto } from './dto/corte.dto';
 
 @Injectable()
 export class CortesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenantScope: TenantScopeService,
+  ) {}
 
-  async findAll(query: { page?: number; limit?: number; sucursalId?: number }) {
+  async findAll(query: { page?: number; limit?: number; sucursalId?: number }, tenantId?: number | null) {
     const page = query.page || 1;
     const limit = query.limit || 20;
     const skip = (page - 1) * limit;
 
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
     const where: any = {};
-    if (query.sucursalId) where.sucursalId = query.sucursalId;
+    if (query.sucursalId) {
+      if (sucursalIds !== null && !sucursalIds.includes(Number(query.sucursalId))) {
+        return { data: [], total: 0, page, limit, totalPages: 0 };
+      }
+      where.sucursalId = query.sucursalId;
+    } else {
+      this.tenantScope.applyScope(where, sucursalIds);
+    }
 
     const [data, total] = await Promise.all([
       this.prisma.corteCaja.findMany({
@@ -28,7 +40,10 @@ export class CortesService {
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
-  async findCurrent(sucursalId: number) {
+  async findCurrent(sucursalId: number, tenantId?: number | null) {
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    if (sucursalIds !== null && !sucursalIds.includes(Number(sucursalId))) return null;
+
     return this.prisma.corteCaja.findFirst({
       where: { sucursalId, estatus: 'ABIERTO' },
       include: { sucursal: { select: { id: true, nombre: true } }, usuario: { select: { id: true, nombre: true, apellidos: true } } },

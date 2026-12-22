@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsNumber, IsBoolean, Min, Max } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsBoolean, Min, Max, Matches } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 
@@ -109,6 +109,12 @@ export class CreateProductDto {
   @IsNumber()
   @Type(() => Number)
   fraccionCantidad?: number;
+
+  @ApiPropertyOptional({ description: 'Clave del catálogo SAT c_ClaveProdServ — 8 dígitos. Necesaria para CFDI/Carta Porte.', example: '50202306' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{8}$/, { message: 'claveProdServ debe ser de 8 dígitos (catálogo SAT c_ClaveProdServ)' })
+  claveProdServ?: string;
 }
 
 export class UpdateProductDto {
@@ -116,6 +122,12 @@ export class UpdateProductDto {
   @IsOptional()
   @IsString()
   codigoBarras?: string;
+
+  @ApiPropertyOptional({ description: 'Clave del catálogo SAT c_ClaveProdServ — 8 dígitos.' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{8}$/, { message: 'claveProdServ debe ser de 8 dígitos (catálogo SAT c_ClaveProdServ)' })
+  claveProdServ?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

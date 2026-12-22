@@ -1,11 +1,81 @@
 import { Injectable, Logger } from '@nestjs/common';
+import Anthropic from '@anthropic-ai/sdk';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class AiService {
   private readonly logger = new Logger(AiService.name);
+  private anthropic: Anthropic | null = null;
+  private anthropicChecked = false;
 
   constructor(private prisma: PrismaService) {}
+
+  /** Cliente Anthropic si hay ANTHROPIC_API_KEY configurada; null si no (fallback a "no entendí"). */
+  private getAnthropicClient(): Anthropic | null {
+    if (this.anthropicChecked) return this.anthropic;
+    this.anthropicChecked = true;
+
+    if (!process.env.ANTHROPIC_API_KEY) {
+      this.logger.warn('ANTHROPIC_API_KEY no configurada — las preguntas fuera de las reglas conocidas no tendrán respuesta de IA real.');
+      return null;
+    }
+    this.anthropic = new Anthropic();
+    return this.anthropic;
+  }
+
+  /**
+   * Pregunta libre no cubierta por las reglas: se responde con Claude, dándole
+   * un snapshot de métricas reales del negocio para que no invente cifras.
+   */
+  private async chatWithClaude(question: string): Promise<{ type: string; answer: string }> {
+    const client = this.getAnthropicClient();
+    if (!client) {
+      return {
+        type: 'help',
+        answer: 'Puedes preguntarme: "ventas de hoy", "ventas del mes", "mejor cliente", "productos agotados", "productos bajo reorden", "cuentas por cobrar", "cuentas por pagar", "utilidad del mes"',
+      };
+    }
+
+    const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+    const inicioMes = new Date(); inicioMes.setDate(1); inicioMes.setHours(0, 0, 0, 0);
+    const [ventasHoy, ventasMes, agotados, cxc, cxp] = await Promise.all([
+      this.prisma.venta.aggregate({ where: { createdAt: { gte: hoy }, estatus: 'COMPLETADA' }, _sum: { total: true }, _count: true }),
+      this.prisma.venta.aggregate({ where: { createdAt: { gte: inicioMes }, estatus: 'COMPLETADA' }, _sum: { total: true }, _count: true }),
+      this.prisma.inventario.count({ where: { existenciaActual: 0 } }),
+      this.prisma.cuentaCobrar.aggregate({ where: { estatus: 'PENDIENTE' }, _sum: { saldoPendiente: true } }),
+      this.prisma.cuentaPagar.aggregate({ where: { estatus: 'PENDIENTE' }, _sum: { saldoPendiente: true } }),
+    ]);
+
+    const contexto = `Eres el asistente de un ERP de abarrotes al mayoreo (México). Responde en español, breve y directo.
+Datos actuales del negocio (no inventes otras cifras, usa solo estas si son relevantes):
+- Ventas hoy: ${ventasHoy._count} ventas, $${Number(ventasHoy._sum.total || 0).toFixed(2)}
+- Ventas del mes: ${ventasMes._count} ventas, $${Number(ventasMes._sum.total || 0).toFixed(2)}
+- Productos agotados: ${agotados}
+- Cuentas por cobrar pendientes: $${Number(cxc._sum.saldoPendiente || 0).toFixed(2)}
+- Cuentas por pagar pendientes: $${Number(cxp._sum.saldoPendiente || 0).toFixed(2)}
+Si la pregunta no se puede responder con estos datos, dilo claramente y sugiere qué reporte del sistema consultar.`;
+
+    try {
+      const response = await client.messages.create({
+        model: 'claude-opus-5',
+        max_tokens: 500,
+        thinking: { type: 'disabled' },
+        output_config: { effort: 'low' },
+        system: contexto,
+        messages: [{ role: 'user', content: question }],
+      });
+
+      if (response.stop_reason === 'refusal') {
+        return { type: 'text', answer: 'No puedo responder esa pregunta.' };
+      }
+
+      const textBlock = response.content.find((b): b is Anthropic.TextBlock => b.type === 'text');
+      return { type: 'ai', answer: textBlock?.text || 'No obtuve respuesta.' };
+    } catch (err: any) {
+      this.logger.error(`Error consultando Claude: ${err.message}`);
+      return { type: 'error', answer: 'Ocurrió un error consultando el asistente de IA. Intenta de nuevo.' };
+    }
+  }
 
   async chat(question: string) {
     const q = question.toLowerCase();
@@ -78,10 +148,7 @@ export class AiService {
       return { type: 'data', answer: `La utilidad de este mes es de $${utilidad.toFixed(2)}`, data: { utilidad } };
     }
 
-    // Help / default
-    return {
-      type: 'help',
-      answer: 'Puedes preguntarme: "ventas de hoy", "ventas del mes", "mejor cliente", "productos agotados", "productos bajo reorden", "cuentas por cobrar", "cuentas por pagar", "utilidad del mes"',
-    };
+    // Ninguna regla coincidió — responder con Claude si hay API key, o mostrar ayuda si no
+    return this.chatWithClaude(question);
   }
 }

@@ -1,11 +1,177 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import * as nodemailer from 'nodemailer';
 import { PrismaService } from '../prisma/prisma.service';
+
+type DispatchResult = { sent: boolean; mode: 'SMTP' | 'DEV_LOG'; error?: string };
 
 @Injectable()
 export class EmailService {
   private readonly logger = new Logger(EmailService.name);
+  private transporter: nodemailer.Transporter | null = null;
+  private transporterChecked = false;
 
   constructor(private prisma: PrismaService) {}
+
+  /**
+   * Crea el transporter SMTP. Prioridad: configuración activa en BD
+   * (EmailConfiguracion, editable desde la UI) → variables de entorno → null
+   * (modo DEV_LOG, solo log, no falla). Ver docs/vault/Decisiones/ADR-008.
+   */
+  private async getTransporter(): Promise<nodemailer.Transporter | null> {
+    if (this.transporterChecked) return this.transporter;
+    this.transporterChecked = true;
+
+    const dbConfig = await this.prisma.emailConfiguracion.findFirst({ where: { activo: true }, orderBy: { id: 'desc' } });
+    if (dbConfig) {
+      this.transporter = nodemailer.createTransport({
+        host: dbConfig.host,
+        port: dbConfig.port,
+        secure: dbConfig.secure,
+        auth: { user: dbConfig.user, pass: dbConfig.pass },
+      });
+      return this.transporter;
+    }
+
+    const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
+    if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS) {
+      this.logger.warn('SMTP no configurado (ni en BD ni en .env) — los correos solo se registrarán en log (modo DEV_LOG)');
+      return null;
+    }
+
+    this.transporter = nodemailer.createTransport({
+      host: SMTP_HOST,
+      port: Number(SMTP_PORT) || 587,
+      secure: process.env.SMTP_SECURE === 'true',
+      auth: { user: SMTP_USER, pass: SMTP_PASS },
+    });
+    return this.transporter;
+  }
+
+  /** Invalida el transporter cacheado — se llama tras actualizar la config desde la UI. */
+  private resetTransporterCache() {
+    this.transporter = null;
+    this.transporterChecked = false;
+  }
+
+  private async getFrom(): Promise<string | undefined> {
+    const dbConfig = await this.prisma.emailConfiguracion.findFirst({ where: { activo: true }, orderBy: { id: 'desc' } });
+    return dbConfig?.from || dbConfig?.user || process.env.SMTP_FROM || process.env.SMTP_USER;
+  }
+
+  /** Envía el correo si hay SMTP configurado; si no, solo registra el preview en log. Siempre deja rastro en EmailLog. */
+  private async dispatch(to: string, subject: string, html: string, tipo: string): Promise<DispatchResult> {
+    const transporter = await this.getTransporter();
+
+    if (!transporter || !to) {
+      this.logger.log(`[EMAIL PREVIEW] To: ${to || '(sin email configurado)'} | Subject: ${subject}`);
+      await this.logEmail(to, subject, tipo, 'DEV_LOG', true);
+      return { sent: false, mode: 'DEV_LOG' };
+    }
+
+    try {
+      await transporter.sendMail({
+        from: await this.getFrom(),
+        to,
+        subject,
+        html,
+      });
+      this.logger.log(`Email enviado a ${to}: ${subject}`);
+      await this.logEmail(to, subject, tipo, 'SMTP', true);
+      return { sent: true, mode: 'SMTP' };
+    } catch (err: any) {
+      this.logger.error(`Error enviando email a ${to}: ${err.message}`);
+      await this.logEmail(to, subject, tipo, 'SMTP', false, err.message);
+      return { sent: false, mode: 'SMTP', error: err.message };
+    }
+  }
+
+  private async logEmail(destinatario: string, asunto: string, tipo: string, modo: string, exitoso: boolean, error?: string) {
+    try {
+      await this.prisma.emailLog.create({
+        data: { destinatario: destinatario || '(sin destinatario)', asunto, tipo, modo, exitoso, error },
+      });
+    } catch (err: any) {
+      // Un fallo al escribir el log nunca debe tumbar el envío que sí ocurrió.
+      this.logger.error(`No se pudo registrar el email en el historial: ${err.message}`);
+    }
+  }
+
+  // ==================== Config (editable desde UI) ====================
+
+  /** Estado actual de la configuración — nunca devuelve la contraseña. */
+  async getConfig() {
+    const dbConfig = await this.prisma.emailConfiguracion.findFirst({ where: { activo: true }, orderBy: { id: 'desc' } });
+    if (dbConfig) {
+      return {
+        origen: 'BD' as const,
+        host: dbConfig.host,
+        port: dbConfig.port,
+        secure: dbConfig.secure,
+        user: dbConfig.user,
+        from: dbConfig.from,
+      };
+    }
+
+    const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_SECURE, SMTP_FROM } = process.env;
+    if (SMTP_HOST && SMTP_USER) {
+      return {
+        origen: 'ENV' as const,
+        host: SMTP_HOST,
+        port: Number(SMTP_PORT) || 587,
+        secure: SMTP_SECURE === 'true',
+        user: SMTP_USER,
+        from: SMTP_FROM,
+      };
+    }
+
+    return { origen: 'NINGUNO' as const, host: null, port: null, secure: false, user: null, from: null };
+  }
+
+  async updateConfig(data: { host: string; port?: number; secure?: boolean; user: string; pass: string; from?: string }) {
+    // Singleton: desactiva cualquier config previa y crea la nueva — conserva
+    // historial de configuraciones anteriores en vez de sobreescribir en sitio.
+    await this.prisma.emailConfiguracion.updateMany({ where: { activo: true }, data: { activo: false } });
+    const created = await this.prisma.emailConfiguracion.create({
+      data: {
+        host: data.host,
+        port: data.port || 587,
+        secure: data.secure ?? false,
+        user: data.user,
+        pass: data.pass,
+        from: data.from,
+        activo: true,
+      },
+    });
+    this.resetTransporterCache();
+    return { message: 'Configuración SMTP actualizada', id: created.id };
+  }
+
+  async sendTest(to?: string) {
+    const config = await this.prisma.configuracionGeneral.findFirst();
+    const destino = to || process.env.ADMIN_EMAIL || config?.empresaEmail || '';
+    if (!destino) throw new NotFoundException('No hay destinatario de prueba: pasa "to" o configura ADMIN_EMAIL / el email de la empresa');
+
+    const subject = 'Correo de prueba — ERP Abarrotes';
+    const body = `<h2>Correo de prueba</h2><p>Si recibiste esto, la configuración SMTP funciona correctamente.</p><p>Enviado: ${new Date().toLocaleString('es-MX')}</p>`;
+    const result = await this.dispatch(destino, subject, body, 'PRUEBA');
+    return { ...result, to: destino };
+  }
+
+  async getHistory(query: { page?: number; limit?: number }) {
+    const page = query.page || 1;
+    const limit = query.limit || 20;
+    const [data, total] = await Promise.all([
+      this.prisma.emailLog.findMany({
+        skip: (page - 1) * limit,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.emailLog.count(),
+    ]);
+    return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
+  }
+
+  // ==================== Envíos de negocio ====================
 
   async sendInvoice(ventaId: number) {
     const venta = await this.prisma.venta.findUnique({
@@ -23,12 +189,9 @@ export class EmailService {
     const subject = `Factura ${venta.folio} — ERP Abarrotes`;
     const body = this.buildInvoiceBody(venta);
 
-    this.logger.log(`[EMAIL PREVIEW] === ENVIAR FACTURA ===`);
-    this.logger.log(`To: ${email || '(sin email configurado)'}`);
-    this.logger.log(`Subject: ${subject}`);
-    this.logger.log(`Body preview (first 500 chars): ${body.substring(0, 500)}`);
+    const result = await this.dispatch(email, subject, body, 'FACTURA');
 
-    return { sent: true, preview: { to: email, subject, body }, mode: 'DEV_LOG' };
+    return { ...result, preview: { to: email, subject, body } };
   }
 
   async sendPaymentReminder(cuentaId: number) {
@@ -60,12 +223,9 @@ export class EmailService {
       <p>Favor de realizar el pago a la brevedad.</p>
     `;
 
-    this.logger.log(`[EMAIL PREVIEW] === RECORDATORIO DE PAGO ===`);
-    this.logger.log(`To: ${email || '(sin email configurado)'}`);
-    this.logger.log(`Subject: ${subject}`);
-    this.logger.log(`Saldo: $${Number(cuenta.saldoPendiente).toFixed(2)}, Dias vencido: ${diasVencido}`);
+    const result = await this.dispatch(email, subject, body, 'RECORDATORIO');
 
-    return { sent: true, preview: { to: email, subject, body, saldo: Number(cuenta.saldoPendiente), diasVencido }, mode: 'DEV_LOG' };
+    return { ...result, preview: { to: email, subject, body, saldo: Number(cuenta.saldoPendiente), diasVencido } };
   }
 
   async sendLowStockAlert(productoId: number) {
@@ -96,13 +256,13 @@ export class EmailService {
       <p>Se requiere reorden para evitar desabasto.</p>
     `;
 
-    this.logger.warn(`[EMAIL PREVIEW] === ALERTA BAJO STOCK ===`);
-    this.logger.warn(`Producto: ${producto.descripcionCorta} (${producto.codigoInterno})`);
-    inventarios.forEach((inv) => {
-      this.logger.warn(`  Almacen ${inv.almacen?.nombre}: ${inv.existenciaActual} (min ${inv.existenciaMinima})`);
-    });
+    const config = await this.prisma.configuracionGeneral.findFirst();
+    const to = process.env.ADMIN_EMAIL || config?.empresaEmail || '';
+    const subject = `Alerta de bajo inventario — ${producto.descripcionCorta}`;
 
-    return { sent: true, preview: { producto: producto.descripcionCorta, body }, mode: 'DEV_LOG' };
+    const result = await this.dispatch(to, subject, body, 'BAJO_STOCK');
+
+    return { ...result, preview: { to, producto: producto.descripcionCorta, body } };
   }
 
   private buildInvoiceBody(venta: any): string {

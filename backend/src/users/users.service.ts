@@ -32,6 +32,7 @@ export class UsersService {
           roles: { include: { rol: true } },
           sucursal: { select: { id: true, nombre: true } },
           almacen: { select: { id: true, nombre: true } },
+          tenant: { select: { id: true, nombre: true } },
         },
         orderBy: { createdAt: 'desc' },
       }),
@@ -72,6 +73,7 @@ export class UsersService {
         telefono: dto.telefono,
         sucursalId: dto.sucursalId,
         almacenId: dto.almacenId,
+        tenantId: dto.tenantId,
         roles: dto.roleIds?.length
           ? { create: dto.roleIds.map((rolId) => ({ rolId })) }
           : undefined,
@@ -104,6 +106,7 @@ export class UsersService {
         telefono: dto.telefono,
         sucursalId: dto.sucursalId,
         almacenId: dto.almacenId,
+        tenantId: dto.tenantId,
         estatus: dto.estatus as any,
       },
       include: { roles: { include: { rol: true } } },

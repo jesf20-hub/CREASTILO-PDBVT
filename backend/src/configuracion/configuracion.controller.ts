@@ -4,6 +4,7 @@ import { ConfiguracionService } from './configuracion.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
+import { Audit } from '../common/decorators/audit.decorator';
 
 @ApiTags('Configuración General')
 @ApiBearerAuth()
@@ -21,6 +22,7 @@ export class ConfiguracionController {
 
   @Put()
   @Permissions('configuracion.update')
+  @Audit('CONFIGURACION', 'ACTUALIZAR', 'WARNING')
   @ApiOperation({ summary: 'Actualizar configuración general' })
   async update(@Body() data: any) {
     return this.service.update(data);

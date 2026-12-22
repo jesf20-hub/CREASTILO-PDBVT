@@ -1,6 +1,6 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import * as crypto from 'crypto';
+import { generateTotpSecret, buildOtpAuthUrl, verifyTotpToken } from '../common/utils/totp.util';
 
 @Injectable()
 export class SeguridadService {
@@ -8,49 +8,40 @@ export class SeguridadService {
   constructor(private prisma: PrismaService) {}
 
   // ==================== 2FA ====================
+  // Secreto en base32 vía otplib (RFC 6238) — compatible con Google Authenticator /
+  // Authy / cualquier app estándar. Ver docs/vault/Decisiones para el porqué del cambio.
 
   async enable2FA(userId: number) {
-    const secret = crypto.randomBytes(20).toString('hex');
-    await this.prisma.usuario.update({ where: { id: userId }, data: { twoFactorSecret: secret, twoFactorEnabled: true } });
-    return { secret, qrUrl: `otpauth://totp/ERP:${userId}?secret=${secret}&issuer=ERPAbarrotes` };
+    const user = await this.prisma.usuario.findUnique({ where: { id: userId } });
+    if (!user) throw new UnauthorizedException('Usuario no encontrado');
+
+    const secret = generateTotpSecret();
+    // Queda en estado "pendiente de confirmar": no se activa hasta que verify2FA
+    // reciba un código válido — así no se puede bloquear a nadie con un QR mal leído.
+    await this.prisma.usuario.update({
+      where: { id: userId },
+      data: { twoFactorSecret: secret, twoFactorEnabled: false },
+    });
+    return { secret, qrUrl: buildOtpAuthUrl(user.username, secret) };
   }
 
   async verify2FA(userId: number, token: string) {
     const user = await this.prisma.usuario.findUnique({ where: { id: userId } });
-    if (!user?.twoFactorSecret || !user.twoFactorEnabled) return true;
-    const valid = this.verifyTOTP(user.twoFactorSecret, token);
-    if (!valid) throw new UnauthorizedException('Token 2FA invalido');
-    return true;
+    if (!user?.twoFactorSecret) throw new BadRequestException('2FA no ha sido inicializado para este usuario');
+
+    const valid = verifyTotpToken(user.twoFactorSecret, token);
+    if (!valid) throw new UnauthorizedException('Token 2FA inválido');
+
+    if (!user.twoFactorEnabled) {
+      await this.prisma.usuario.update({ where: { id: userId }, data: { twoFactorEnabled: true } });
+      return { valid: true, activated: true, message: '2FA activado' };
+    }
+    return { valid: true, activated: false };
   }
 
   async disable2FA(userId: number) {
     await this.prisma.usuario.update({ where: { id: userId }, data: { twoFactorEnabled: false, twoFactorSecret: null } });
     return { message: '2FA desactivado' };
-  }
-
-  private verifyTOTP(secret: string, token: string): boolean {
-    // TOTP verification (simplified - in production use 'otplib' or 'speakeasy')
-    const now = Math.floor(Date.now() / 30000);
-    for (let i = -1; i <= 1; i++) {
-      const expected = this.generateTOTP(secret, now + i);
-      if (expected === token) return true;
-    }
-    return false;
-  }
-
-  private generateTOTP(secret: string, counter: number): string {
-    const hmac = crypto.createHmac('sha1', Buffer.from(secret, 'hex'));
-    hmac.update(Buffer.from(this.intToBytes(counter)));
-    const hash = hmac.digest();
-    const offset = hash[hash.length - 1] & 0xf;
-    const binary = ((hash[offset] & 0x7f) << 24) | ((hash[offset + 1] & 0xff) << 16) | ((hash[offset + 2] & 0xff) << 8) | (hash[offset + 3] & 0xff);
-    return String(binary % 1000000).padStart(6, '0');
-  }
-
-  private intToBytes(num: number): Buffer {
-    const buf = Buffer.alloc(8);
-    buf.writeBigInt64BE(BigInt(num));
-    return buf;
   }
 
   // ==================== LOG DE ACCESOS ====================

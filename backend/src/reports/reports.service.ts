@@ -1,13 +1,23 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { TenantScopeService } from '../common/services/tenant-scope.service';
 
 @Injectable()
 export class ReportsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenantScope: TenantScopeService,
+  ) {}
 
-  async inventoryReport(query: { almacenId?: number; filtro?: string }) {
+  async inventoryReport(query: { almacenId?: number; filtro?: string }, tenantId?: number | null) {
+    const almacenIds = await this.tenantScope.getAlmacenIdsForTenant(tenantId);
     const where: any = {};
-    if (query.almacenId) where.almacenId = query.almacenId;
+    if (query.almacenId) {
+      if (almacenIds !== null && !almacenIds.includes(Number(query.almacenId))) return [];
+      where.almacenId = query.almacenId;
+    } else {
+      this.tenantScope.applyScope(where, almacenIds, 'almacenId');
+    }
     if (query.filtro === 'agotados') {
       where.existenciaActual = 0;
     } else if (query.filtro === 'bajo_stock') {
@@ -26,7 +36,7 @@ export class ReportsService {
     return data;
   }
 
-  async salesReport(query: { fechaInicio?: string; fechaFin?: string; clienteId?: number; productoId?: number; categoriaId?: number }) {
+  async salesReport(query: { fechaInicio?: string; fechaFin?: string; clienteId?: number; productoId?: number; categoriaId?: number }, tenantId?: number | null) {
     const where: any = {
       estatus: 'COMPLETADA',
     };
@@ -38,6 +48,8 @@ export class ReportsService {
     }
 
     if (query.clienteId) where.clienteId = query.clienteId;
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    this.tenantScope.applyScope(where, sucursalIds);
 
     const ventas = await this.prisma.venta.findMany({
       where,
@@ -66,7 +78,7 @@ export class ReportsService {
     return { ventas: filtered, totalVentas, totalUtilidad, totalRegistros: filtered.length };
   }
 
-  async purchasesReport(query: { fechaInicio?: string; fechaFin?: string; proveedorId?: number }) {
+  async purchasesReport(query: { fechaInicio?: string; fechaFin?: string; proveedorId?: number }, tenantId?: number | null) {
     const where: any = {};
 
     if (query.fechaInicio || query.fechaFin) {
@@ -75,6 +87,8 @@ export class ReportsService {
       if (query.fechaFin) where.createdAt.lte = new Date(query.fechaFin + 'T23:59:59.999Z');
     }
     if (query.proveedorId) where.proveedorId = query.proveedorId;
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    this.tenantScope.applyScope(where, sucursalIds);
 
     const ordenes = await this.prisma.ordenCompra.findMany({
       where,
@@ -89,9 +103,10 @@ export class ReportsService {
     return { ordenes, totalCompras, totalRegistros: ordenes.length };
   }
 
-  async topProducts(fechaInicio?: string, fechaFin?: string, limit = 10) {
+  async topProducts(fechaInicio?: string, fechaFin?: string, limit = 10, tenantId?: number | null) {
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
     const where: any = {
-      venta: { estatus: 'COMPLETADA' },
+      venta: { estatus: 'COMPLETADA', ...(sucursalIds !== null ? { sucursalId: { in: sucursalIds } } : {}) },
     };
 
     if (fechaInicio || fechaFin) {
@@ -312,9 +327,13 @@ export class ReportsService {
 
   // ==================== REPORTES ADICIONALES ====================
 
-  async clientProfitability() {
+  async clientProfitability(tenantId?: number | null) {
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    const where: any = { estatus: 'COMPLETADA' };
+    this.tenantScope.applyScope(where, sucursalIds);
+
     const ventas = await this.prisma.venta.findMany({
-      where: { estatus: 'COMPLETADA' },
+      where,
       include: { cliente: true, detalles: { select: { utilidad: true, total: true, cantidad: true } } },
     });
 
@@ -330,9 +349,16 @@ export class ReportsService {
     return Object.values(map).sort((a, b) => b.utilidad - a.utilidad);
   }
 
-  async inventoryRotation() {
+  async inventoryRotation(tenantId?: number | null) {
+    const [almacenIds, sucursalIds] = await Promise.all([
+      this.tenantScope.getAlmacenIdsForTenant(tenantId),
+      this.tenantScope.getSucursalIdsForTenant(tenantId),
+    ]);
+    const where: any = { existenciaActual: { gt: 0 } };
+    this.tenantScope.applyScope(where, almacenIds, 'almacenId');
+
     const inventario = await this.prisma.inventario.findMany({
-      where: { existenciaActual: { gt: 0 } },
+      where,
       include: { producto: { include: { categoria: true } } },
       take: 100,
     });
@@ -340,7 +366,10 @@ export class ReportsService {
     const result = [];
     for (const inv of inventario) {
       const ventas = await this.prisma.ventaDetalle.aggregate({
-        where: { productoId: inv.productoId, venta: { estatus: 'COMPLETADA' } },
+        where: {
+          productoId: inv.productoId,
+          venta: { estatus: 'COMPLETADA', ...(sucursalIds !== null ? { sucursalId: { in: sucursalIds } } : {}) },
+        },
         _sum: { cantidad: true },
       });
 
@@ -361,13 +390,15 @@ export class ReportsService {
     return result.sort((a, b) => a.diasInventario - b.diasInventario);
   }
 
-  async salesByCategory(query: { fechaInicio?: string; fechaFin?: string }) {
+  async salesByCategory(query: { fechaInicio?: string; fechaFin?: string }, tenantId?: number | null) {
     const whereVenta: any = { estatus: 'COMPLETADA' };
     if (query.fechaInicio || query.fechaFin) {
       whereVenta.createdAt = {};
       if (query.fechaInicio) whereVenta.createdAt.gte = new Date(query.fechaInicio);
       if (query.fechaFin) whereVenta.createdAt.lte = new Date(query.fechaFin + 'T23:59:59.999Z');
     }
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    this.tenantScope.applyScope(whereVenta, sucursalIds);
 
     const detalles = await this.prisma.ventaDetalle.findMany({
       where: { venta: whereVenta },
@@ -386,14 +417,17 @@ export class ReportsService {
     return Object.values(cats).sort((a, b) => b.total - a.total);
   }
 
-  async monthlySales(ejercicio: number) {
+  async monthlySales(ejercicio: number, tenantId?: number | null) {
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
     const result = [];
     for (let mes = 1; mes <= 12; mes++) {
       const inicio = new Date(ejercicio, mes - 1, 1);
       const fin = new Date(ejercicio, mes, 0, 23, 59, 59);
 
+      const where: any = { estatus: 'COMPLETADA', createdAt: { gte: inicio, lte: fin } };
+      this.tenantScope.applyScope(where, sucursalIds);
       const agg = await this.prisma.venta.aggregate({
-        where: { estatus: 'COMPLETADA', createdAt: { gte: inicio, lte: fin } },
+        where,
         _sum: { total: true }, _count: true,
       });
 

@@ -6,6 +6,7 @@ import { PredictiveService } from './predictive.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
 
 @ApiTags('Dashboard')
 @ApiBearerAuth()
@@ -21,8 +22,8 @@ export class DashboardController {
   @Get()
   @Permissions('dashboard.read')
   @ApiOperation({ summary: 'Dashboard ejecutivo' })
-  async getDashboard() {
-    return this.dashboardService.getDashboard();
+  async getDashboard(@CurrentUser('tenantId') tenantId: number | null) {
+    return this.dashboardService.getDashboard(tenantId);
   }
 
   @Get('executive')
@@ -48,7 +49,7 @@ export class DashboardController {
 
   @Get('predictive/sales')
   @Permissions('dashboard.read')
-  @ApiOperation({ summary: 'Prediccion de ventas IA' })
+  @ApiOperation({ summary: 'Proyección de ventas (regresión estadística sobre histórico, no IA)' })
   async predictiveSales() {
     return this.predictiveService.predictSales();
   }

@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsGateway } from '../websockets/websockets.gateway';
+import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { CreateSaleDto, CancelSaleDto } from './dto/sale.dto';
 import { DetalleCreateInput, SalesQuery } from './interfaces/sale.types';
 
@@ -11,9 +12,13 @@ export class SalesService {
   constructor(
     private prisma: PrismaService,
     private notifications: NotificationsGateway,
+    private tenantScope: TenantScopeService,
   ) {}
 
-  async findAll(query: SalesQuery) {
+  // tenantId: viene de req.user.tenantId (@CurrentUser('tenantId')) — null/undefined
+  // para usuarios sin tenant asignado, que ven todo igual que antes de este cambio.
+  // Ver docs/vault/Decisiones/ADR-006-aislamiento-multi-tenant.md
+  async findAll(query: SalesQuery, tenantId?: number | null) {
     const page = query.page || 1;
     const limit = query.limit || 20;
     const skip = (page - 1) * limit;
@@ -29,6 +34,9 @@ export class SalesService {
       if (query.fechaInicio) where.createdAt.gte = new Date(query.fechaInicio);
       if (query.fechaFin) where.createdAt.lte = new Date(query.fechaFin + 'T23:59:59.999Z');
     }
+
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    this.tenantScope.applyScope(where, sucursalIds);
 
     const [data, total] = await Promise.all([
       this.prisma.venta.findMany({
@@ -49,9 +57,13 @@ export class SalesService {
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
-  async findOne(id: number) {
-    const venta = await this.prisma.venta.findUnique({
-      where: { id },
+  async findOne(id: number, tenantId?: number | null) {
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    const where: any = { id };
+    this.tenantScope.applyScope(where, sucursalIds);
+
+    const venta = await this.prisma.venta.findFirst({
+      where,
       include: {
         cliente: true,
         vendedor: { select: { id: true, nombre: true, apellidos: true } },

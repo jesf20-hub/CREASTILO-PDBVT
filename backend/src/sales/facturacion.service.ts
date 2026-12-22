@@ -1,18 +1,24 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { TenantScopeService } from '../common/services/tenant-scope.service';
 
 @Injectable()
 export class FacturacionService {
   private readonly logger = new Logger(FacturacionService.name);
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenantScope: TenantScopeService,
+  ) {}
 
   // ==================== REMISIONES ====================
 
-  async getRemisiones(query: any) {
+  async getRemisiones(query: any, tenantId?: number | null) {
     const page = query.page || 1; const limit = query.limit || 20;
     const where: any = {};
     if (query.estatus) where.estatus = query.estatus;
     if (query.clienteId) where.clienteId = +query.clienteId;
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    this.tenantScope.applyScope(where, sucursalIds);
 
     const [data, total] = await Promise.all([
       this.prisma.remision.findMany({
@@ -29,9 +35,13 @@ export class FacturacionService {
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
-  async getRemision(id: number) {
-    const r = await this.prisma.remision.findUnique({
-      where: { id },
+  async getRemision(id: number, tenantId?: number | null) {
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    const where: any = { id };
+    this.tenantScope.applyScope(where, sucursalIds);
+
+    const r = await this.prisma.remision.findFirst({
+      where,
       include: {
         cliente: true, venta: { select: { folio: true } },
         detalles: { include: { producto: { select: { descripcionCorta: true, codigoInterno: true } } } },
@@ -119,11 +129,15 @@ export class FacturacionService {
 
   // ==================== CONSULTA FACTURAS ====================
 
-  async consultarFacturas(query: any) {
+  async consultarFacturas(query: any, tenantId?: number | null) {
     const page = query.page || 1; const limit = query.limit || 20;
     const where: any = {};
     if (query.estatus) where.estatus = query.estatus;
     if (query.clienteId) where.venta = { clienteId: +query.clienteId };
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    if (sucursalIds !== null) {
+      where.venta = { ...(where.venta || {}), sucursalId: { in: sucursalIds } };
+    }
     if (query.fechaInicio || query.fechaFin) {
       where.fechaTimbrado = {};
       if (query.fechaInicio) where.fechaTimbrado.gte = new Date(query.fechaInicio);

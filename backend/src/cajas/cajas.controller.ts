@@ -4,6 +4,7 @@ import { CajasService } from './cajas.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
 
 @ApiTags('Cajas')
 @ApiBearerAuth()
@@ -14,11 +15,11 @@ export class CajasController {
 
   @Get()
   @Permissions('inventory.read')
-  async findAll() { return this.service.findAll(); }
+  async findAll(@CurrentUser('tenantId') tenantId: number | null) { return this.service.findAll(tenantId); }
 
   @Get(':id')
   @Permissions('inventory.read')
-  async findOne(@Param('id') id: string) { return this.service.findOne(+id); }
+  async findOne(@Param('id') id: string, @CurrentUser('tenantId') tenantId: number | null) { return this.service.findOne(+id, tenantId); }
 
   @Post()
   @Permissions('inventory.create')

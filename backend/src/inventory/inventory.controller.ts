@@ -6,6 +6,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Audit } from '../common/decorators/audit.decorator';
 
 @ApiTags('Inventarios')
 @ApiBearerAuth()
@@ -17,19 +18,20 @@ export class InventoryController {
   @Get()
   @Permissions('inventory.read')
   @ApiOperation({ summary: 'Consultar inventario' })
-  async getInventory(@Query() query: InventoryFilterDto) {
-    return this.inventoryService.getInventory(query);
+  async getInventory(@Query() query: InventoryFilterDto, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.inventoryService.getInventory(query, tenantId);
   }
 
   @Get('movements')
   @Permissions('inventory.read')
   @ApiOperation({ summary: 'Historial de movimientos' })
-  async getMovements(@Query() query: MovementFilterDto) {
-    return this.inventoryService.getMovements(query);
+  async getMovements(@Query() query: MovementFilterDto, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.inventoryService.getMovements(query, tenantId);
   }
 
   @Post('adjust')
   @Permissions('inventory.adjust')
+  @Audit('INVENTARIO', 'AJUSTAR', 'WARNING')
   @ApiOperation({ summary: 'Ajuste de inventario' })
   async adjust(@Body() dto: AdjustInventoryDto, @CurrentUser('id') userId: number) {
     return this.inventoryService.adjust(dto, userId);
@@ -37,6 +39,7 @@ export class InventoryController {
 
   @Post('transfer')
   @Permissions('inventory.transfer')
+  @Audit('INVENTARIO', 'TRASPASAR')
   @ApiOperation({ summary: 'Traspaso entre almacenes' })
   async transfer(@Body() dto: TransferInventoryDto, @CurrentUser('id') userId: number) {
     return this.inventoryService.transfer(dto, userId);

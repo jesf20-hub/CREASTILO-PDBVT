@@ -49,7 +49,7 @@ api.interceptors.response.use(
 export default api;
 
 export const authApi = {
-  login: (data: { username: string; password: string }) => api.post('/auth/login', data),
+  login: (data: { username: string; password: string; totpToken?: string }) => api.post('/auth/login', data),
   refresh: (refreshToken: string) => api.post('/auth/refresh', { refreshToken }),
   profile: () => api.get('/auth/profile'),
   logout: () => api.post('/auth/logout'),
@@ -276,6 +276,8 @@ export const pedidosApi = {
 export const backupApi = {
   create: () => api.post('/backup'),
   list: () => api.get('/backup'),
+  restore: (filename: string) => api.post(`/backup/restore/${encodeURIComponent(filename)}`),
+  remove: (filename: string) => api.delete(`/backup/${encodeURIComponent(filename)}`),
 };
 
 export const commissionsApi = {

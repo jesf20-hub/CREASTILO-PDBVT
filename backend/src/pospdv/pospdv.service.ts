@@ -1,10 +1,14 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { TenantScopeService } from '../common/services/tenant-scope.service';
 
 @Injectable()
 export class PospdvService {
   private readonly logger = new Logger(PospdvService.name);
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenantScope: TenantScopeService,
+  ) {}
 
   // ==================== VENTA POS ====================
 
@@ -225,16 +229,23 @@ ${venta.pagos?.map((p:any)=>`<div>${p.metodoPago}: $${p.monto}</div>`).join('')|
 
   // ==================== CORTES DE CAJA ====================
 
-  async listarCortes(query: any) {
+  async listarCortes(query: any, tenantId?: number | null) {
     const page = query.page || 1; const limit = query.limit || 20;
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    const where: any = {};
+    this.tenantScope.applyScope(where, sucursalIds);
+
     const [data, total] = await Promise.all([
-      this.prisma.corteCaja.findMany({ skip: (page - 1) * limit, take: limit, orderBy: { id: 'desc' }, include: { sucursal: true } }),
-      this.prisma.corteCaja.count(),
+      this.prisma.corteCaja.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy: { id: 'desc' }, include: { sucursal: true } }),
+      this.prisma.corteCaja.count({ where }),
     ]);
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
-  async corteActual(sucursalId: number) {
+  async corteActual(sucursalId: number, tenantId?: number | null) {
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    if (sucursalIds !== null && !sucursalIds.includes(Number(sucursalId))) return null;
+
     return this.prisma.corteCaja.findFirst({
       where: { sucursalId, estatus: 'ABIERTO' },
       include: { sucursal: true },
@@ -310,7 +321,12 @@ ${venta.pagos?.map((p:any)=>`<div>${p.metodoPago}: $${p.monto}</div>`).join('')|
 
   // ==================== REPORTE X / Z ====================
 
-  async reporteX(sucursalId: number) {
+  async reporteX(sucursalId: number, tenantId?: number | null) {
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    if (sucursalIds !== null && !sucursalIds.includes(Number(sucursalId))) {
+      throw new BadRequestException('No hay corte abierto');
+    }
+
     const corte = await this.prisma.corteCaja.findFirst({ where: { sucursalId, estatus: 'ABIERTO' } });
     if (!corte) throw new BadRequestException('No hay corte abierto');
 

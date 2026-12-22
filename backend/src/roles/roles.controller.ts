@@ -5,6 +5,7 @@ import { CreateRolDto, UpdateRolDto, AssignPermisosDto } from './dto/roles.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
+import { Audit } from '../common/decorators/audit.decorator';
 
 @ApiTags('Roles y Permisos')
 @ApiBearerAuth()
@@ -29,6 +30,7 @@ export class RolesController {
 
   @Post()
   @Permissions('roles.create')
+  @Audit('ROL', 'CREAR')
   @ApiOperation({ summary: 'Crear rol' })
   async create(@Body() dto: CreateRolDto) {
     return this.service.create(dto);
@@ -36,6 +38,7 @@ export class RolesController {
 
   @Put(':id')
   @Permissions('roles.update')
+  @Audit('ROL', 'ACTUALIZAR')
   @ApiOperation({ summary: 'Actualizar rol' })
   async update(@Param('id') id: string, @Body() dto: UpdateRolDto) {
     return this.service.update(+id, dto);
@@ -50,6 +53,7 @@ export class RolesController {
 
   @Put(':id/permisos')
   @Permissions('roles.update')
+  @Audit('ROL', 'ASIGNAR_PERMISOS', 'WARNING')
   @ApiOperation({ summary: 'Asignar permisos a un rol' })
   async assignPermisos(@Param('id') id: string, @Body() dto: AssignPermisosDto) {
     return this.service.assignPermisos(+id, dto);

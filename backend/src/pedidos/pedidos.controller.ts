@@ -17,8 +17,8 @@ export class PedidosController {
   @Get()
   @Permissions('sales.read')
   @ApiOperation({ summary: 'Listar pedidos' })
-  async findAll(@Query() query: any) {
-    return this.pedidosService.findAll(query);
+  async findAll(@Query() query: any, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.pedidosService.findAll(query, tenantId);
   }
 
   @Get('ruta/:vendedorId')
@@ -31,8 +31,8 @@ export class PedidosController {
   @Get(':id')
   @Permissions('sales.read')
   @ApiOperation({ summary: 'Obtener pedido' })
-  async findOne(@Param('id') id: string) {
-    return this.pedidosService.findOne(+id);
+  async findOne(@Param('id') id: string, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.pedidosService.findOne(+id, tenantId);
   }
 
   @Post()

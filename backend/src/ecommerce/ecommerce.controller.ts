@@ -43,8 +43,8 @@ export class EcommerceController {
   @Permissions('inventory.read')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Listar ordenes ecommerce' })
-  async getOrdenes(@Query() query: any) {
-    return this.service.getOrdenes(query);
+  async getOrdenes(@Query() query: any, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.service.getOrdenes(query, tenantId);
   }
 
   @Get('ordenes/:id')
@@ -52,8 +52,8 @@ export class EcommerceController {
   @Permissions('inventory.read')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Obtener orden ecommerce' })
-  async getOrden(@Param('id') id: string) {
-    return this.service.getOrden(+id);
+  async getOrden(@Param('id') id: string, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.service.getOrden(+id, tenantId);
   }
 
   @Post('ordenes/:id/confirmar')

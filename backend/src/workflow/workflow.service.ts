@@ -1,5 +1,19 @@
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+
+interface CreateWorkflowPasoDto {
+  orden: number;
+  nombre: string;
+  tipoAccion: string;
+  config?: string;
+  aprobadorId?: number;
+}
+
+interface CreateWorkflowDto {
+  nombre: string;
+  descripcion: string;
+  pasos: CreateWorkflowPasoDto[];
+}
 
 @Injectable()
 export class WorkflowService {
@@ -159,5 +173,43 @@ export class WorkflowService {
       where: { activo: true },
       include: { pasos: { orderBy: { orden: 'asc' } } },
     });
+  }
+
+  // Antes el motor solo tenía el workflow "Compra" sembrado al arranque — no había
+  // forma de definir uno nuevo desde el admin sin tocar código.
+  async createWorkflow(dto: CreateWorkflowDto) {
+    if (!dto.nombre?.trim()) throw new BadRequestException('El nombre del workflow es requerido');
+    if (!dto.pasos || dto.pasos.length === 0) throw new BadRequestException('El workflow necesita al menos un paso');
+
+    const existing = await this.prisma.workflow.findFirst({ where: { nombre: dto.nombre } });
+    if (existing) throw new BadRequestException(`Ya existe un workflow llamado "${dto.nombre}"`);
+
+    const pasosOrdenados = [...dto.pasos].sort((a, b) => a.orden - b.orden);
+
+    const workflow = await this.prisma.workflow.create({
+      data: {
+        nombre: dto.nombre,
+        descripcion: dto.descripcion || '',
+        pasos: {
+          create: pasosOrdenados.map((p) => ({
+            orden: p.orden,
+            nombre: p.nombre,
+            tipoAccion: p.tipoAccion,
+            config: p.config,
+            aprobadorId: p.aprobadorId,
+          })),
+        },
+      },
+      include: { pasos: { orderBy: { orden: 'asc' } } },
+    });
+
+    this.logger.log(`Workflow "${workflow.nombre}" creado con ${workflow.pasos.length} pasos (manual)`);
+    return workflow;
+  }
+
+  async setWorkflowActivo(id: number, activo: boolean) {
+    const workflow = await this.prisma.workflow.findUnique({ where: { id } });
+    if (!workflow) throw new NotFoundException('Workflow no encontrado');
+    return this.prisma.workflow.update({ where: { id }, data: { activo } });
   }
 }

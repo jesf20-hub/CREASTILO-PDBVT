@@ -5,6 +5,7 @@ import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
+import { Audit } from '../common/decorators/audit.decorator';
 
 @ApiTags('Usuarios')
 @ApiBearerAuth()
@@ -33,6 +34,7 @@ export class UsersController {
 
   @Post()
   @Permissions('users.create')
+  @Audit('USUARIO', 'CREAR')
   @ApiOperation({ summary: 'Crear usuario' })
   async create(@Body() dto: CreateUserDto) {
     return this.usersService.create(dto);
@@ -40,6 +42,7 @@ export class UsersController {
 
   @Put(':id')
   @Permissions('users.update')
+  @Audit('USUARIO', 'ACTUALIZAR')
   @ApiOperation({ summary: 'Actualizar usuario' })
   async update(@Param('id') id: string, @Body() dto: UpdateUserDto) {
     return this.usersService.update(+id, dto);
@@ -47,6 +50,7 @@ export class UsersController {
 
   @Delete(':id')
   @Permissions('users.delete')
+  @Audit('USUARIO', 'DESACTIVAR', 'WARNING')
   @ApiOperation({ summary: 'Desactivar usuario' })
   async remove(@Param('id') id: string) {
     return this.usersService.remove(+id);

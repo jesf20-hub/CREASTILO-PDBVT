@@ -83,10 +83,17 @@ export class CommissionsService {
 
         if (cfg.montoMinimoVenta && Number(venta.total) < Number(cfg.montoMinimoVenta)) continue;
         if (cfg.aplicaCategoriaId) {
-          const hasCategory = venta.detalles.some(async (d) => {
-            const p = await this.prisma.producto.findUnique({ where: { id: d.productoId } });
-            return p?.categoriaId === cfg.aplicaCategoriaId;
+          // Antes: `.some(async ...)` — el callback async siempre devuelve una Promise
+          // (truthy), así que `.some()` regresaba true con solo tener un detalle, sin
+          // esperar el resultado real. El filtro por categoría nunca excluía nada.
+          const productos = await this.prisma.producto.findMany({
+            where: { id: { in: venta.detalles.map((d) => d.productoId) } },
+            select: { id: true, categoriaId: true },
           });
+          const categoriaPorProducto = new Map(productos.map((p) => [p.id, p.categoriaId]));
+          const hasCategory = venta.detalles.some(
+            (d) => categoriaPorProducto.get(d.productoId) === cfg.aplicaCategoriaId,
+          );
           if (!hasCategory) continue;
         }
 

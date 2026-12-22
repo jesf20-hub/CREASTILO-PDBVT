@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { financialApi, contableApi } from '@/services/api';
+import ExportButton from '@/components/ui/ExportButton';
 import {
   TrendingUp, TrendingDown, DollarSign, BarChart3, FileSpreadsheet,
   HelpCircle, Printer, ChevronDown, ChevronRight,
@@ -250,9 +251,9 @@ export default function ReportesFinancieros() {
           {periodosLoading && <p className="text-xs mt-2">Cargando periodos...</p>}
         </div>
       ) : tab === 'income' ? (
-        <IncomeStatementTab data={incomeData} isLoading={incomeLoading} periodName={selectedPeriodo?.nombre} />
+        <IncomeStatementTab data={incomeData} isLoading={incomeLoading} periodName={selectedPeriodo?.nombre} periodoId={periodoId} />
       ) : tab === 'balance' ? (
-        <BalanceSheetTab data={balanceData} isLoading={balanceLoading} periodName={selectedPeriodo?.nombre} />
+        <BalanceSheetTab data={balanceData} isLoading={balanceLoading} periodName={selectedPeriodo?.nombre} periodoId={periodoId} />
       ) : (
         <CashFlowTab data={cashData} isLoading={cashLoading} periodName={selectedPeriodo?.nombre} />
       )}
@@ -264,7 +265,7 @@ export default function ReportesFinancieros() {
 // ESTADO DE RESULTADOS
 // ============================================================
 
-function IncomeStatementTab({ data, isLoading, periodName }: { data: any; isLoading: boolean; periodName?: string }) {
+function IncomeStatementTab({ data, isLoading, periodName, periodoId }: { data: any; isLoading: boolean; periodName?: string; periodoId?: number | '' }) {
   if (isLoading) return <div className="card text-center py-12 text-gray-400"><Spinner /> Cargando reporte...</div>;
   if (!data) return <EmptyState title="Estado de Resultados" />;
 
@@ -294,7 +295,10 @@ function IncomeStatementTab({ data, isLoading, periodName }: { data: any; isLoad
           <h2 className="text-lg font-bold text-gray-800 dark:text-gray-100">Estado de Resultados</h2>
           <p className="text-sm text-gray-500">{periodName || data.periodo}</p>
         </div>
-        <TooltipHelp text="Muestra los ingresos, costos y gastos del periodo para calcular la utilidad neta. Tambien conocido como 'Estado de Perdidas y Ganancias'." />
+        <div className="flex items-center gap-2">
+          <TooltipHelp text="Muestra los ingresos, costos y gastos del periodo para calcular la utilidad neta. Tambien conocido como 'Estado de Perdidas y Ganancias'." />
+          {periodoId && <ExportButton endpoint="income-statement" filename={`estado-resultados-${periodName || periodoId}`} filters={{ periodoId }} />}
+        </div>
       </div>
 
       {/* Summary Cards */}
@@ -461,7 +465,7 @@ function CuentaTable({ items, isIncome, color }: { items: CuentaItem[]; isIncome
 // BALANCE GENERAL
 // ============================================================
 
-function BalanceSheetTab({ data, isLoading, periodName }: { data: any; isLoading: boolean; periodName?: string }) {
+function BalanceSheetTab({ data, isLoading, periodName, periodoId }: { data: any; isLoading: boolean; periodName?: string; periodoId?: number | '' }) {
   if (isLoading) return <div className="card text-center py-12 text-gray-400"><Spinner /> Cargando reporte...</div>;
   if (!data) return <EmptyState title="Balance General" />;
 
@@ -490,7 +494,10 @@ function BalanceSheetTab({ data, isLoading, periodName }: { data: any; isLoading
           <h2 className="text-lg font-bold text-gray-800 dark:text-gray-100">Balance General</h2>
           <p className="text-sm text-gray-500">{periodName || data.periodo}</p>
         </div>
-        <TooltipHelp text="Muestra la situacion financiera: lo que posee el negocio (Activo), lo que debe (Pasivo) y la inversion de los duenos (Capital). La ecuacion contable es: Activo = Pasivo + Capital." />
+        <div className="flex items-center gap-2">
+          <TooltipHelp text="Muestra la situacion financiera: lo que posee el negocio (Activo), lo que debe (Pasivo) y la inversion de los duenos (Capital). La ecuacion contable es: Activo = Pasivo + Capital." />
+          {periodoId && <ExportButton endpoint="balance-sheet" filename={`balance-general-${periodName || periodoId}`} filters={{ periodoId }} />}
+        </div>
       </div>
 
       {/* Balance Check Banner */}

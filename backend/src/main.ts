@@ -1,15 +1,19 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { WinstonModule } from 'nest-winston';
 import { AppModule } from './app.module';
 import { validateEnv } from './common/utils/env-validation';
+import { winstonLoggerOptions } from './common/logger/winston.config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
 import * as express from 'express';
 
 async function bootstrap() {
   validateEnv();
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    logger: WinstonModule.createLogger(winstonLoggerOptions),
+  });
   const logger = new Logger('Bootstrap');
 
   app.setGlobalPrefix('api/v1');
@@ -39,7 +43,16 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api/docs', app, document);
 
-  const frontendDist = join(__dirname, '..', '..', '..', 'frontend', 'dist');
+  // Por defecto asume que backend/ y frontend/ son carpetas hermanas (así
+  // es en desarrollo local: dist/src/main.js -> ../../../frontend/dist).
+  // En el contenedor Docker de producción esto no aplica — WORKDIR es /app
+  // y no hay una carpeta "backend/" de por medio, así que las tres ".."
+  // se salen por completo de /app. FRONTEND_DIST_PATH permite fijar la
+  // ruta real (docker-compose.prod.yml la define en /app/frontend/dist,
+  // que es donde monta el volumen). Bug encontrado corriendo
+  // docker-compose.prod.yml de verdad — ver docs/vault/Roadmap.md.
+  const frontendDist =
+    process.env.FRONTEND_DIST_PATH || join(__dirname, '..', '..', '..', 'frontend', 'dist');
 
   const rawApp = app.getHttpAdapter().getInstance();
   rawApp.use('/assets', express.static(join(frontendDist, 'assets'), { maxAge: '30d' }));

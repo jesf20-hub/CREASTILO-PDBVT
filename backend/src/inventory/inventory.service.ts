@@ -1,21 +1,41 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
+import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { AdjustInventoryDto, TransferInventoryDto, InventoryFilterDto, MovementFilterDto } from './dto/inventory.dto';
 
 @Injectable()
 export class InventoryService {
   private readonly logger = new Logger(InventoryService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private tenantScope: TenantScopeService,
+  ) {}
 
-  async getInventory(query: InventoryFilterDto) {
+  // Aplica el filtro de almacén por tenant a un `where` que puede ya traer un
+  // almacenId explícito del query string. Si el almacén pedido no pertenece al
+  // tenant del usuario, se responde vacío en vez de filtrar por otro almacén ajeno.
+  // Ver docs/vault/Decisiones/ADR-006-aislamiento-multi-tenant.md
+  private async scopeAlmacen(where: any, queryAlmacenId: number | undefined, tenantId?: number | null): Promise<boolean> {
+    const almacenIds = await this.tenantScope.getAlmacenIdsForTenant(tenantId);
+    if (queryAlmacenId) {
+      if (almacenIds !== null && !almacenIds.includes(Number(queryAlmacenId))) return false; // fuera de alcance
+      where.almacenId = queryAlmacenId;
+    } else {
+      this.tenantScope.applyScope(where, almacenIds, 'almacenId');
+    }
+    return true;
+  }
+
+  async getInventory(query: InventoryFilterDto, tenantId?: number | null) {
     const page = query.page || 1;
     const limit = query.limit || 20;
     const skip = (page - 1) * limit;
 
     const where: any = {};
-    if (query.almacenId) where.almacenId = query.almacenId;
+    const enAlcance = await this.scopeAlmacen(where, query.almacenId, tenantId);
+    if (!enAlcance) return { data: [], total: 0, page, limit, totalPages: 0 };
 
     if (query.filtro === 'agotados') {
       where.existenciaActual = { lte: this.prisma.inventario.fields.existenciaMinima };
@@ -52,14 +72,16 @@ export class InventoryService {
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
-  async getMovements(query: MovementFilterDto) {
+  async getMovements(query: MovementFilterDto, tenantId?: number | null) {
     const page = query.page || 1;
     const limit = query.limit || 20;
     const skip = (page - 1) * limit;
 
     const where: any = {};
+    const enAlcance = await this.scopeAlmacen(where, query.almacenId, tenantId);
+    if (!enAlcance) return { data: [], total: 0, page, limit, totalPages: 0 };
+
     if (query.productoId) where.productoId = query.productoId;
-    if (query.almacenId) where.almacenId = query.almacenId;
     if (query.tipoMovimiento) where.tipoMovimiento = query.tipoMovimiento;
     if (query.fechaInicio || query.fechaFin) {
       where.fechaMovimiento = {};
