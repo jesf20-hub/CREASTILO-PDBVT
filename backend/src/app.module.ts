@@ -51,6 +51,8 @@ import { MermasModule } from './mermas/mermas.module';
 // Fase 3 (finanzas): ADR-013
 import { BancosModule } from './bancos/bancos.module';
 import { NominaModule } from './nomina/nomina.module';
+// Fase 4: ADR-014
+import { PreciosModule } from './precios/precios.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { WorkflowModule } from './workflow/workflow.module';
 import { TenantModule } from './tenant/tenant.module';
@@ -113,6 +115,7 @@ import { PedidosModule } from './pedidos/pedidos.module';
     MermasModule,
     BancosModule,
     NominaModule,
+    PreciosModule,
   ],
 })
 export class AppModule {}

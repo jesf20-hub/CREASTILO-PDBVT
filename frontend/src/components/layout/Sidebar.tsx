@@ -99,6 +99,7 @@ const sections: Section[] = [
       },
       { to: '/warehouses', icon: Building2, label: 'Almacenes', permiso: 'warehouses.read' },
       { to: '/promotions', icon: Gift, label: 'Promociones', permiso: 'promotions.read' },
+      { to: '/precios', icon: Tag, label: 'Listas de precios', permiso: 'precios.read' },
       { to: '/cotizaciones', icon: FileSpreadsheet, label: 'Cotizaciones', permiso: 'cotizaciones.read' },
       { to: '/devoluciones', icon: Undo2, label: 'Devoluciones', permiso: 'devoluciones.read' },
     ],

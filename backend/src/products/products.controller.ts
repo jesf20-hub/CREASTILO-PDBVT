@@ -6,6 +6,7 @@ import { PriceService } from './price.service';
 import { CreateProductDto, UpdateProductDto, ProductFilterDto } from './dto/create-product.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
 import { Public } from '../common/decorators/public.decorator';
 import { Audit } from '../common/decorators/audit.decorator';
@@ -111,8 +112,8 @@ export class ProductsController {
   @Permissions('products.update')
   @Audit('PRODUCTO', 'ACTUALIZAR_PRECIOS_MASIVO', 'WARNING')
   @ApiOperation({ summary: 'Actualizacion masiva de precios' })
-  async updatePricesMasivo(@Body() data: any) {
-    return this.priceService.updatePricesMasivo(data);
+  async updatePricesMasivo(@Body() data: any, @CurrentUser('id') userId: number) {
+    return this.priceService.updatePricesMasivo(data, userId);
   }
 
   @Get(':id')
@@ -125,15 +126,15 @@ export class ProductsController {
   @Post()
   @Permissions('products.create')
   @ApiOperation({ summary: 'Crear producto' })
-  async create(@Body() dto: CreateProductDto) {
-    return this.productsService.create(dto);
+  async create(@Body() dto: CreateProductDto, @CurrentUser('id') userId: number) {
+    return this.productsService.create(dto, userId);
   }
 
   @Put(':id')
   @Permissions('products.update')
   @ApiOperation({ summary: 'Actualizar producto' })
-  async update(@Param('id') id: string, @Body() dto: UpdateProductDto) {
-    return this.productsService.update(+id, dto);
+  async update(@Param('id') id: string, @Body() dto: UpdateProductDto, @CurrentUser('id') userId: number) {
+    return this.productsService.update(+id, dto, userId);
   }
 
   @Post(':id/image')

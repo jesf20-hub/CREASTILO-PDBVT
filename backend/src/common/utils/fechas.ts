@@ -50,6 +50,17 @@ export function holgura(desde: string, hasta: string) {
   return { gte: aColumna(sumarDias(desde, -1)), lt: aColumna(sumarDias(hasta, 2)) };
 }
 
+/** Instante (UTC) en que empieza el día de negocio `dia` en la zona de la tienda. */
+export function inicioDelDia(dia: string): Date {
+  const utc = aColumna(dia);
+  const partes = new Intl.DateTimeFormat('en-US', {
+    timeZone: zona(), hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(utc);
+  const n = (t: string) => Number(partes.find((x) => x.type === t)?.value);
+  const local = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second'));
+  return new Date(utc.getTime() - (local - utc.getTime()));
+}
+
 /** Pesos → centavos enteros (todas las sumas de dinero se hacen en centavos). */
 export function c(valor: unknown): number {
   return Math.round(Number(valor ?? 0) * 100);

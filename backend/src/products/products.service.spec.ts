@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { ProductsService } from './products.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { PreciosService } from '../precios/precios.service';
 
 describe('ProductsService', () => {
   let service: ProductsService;
@@ -12,7 +13,7 @@ describe('ProductsService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
-      providers: [ProductsService, { provide: PrismaService, useValue: mockPrisma }],
+      providers: [ProductsService, { provide: PrismaService, useValue: mockPrisma }, { provide: PreciosService, useValue: { registrarCambiosProducto: jest.fn() } }],
     }).compile();
     service = module.get<ProductsService>(ProductsService);
   });

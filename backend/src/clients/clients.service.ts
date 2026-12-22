@@ -41,6 +41,7 @@ export class ClientsService {
       where: { id },
       include: {
         contactos: { where: { activo: true } },
+        listaPrecio: { select: { id: true, nombre: true, activa: true } },
         ventas: {
           take: 10,
           orderBy: { createdAt: 'desc' },

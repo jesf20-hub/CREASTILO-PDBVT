@@ -9,6 +9,7 @@ import ExportButton from '@/components/ui/ExportButton';
 import toast from 'react-hot-toast';
 import { exportToPdf } from '@/services/pdf';
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
+import { usePreciosLista } from '@/hooks/usePreciosLista';
 
 const PAYMENT_METHODS = ['EFECTIVO', 'TARJETA', 'TRANSFERENCIA', 'TARJETA_CREDITO'];
 
@@ -204,6 +205,9 @@ export default function SalesPage() {
       .catch((err: any) => toast.error(err.response?.data?.message || 'Error'));
   };
 
+  // Precio de la lista del cliente según la cantidad (ADR-014).
+  usePreciosLista(clienteId, items, setItems);
+
   const subtotal = items.reduce((s, i) => s + i.cantidad * i.precioUnitario - i.descuento, 0);
   const iva = subtotal * 0.16;
   const total = subtotal + iva;
@@ -228,7 +232,7 @@ export default function SalesPage() {
 
   const removeItem = (productoId: number) => setItems(items.filter((i) => i.productoId !== productoId));
   const updateItem = (productoId: number, field: string, value: number) => {
-    setItems(items.map((i) => i.productoId === productoId ? { ...i, [field]: value } : i));
+    setItems(items.map((i) => i.productoId === productoId ? { ...i, [field]: value, ...(field === 'precioUnitario' ? { precioManual: true, origenPrecio: 'Precio a mano' } : {}) } : i));
   };
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && products?.data?.[0]) addItem(products.data[0]);
@@ -380,7 +384,7 @@ export default function SalesPage() {
                     <tr key={item.productoId}>
                       <td className="px-4 py-2 text-sm">{item.descripcion}</td>
                       <td className="px-2 py-2"><input type="number" min="0.001" step="1" value={item.cantidad} onChange={(e) => updateItem(item.productoId, 'cantidad', parseFloat(e.target.value) || 0)} className="input-field w-14 text-center text-sm" /></td>
-                      <td className="px-2 py-2"><input type="number" step="0.01" value={item.precioUnitario} onChange={(e) => updateItem(item.productoId, 'precioUnitario', parseFloat(e.target.value) || 0)} className="input-field w-22 text-right text-sm" /></td>
+                      <td className="px-2 py-2"><input type="number" step="0.01" value={item.precioUnitario} onChange={(e) => updateItem(item.productoId, 'precioUnitario', parseFloat(e.target.value) || 0)} className="input-field w-22 text-right text-sm" />{item.origenPrecio && <div className="text-[10px] text-primary-600 text-right truncate" title={item.origenPrecio}>{item.origenPrecio}</div>}</td>
                       <td className="px-2 py-2"><input type="number" step="0.01" value={item.descuento} onChange={(e) => updateItem(item.productoId, 'descuento', parseFloat(e.target.value) || 0)} className="input-field w-14 text-right text-sm" /></td>
                       <td className="px-4 py-2 text-sm text-right font-medium">${(item.cantidad * item.precioUnitario - item.descuento).toFixed(2)}</td>
                       <td className="px-2 py-2"><button onClick={() => removeItem(item.productoId)} className="text-red-500 hover:text-red-700"><Trash2 className="w-4 h-4" /></button></td>

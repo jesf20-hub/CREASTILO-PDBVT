@@ -50,6 +50,7 @@ function ClientInfo({ client }: { client: any }) {
       <div><span className="text-gray-500 text-sm">Limite de Credito:</span> <span className="font-medium">${Number(client.limiteCredito).toFixed(2)}</span></div>
       <div><span className="text-gray-500 text-sm">Saldo Actual:</span> <span className="font-medium">${Number(client.saldoActual).toFixed(2)}</span></div>
       <div><span className="text-gray-500 text-sm">Dias Credito:</span> <span className="font-medium">{client.diasCredito}</span></div>
+      <div><span className="text-gray-500 text-sm">Lista de precios:</span> <span className="font-medium">{client.listaPrecio ? client.listaPrecio.nombre + (client.listaPrecio.activa ? '' : ' (inactiva)') : 'Sin lista (precio base)'}</span></div>
       <div><span className="text-gray-500 text-sm">Saldo Vencido:</span> <span className="font-medium text-red-600">${Number(client.saldoVencido || 0).toFixed(2)}</span></div>
       <div><span className="text-gray-500 text-sm">Contacto:</span> <span className="font-medium">{client.contactoNombre || '-'}</span></div>
       <div><span className="text-gray-500 text-sm">Ruta:</span> <span className="font-medium">{client.ruta || '-'} {client.diaVisita ? `/ ${client.diaVisita}` : ''}</span></div>

@@ -6,6 +6,7 @@ import { Plus, Search, FileText, ShoppingCart, Printer, X, Calendar, Clock, Aler
 import toast from 'react-hot-toast';
 import { exportToPdf } from '@/services/pdf';
 import SignaturePad from '@/components/ui/SignaturePad';
+import { usePreciosLista } from '@/hooks/usePreciosLista';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'Todos los estatus' },
@@ -92,8 +93,11 @@ export default function CotizacionesPage() {
   };
 
   const updateItem = (productoId: number, field: string, value: number) => {
-    setFormItems(formItems.map((i) => i.productoId === productoId ? { ...i, [field]: value } : i));
+    setFormItems(formItems.map((i) => i.productoId === productoId ? { ...i, [field]: value, ...(field === 'precioUnitario' ? { precioManual: true, origenPrecio: 'Precio a mano' } : {}) } : i));
   };
+
+  // Precio de la lista del cliente según la cantidad (ADR-014).
+  usePreciosLista(formCliente === '' ? null : Number(formCliente), formItems, setFormItems);
 
   const removeItem = (productoId: number) => {
     setFormItems(formItems.filter((i) => i.productoId !== productoId));
@@ -426,6 +430,7 @@ export default function CotizacionesPage() {
                               onChange={(e) => updateItem(item.productoId, 'precioUnitario', parseFloat(e.target.value) || 0)}
                               className="input-field w-full text-right text-sm py-1"
                             />
+                            {item.origenPrecio && <div className="text-[10px] text-primary-600 text-right truncate" title={item.origenPrecio}>{item.origenPrecio}</div>}
                           </td>
                           <td className="px-2 py-2">
                             <input

@@ -1,9 +1,10 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { PreciosService } from '../precios/precios.service';
 
 @Injectable()
 export class PriceService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private precios: PreciosService) {}
 
   async updatePricesMasivo(data: {
     tipo: 'PORCENTAJE' | 'FIJO';
@@ -13,7 +14,7 @@ export class PriceService {
     proveedorId?: number;
     productoIds?: number[];
     accion: 'AUMENTAR' | 'DISMINUIR' | 'ESTABLECER';
-  }) {
+  }, usuarioId?: number) {
     const where: any = { estatus: 'ACTIVO' };
     if (data.categoriaId) where.categoriaId = data.categoriaId;
     if (data.proveedorId) where.productosProveedor = { some: { proveedorId: data.proveedorId } };
@@ -40,10 +41,12 @@ export class PriceService {
         else if (data.accion === 'DISMINUIR') nuevo = Math.max(0, current - data.valor);
         else nuevo = data.valor;
       }
+      const valor = Math.round(nuevo * 100) / 100;
       await this.prisma.producto.update({
         where: { id: p.id },
-        data: { [data.campo]: Math.round(nuevo * 100) / 100 },
+        data: { [data.campo]: valor },
       });
+      await this.precios.registrarCambiosProducto(this.prisma, p.id, { [data.campo]: current }, { [data.campo]: valor }, usuarioId, 'Cambio masivo');
       actualizados++;
     }
     return { actualizados, mensaje: `${actualizados} productos actualizados` };

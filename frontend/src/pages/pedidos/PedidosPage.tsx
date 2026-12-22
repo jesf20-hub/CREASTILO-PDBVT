@@ -4,6 +4,7 @@ import { pedidosApi, clientsApi, usersApi, productsApi, sucursalesApi } from '@/
 import { useAuthStore } from '@/stores/authStore';
 import { Search, Plus, X, ShoppingCart, ArrowRightLeft, Truck } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { usePreciosLista } from '@/hooks/usePreciosLista';
 
 const ESTATUS_COLORS: Record<string, string> = {
   PENDIENTE: 'bg-yellow-100 text-yellow-800',
@@ -202,8 +203,11 @@ function CreatePedidoModal({ onClose, onCreated }: { onClose: () => void; onCrea
   };
 
   const updateItem = (idx: number, field: string, value: any) => {
-    setItems((prev) => prev.map((item, i) => i === idx ? { ...item, [field]: field === 'precioUnitario' || field === 'cantidad' ? Number(value) : value } : item));
+    setItems((prev) => prev.map((item, i) => i === idx ? { ...item, [field]: field === 'precioUnitario' || field === 'cantidad' ? Number(value) : value, ...(field === 'precioUnitario' ? { precioManual: true, origenPrecio: 'Precio a mano' } : {}) } : item));
   };
+
+  // Precio de la lista del cliente; sin lista, mayoreo como antes (ADR-014).
+  usePreciosLista(clienteId, items, setItems, 'MAYOREO');
 
   const removeItem = (idx: number) => {
     setItems((prev) => prev.filter((_, i) => i !== idx));
@@ -350,6 +354,7 @@ function CreatePedidoModal({ onClose, onCreated }: { onClose: () => void; onCrea
                       </td>
                       <td className="px-3 py-2">
                         <input type="number" min="0" step="0.01" value={item.precioUnitario} onChange={(e) => updateItem(idx, 'precioUnitario', e.target.value)} className="input text-right w-full py-1" />
+                        {item.origenPrecio && <div className="text-[10px] text-primary-600 text-right truncate" title={item.origenPrecio}>{item.origenPrecio}</div>}
                       </td>
                       <td className="px-3 py-2 text-right font-mono">${(item.precioUnitario * item.cantidad).toFixed(2)}</td>
                       <td className="px-3 py-2">

@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsNumber, IsEmail } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsEmail, IsInt } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 
@@ -93,6 +93,11 @@ export class CreateClientDto {
   @IsOptional()
   @IsString()
   diaVisita?: string;
+
+  @ApiPropertyOptional({ description: 'Lista de precios (ADR-014); null = sin lista' })
+  @IsOptional()
+  @IsInt()
+  listaPrecioId?: number | null;
 }
 
 export class UpdateClientDto {
@@ -147,4 +152,8 @@ export class UpdateClientDto {
   @IsOptional()
   @IsString()
   estatus?: string;
+  @ApiPropertyOptional({ description: 'Lista de precios (ADR-014); null = sin lista' })
+  @IsOptional()
+  @IsInt()
+  listaPrecioId?: number | null;
 }

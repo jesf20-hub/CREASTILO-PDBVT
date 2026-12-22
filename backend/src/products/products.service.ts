@@ -1,12 +1,13 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { PreciosService } from '../precios/precios.service';
 import { CreateProductDto, UpdateProductDto, ProductFilterDto } from './dto/create-product.dto';
 import * as fs from 'fs';
 import * as path from 'path';
 
 @Injectable()
 export class ProductsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private precios: PreciosService) {}
 
   async findAll(query: ProductFilterDto) {
     const page = Number(query.page) || 1;
@@ -64,7 +65,7 @@ export class ProductsService {
     return product;
   }
 
-  async create(dto: CreateProductDto) {
+  async create(dto: CreateProductDto, usuarioId?: number) {
     const existing = await this.prisma.producto.findUnique({
       where: { codigoInterno: dto.codigoInterno },
     });
@@ -74,7 +75,7 @@ export class ProductsService {
       ? ((dto.precioMenudeo - dto.precioCompra) / dto.precioCompra) * 100
       : 0;
 
-    return this.prisma.producto.create({
+    const creado = await this.prisma.producto.create({
       data: {
         ...dto,
         utilidadMenudeo: Math.round(utilidadMenudeo * 100) / 100,
@@ -88,17 +89,22 @@ export class ProductsService {
       },
       include: { categoria: true, unidadMedida: true, marca: true },
     });
+    await this.precios.registrarCambiosProducto(this.prisma, creado.id, null, creado, usuarioId, 'Alta del producto');
+    return creado;
   }
 
-  async update(id: number, dto: UpdateProductDto) {
+  async update(id: number, dto: UpdateProductDto, usuarioId?: number) {
     const product = await this.prisma.producto.findUnique({ where: { id } });
     if (!product) throw new NotFoundException('Producto no encontrado');
 
-    return this.prisma.producto.update({
+    const actualizado = await this.prisma.producto.update({
       where: { id },
       data: dto as any,
       include: { categoria: true, unidadMedida: true, marca: true },
     });
+    // Historial de precios (ADR-014): sólo los que cambiaron.
+    await this.precios.registrarCambiosProducto(this.prisma, id, product, actualizado, usuarioId);
+    return actualizado;
   }
 
   async searchBarcode(codigoBarras: string) {
@@ -160,7 +166,7 @@ export class ProductsService {
     return this.prisma.unidadMedida.update({ where: { id }, data });
   }
 
-  async importCsv(file: any) {
+  async importCsv(file: any, usuarioId?: number) {
     if (!file) throw new BadRequestException('Archivo CSV requerido');
     const csv = file.buffer.toString('utf-8');
     const lines = csv.split('\n').filter((l) => l.trim());
@@ -174,7 +180,7 @@ export class ProductsService {
         const values = lines[i].split(',').map((v: string) => v.trim());
         const row = headers.reduce((obj: any, h: string, idx: number) => { obj[h] = values[idx]; return obj; }, {} as any);
 
-        await this.prisma.producto.create({
+        const creado = await this.prisma.producto.create({
           data: {
             codigoInterno: row.codigo || row.codigo_interno || `IMP-${Date.now()}-${i}`,
             codigoBarras: row.codigo_barras || row.barcode,
@@ -186,6 +192,7 @@ export class ProductsService {
             iva: parseFloat(row.iva || 16),
           },
         });
+        await this.precios.registrarCambiosProducto(this.prisma, creado.id, null, creado, usuarioId, 'Importación CSV');
         results.created++;
       } catch (err: any) {
         results.errors.push(`Fila ${i + 1}: ${err.message}`);

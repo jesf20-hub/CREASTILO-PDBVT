@@ -153,7 +153,9 @@ async function main() {
     // Fase 2 (reparto): ADR-012
     'rutas', 'visitas', 'mermas',
     // Fase 3 (finanzas): ADR-013
-    'contable', 'bancos', 'nomina'];
+    'contable', 'bancos', 'nomina',
+    // Fase 4: ADR-014
+    'precios'];
   const acciones = ['read', 'create', 'update', 'delete'];
   const permisosCreados: any[] = [];
   for (const recurso of recursos) {

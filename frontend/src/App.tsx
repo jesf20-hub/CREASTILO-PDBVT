@@ -66,6 +66,8 @@ const BalanzaPage = React.lazy(() => import('@/pages/Contable/BalanzaPage'));
 const ContabilidadElectronicaPage = React.lazy(() => import('@/pages/Contable/ContabilidadElectronicaPage'));
 const BancosPage = React.lazy(() => import('@/pages/bancos/BancosPage'));
 const NominaPage = React.lazy(() => import('@/pages/nomina/NominaPage'));
+// Fase 4: ADR-014
+const ListasPreciosPage = React.lazy(() => import('@/pages/precios/ListasPreciosPage'));
 const ProfilePage = React.lazy(() => import('@/pages/profile/ProfilePage'));
 const PredictiveDashboard = React.lazy(() => import('@/pages/dashboard/PredictiveDashboard'));
 const TenantsPage = React.lazy(() => import('@/pages/admin/TenantsPage'));
@@ -156,6 +158,7 @@ export default function App() {
         <Route path="/contable/electronica" element={<ContabilidadElectronicaPage />} />
         <Route path="/bancos" element={<BancosPage />} />
         <Route path="/nomina" element={<NominaPage />} />
+        <Route path="/precios" element={<ListasPreciosPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/dashboard/predictive" element={<PredictiveDashboard />} />
         <Route path="/admin/tenants" element={<TenantsPage />} />

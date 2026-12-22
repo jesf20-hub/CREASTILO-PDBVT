@@ -435,3 +435,18 @@ export const mermasApi = {
   create: (data: { productoId: number; almacenId: number; cantidad: number; motivoId: number; notas?: string }) => api.post('/mermas', data),
   cancelar: (id: number, motivo: string) => api.post(`/mermas/${id}/cancelar`, { motivo }),
 };
+
+// Fase 4: ADR-014
+export const preciosApi = {
+  resolver: (data: { clienteId?: number | null; basePorOmision?: string; items: { productoId: number; cantidad?: number }[] }) =>
+    api.post('/precios/resolver', data),
+  historial: (params?: any) => api.get('/precios/historial', { params }),
+  listas: () => api.get('/precios/listas'),
+  lista: (id: number) => api.get(`/precios/listas/${id}`),
+  crearLista: (data: any) => api.post('/precios/listas', data),
+  actualizarLista: (id: number, data: any) => api.put(`/precios/listas/${id}`, data),
+  borrarLista: (id: number) => api.delete(`/precios/listas/${id}`),
+  guardarRenglones: (id: number, renglones: any[], motivo?: string) => api.put(`/precios/listas/${id}/renglones`, { renglones, motivo }),
+  borrarRenglon: (id: number, renglonId: number) => api.delete(`/precios/listas/${id}/renglones/${renglonId}`),
+  asignarClientes: (id: number, clienteIds: number[]) => api.put(`/precios/listas/${id}/clientes`, { clienteIds }),
+};
