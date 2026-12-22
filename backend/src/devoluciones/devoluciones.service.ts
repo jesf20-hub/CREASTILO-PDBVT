@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
+import { aColumna, c, hoy, p } from '../common/utils/fechas';
 
 @Injectable()
 export class DevolucionesService {
@@ -91,6 +92,7 @@ export class DevolucionesService {
           usuarioId: userId,
           motivo: dto.motivo,
           tipoDevolucion: dto.tipoDevolucion || 'DEVOLUCION',
+          fechaDevolucion: aColumna(hoy()),
           subtotal: Math.round(subtotal * 100) / 100,
           iva: Math.round(ivaTotal * 100) / 100,
           total: Math.round((subtotal + ivaTotal) * 100) / 100,
@@ -119,7 +121,35 @@ export class DevolucionesService {
         }
       }
 
-      return dev;
+      // Venta a crédito: la devolución baja primero lo que el cliente todavía debe de esa
+      // venta; sólo lo que pase de ese saldo se le regresa. Antes no se tocaba la cuenta
+      // por cobrar y el cliente seguía debiendo la mercancía devuelta (ADR-013).
+      const total = c(dev.total);
+      let aplicado = 0;
+      if (venta.tipoVenta === 'CREDITO' && venta.clienteId) {
+        const cuentas = await tx.cuentaCobrar.findMany({
+          where: { ventaId: venta.id, saldoPendiente: { gt: 0 }, estatus: { notIn: ['CANCELADA', 'PAGADA_TOTAL'] } },
+          orderBy: { id: 'asc' },
+        });
+        for (const cta of cuentas) {
+          const baja = Math.min(c(cta.saldoPendiente), total - aplicado);
+          if (baja <= 0) break;
+          const nuevo = c(cta.saldoPendiente) - baja;
+          await tx.cuentaCobrar.update({
+            where: { id: cta.id },
+            data: { saldoPendiente: p(nuevo), estatus: nuevo === 0 ? 'PAGADA_TOTAL' : 'PAGADA_PARCIAL' },
+          });
+          aplicado += baja;
+        }
+        if (aplicado > 0) {
+          await tx.cliente.update({ where: { id: venta.clienteId }, data: { saldoActual: { decrement: p(aplicado) } } });
+        }
+      }
+      return tx.devolucion.update({
+        where: { id: dev.id },
+        data: { aplicadoCredito: p(aplicado), reembolso: p(total - aplicado) },
+        include: { detalles: true },
+      });
     });
   }
 

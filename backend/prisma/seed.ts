@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { sembrarContabilidad } from './catalogo-contable';
 
 const prisma = new PrismaClient();
 
@@ -150,7 +151,9 @@ async function main() {
     'warehouses', 'cortes', 'commissions', 'promotions', 'catalog', 'configuracion', 'cotizaciones',
     'devoluciones', 'backup', 'workflow', 'notifications', 'tenant', 'motivos',
     // Fase 2 (reparto): ADR-012
-    'rutas', 'visitas', 'mermas'];
+    'rutas', 'visitas', 'mermas',
+    // Fase 3 (finanzas): ADR-013
+    'contable', 'bancos', 'nomina'];
   const acciones = ['read', 'create', 'update', 'delete'];
   const permisosCreados: any[] = [];
   for (const recurso of recursos) {
@@ -275,6 +278,10 @@ async function main() {
   // Mermas que no dependen de la tienda (no se podían evitar).
   await prisma.motivo.updateMany({ where: { tipo: 'MERMA', descripcion: 'Robo o faltante' }, data: { evitable: false } });
   console.log(`  Motivos: ${motivosCreados}`);
+
+  // === Contabilidad: catálogo base con códigos SAT, cuentas automáticas y tarifa ISR (ADR-013) ===
+  const contab = await sembrarContabilidad(prisma);
+  console.log(`  Catálogo contable: ${contab.cuentas} cuentas, ${contab.roles} cuentas automáticas`);
 
 
   // === Usuario de prueba ===

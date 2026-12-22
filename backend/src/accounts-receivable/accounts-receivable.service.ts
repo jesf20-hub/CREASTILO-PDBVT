@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
+import { aColumna, hoy } from '../common/utils/fechas';
 import { RegisterPaymentDto, AccountsReceivableFilterDto } from './dto/accounts-receivable.dto';
 
 @Injectable()
@@ -59,7 +60,8 @@ export class AccountsReceivableService {
       await tx.cuentaCobrarAbono.create({
         data: {
           cuentaId: dto.cuentaId,
-          fechaAbono: new Date(),
+          // Día del negocio, no de UTC: después de las 18:00 caía en el día siguiente.
+          fechaAbono: aColumna(hoy()),
           monto: dto.monto,
           metodoPago: dto.metodoPago as any,
           referencia: dto.referencia,

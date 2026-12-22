@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
+import { aColumna, hoy } from '../common/utils/fechas';
 import { RegisterPaymentCxpDto } from './dto/accounts-payable.dto';
 
 @Injectable()
@@ -54,7 +55,8 @@ export class AccountsPayableService {
       await tx.cuentaPagarPago.create({
         data: {
           cuentaId: dto.cuentaId,
-          fechaPago: new Date(),
+          // Día del negocio, no de UTC: después de las 18:00 caía en el día siguiente.
+          fechaPago: aColumna(hoy()),
           monto: dto.monto,
           metodoPago: dto.metodoPago as any,
           referencia: dto.referencia,
@@ -69,6 +71,11 @@ export class AccountsPayableService {
       await tx.cuentaPagar.update({
         where: { id: dto.cuentaId },
         data: { saldoPendiente: nuevoSaldo, estatus: nuevoEstatus },
+      });
+      // La factura del proveedor lleva su propio saldo: antes no bajaba con los pagos.
+      await tx.facturaProveedor.update({
+        where: { id: cuenta.facturaProveedorId },
+        data: { saldoPendiente: { decrement: dto.monto }, estatus: nuevoSaldo <= 0 ? 'PAGADA' : 'PAGADA_PARCIAL' },
       });
 
       return { message: 'Pago registrado', nuevoSaldo, estatus: nuevoEstatus };

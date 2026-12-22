@@ -7,6 +7,7 @@ import {
   FileSpreadsheet, Undo2, HardDrive, FileText, Target, Bell, Calendar,
   Globe,   PieChart, XCircle, Moon, Sun, UserCircle, ArrowRightLeft, Brain,
   GitBranch, Mail, Scan, Map, ListChecks, ShieldCheck, CalendarCheck, Trash2,
+  Landmark, Contact, FileCode2,
 } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { useAuthStore } from '@/stores/authStore';
@@ -117,6 +118,8 @@ const sections: Section[] = [
       },
       { to: '/providers', icon: Truck, label: 'Proveedores', permiso: 'providers.read' },
       { to: '/accounts-payable', icon: CreditCard, label: 'CxP', permiso: 'accounts-payable.read' },
+      { to: '/bancos', icon: Landmark, label: 'Bancos', permiso: 'bancos.read' },
+      { to: '/nomina', icon: Contact, label: 'Nómina', permiso: 'nomina.read' },
       { to: '/presupuestos', icon: PieChart, label: 'Presupuestos', permiso: 'presupuestos.read' },
       { to: '/catalog/sucursales', icon: Building2, label: 'Sucursales', permiso: 'sucursales.read' },
       { to: '/admin/tenants', icon: Building2, label: 'Tenants (SaaS)', permiso: 'tenant.read' },
@@ -130,6 +133,7 @@ const sections: Section[] = [
           { to: '/contable/cuentas', icon: FileSpreadsheet, label: 'Cuentas', permiso: 'contable.read' },
           { to: '/contable/polizas', icon: FileText, label: 'Polizas', permiso: 'contable.read' },
           { to: '/contable/balanza', icon: BarChart3, label: 'Balanza', permiso: 'contable.read' },
+          { to: '/contable/electronica', icon: FileCode2, label: 'Contabilidad electrónica', permiso: 'contable.read' },
         ],
       },
     ],

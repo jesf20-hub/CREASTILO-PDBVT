@@ -3,6 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import api from '@/services/api';
 import { Calculator, FileSpreadsheet } from 'lucide-react';
 
+const dinero = (n: number) => (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Balanza de comprobación (ADR-013). El backend ya acumula las cuentas de grupo y aplica la
+ * naturaleza de cada cuenta: los saldos se leen "en positivo" y en rojo cuando van al revés.
+ * Los totales vienen del backend y cuentan sólo las cuentas de detalle.
+ */
 export default function BalanzaPage() {
   const [periodoId, setPeriodoId] = useState<number | ''>('');
 
@@ -17,20 +24,8 @@ export default function BalanzaPage() {
     enabled: !!periodoId,
   });
 
-  const periodoList = periodos?.data || periodos || [];
-  const cuentas = balanza?.cuentas || balanza?.data?.cuentas || balanza?.data || balanza || [];
-
-  const totalDebe = Array.isArray(cuentas) ? cuentas.reduce((s: number, c: any) => s + (Number(c.debe) || 0), 0) : 0;
-  const totalHaber = Array.isArray(cuentas) ? cuentas.reduce((s: number, c: any) => s + (Number(c.haber) || 0), 0) : 0;
-  const totalSaldo = Array.isArray(cuentas) ? cuentas.reduce((s: number, c: any) => s + (Number(c.saldo) || 0), 0) : 0;
-
-  const getSaldoClass = (cuenta: any) => {
-    const saldo = Number(cuenta.saldo) || 0;
-    if (cuenta.tipo === 'ACTIVO' || cuenta.tipo === 'COSTO' || cuenta.tipo === 'GASTO') {
-      return saldo > 0 ? 'text-gray-900' : 'text-red-500';
-    }
-    return saldo > 0 ? 'text-red-500' : 'text-gray-900';
-  };
+  const periodoList: any[] = periodos?.data || periodos || [];
+  const cuentas: any[] = Array.isArray(balanza?.cuentas) ? balanza.cuentas : [];
 
   return (
     <div className="space-y-6">
@@ -51,10 +46,17 @@ export default function BalanzaPage() {
             >
               <option value="">Seleccionar periodo...</option>
               {periodoList.map((p: any) => (
-                <option key={p.id} value={p.id}>{p.nombre} ({p.fechaInicio} / {p.fechaFin})</option>
+                <option key={p.id} value={p.id}>
+                  {p.nombre} ({String(p.fechaInicio).slice(0, 10)} / {String(p.fechaFin).slice(0, 10)}){p.estatus === 'CERRADO' ? ' · cerrado' : ''}
+                </option>
               ))}
             </select>
           </div>
+          {balanza && (
+            <span className={balanza.balanceado ? 'badge-success' : 'badge-danger'}>
+              {balanza.balanceado ? 'Cuadra' : 'No cuadra'}
+            </span>
+          )}
         </div>
       </div>
 
@@ -66,60 +68,51 @@ export default function BalanzaPage() {
       ) : isLoading ? (
         <div className="card text-center py-12 text-gray-400">Cargando balanza...</div>
       ) : error ? (
-        <div className="card text-center py-12 text-red-500">
-          Error al cargar la balanza de comprobación
-        </div>
-      ) : !Array.isArray(cuentas) || cuentas.length === 0 ? (
+        <div className="card text-center py-12 text-red-500">Error al cargar la balanza de comprobación</div>
+      ) : cuentas.length === 0 ? (
         <div className="card text-center py-12 text-gray-400">
           <FileSpreadsheet className="w-16 h-16 mx-auto mb-3 opacity-30" />
           <p>Sin movimientos en este periodo</p>
         </div>
       ) : (
-        <div className="card p-0 overflow-hidden">
+        <div className="card p-0 overflow-x-auto">
           <table className="w-full">
             <thead className="bg-gray-50 border-b">
               <tr>
                 <th className="text-left px-4 py-3 text-sm font-medium text-gray-500 w-24">Código</th>
                 <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Nombre</th>
+                <th className="text-right px-4 py-3 text-sm font-medium text-gray-500 w-36">Saldo inicial</th>
                 <th className="text-right px-4 py-3 text-sm font-medium text-gray-500 w-36">Debe</th>
                 <th className="text-right px-4 py-3 text-sm font-medium text-gray-500 w-36">Haber</th>
-                <th className="text-right px-4 py-3 text-sm font-medium text-gray-500 w-36">Saldo</th>
+                <th className="text-right px-4 py-3 text-sm font-medium text-gray-500 w-36">Saldo final</th>
               </tr>
             </thead>
             <tbody className="divide-y">
-              {cuentas.map((c: any, idx: number) => {
+              {cuentas.map((c: any) => {
+                const indent = c.nivel ? (c.nivel - 1) * 16 : 0;
+                const grupo = !c.esDetalle;
+                const ini = Number(c.saldoInicial) || 0;
                 const debe = Number(c.debe) || 0;
                 const haber = Number(c.haber) || 0;
-                const saldo = Number(c.saldo) || 0;
-                const indent = c.nivel ? (c.nivel - 1) * 16 : 0;
-
+                const fin = Number(c.saldoFinal) || 0;
                 return (
-                  <tr key={c.id || idx} className={`hover:bg-gray-50 ${c.esTotal ? 'bg-gray-100 font-bold' : ''}`}>
-                    <td className="px-4 py-3 text-sm font-mono" style={{ paddingLeft: `${16 + indent}px` }}>
-                      {c.codigo}
-                    </td>
-                    <td className={`px-4 py-3 text-sm ${c.esTotal ? 'font-bold' : c.esGrupo ? 'font-semibold text-gray-700' : ''}`}>
-                      {c.nombre}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-right font-mono">
-                      {debe !== 0 ? `$${debe.toFixed(2)}` : '-'}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-right font-mono">
-                      {haber !== 0 ? `$${haber.toFixed(2)}` : '-'}
-                    </td>
-                    <td className={`px-4 py-3 text-sm text-right font-mono font-medium ${c.esTotal ? '' : getSaldoClass(c)}`}>
-                      ${saldo.toFixed(2)}
-                    </td>
+                  <tr key={c.id ?? c.codigo} className={`hover:bg-gray-50 ${grupo ? 'bg-gray-50' : ''}`}>
+                    <td className="px-4 py-2 text-sm font-mono" style={{ paddingLeft: `${16 + indent}px` }}>{c.codigo}</td>
+                    <td className={`px-4 py-2 text-sm ${grupo ? 'font-semibold text-gray-700' : ''}`}>{c.nombre}</td>
+                    <td className={`px-4 py-2 text-sm text-right font-mono ${ini < 0 ? 'text-red-500' : ''}`}>{ini !== 0 ? dinero(ini) : '-'}</td>
+                    <td className="px-4 py-2 text-sm text-right font-mono">{debe !== 0 ? dinero(debe) : '-'}</td>
+                    <td className="px-4 py-2 text-sm text-right font-mono">{haber !== 0 ? dinero(haber) : '-'}</td>
+                    <td className={`px-4 py-2 text-sm text-right font-mono font-medium ${fin < 0 ? 'text-red-500' : ''}`}>{dinero(fin)}</td>
                   </tr>
                 );
               })}
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-gray-300 bg-gray-100 font-bold">
-                <td colSpan={2} className="px-4 py-3 text-sm text-right">Totales:</td>
-                <td className="px-4 py-3 text-sm text-right font-mono">${totalDebe.toFixed(2)}</td>
-                <td className="px-4 py-3 text-sm text-right font-mono">${totalHaber.toFixed(2)}</td>
-                <td className="px-4 py-3 text-sm text-right font-mono">${totalSaldo.toFixed(2)}</td>
+                <td colSpan={3} className="px-4 py-3 text-sm text-right">Totales (cuentas de detalle):</td>
+                <td className="px-4 py-3 text-sm text-right font-mono">{dinero(Number(balanza?.totalDebe) || 0)}</td>
+                <td className="px-4 py-3 text-sm text-right font-mono">{dinero(Number(balanza?.totalHaber) || 0)}</td>
+                <td />
               </tr>
             </tfoot>
           </table>

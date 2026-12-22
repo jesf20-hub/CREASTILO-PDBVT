@@ -62,6 +62,10 @@ const SeguridadPage = React.lazy(() => import('@/pages/seguridad/SeguridadPage')
 const CuentasPage = React.lazy(() => import('@/pages/Contable/CuentasPage'));
 const PolizasPage = React.lazy(() => import('@/pages/Contable/PolizasPage'));
 const BalanzaPage = React.lazy(() => import('@/pages/Contable/BalanzaPage'));
+// Fase 3 (finanzas): ADR-013
+const ContabilidadElectronicaPage = React.lazy(() => import('@/pages/Contable/ContabilidadElectronicaPage'));
+const BancosPage = React.lazy(() => import('@/pages/bancos/BancosPage'));
+const NominaPage = React.lazy(() => import('@/pages/nomina/NominaPage'));
 const ProfilePage = React.lazy(() => import('@/pages/profile/ProfilePage'));
 const PredictiveDashboard = React.lazy(() => import('@/pages/dashboard/PredictiveDashboard'));
 const TenantsPage = React.lazy(() => import('@/pages/admin/TenantsPage'));
@@ -149,6 +153,9 @@ export default function App() {
         <Route path="/contable/cuentas" element={<CuentasPage />} />
         <Route path="/contable/polizas" element={<PolizasPage />} />
         <Route path="/contable/balanza" element={<BalanzaPage />} />
+        <Route path="/contable/electronica" element={<ContabilidadElectronicaPage />} />
+        <Route path="/bancos" element={<BancosPage />} />
+        <Route path="/nomina" element={<NominaPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/dashboard/predictive" element={<PredictiveDashboard />} />
         <Route path="/admin/tenants" element={<TenantsPage />} />

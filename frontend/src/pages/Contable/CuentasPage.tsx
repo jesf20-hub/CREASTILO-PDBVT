@@ -11,12 +11,14 @@ interface CuentaForm {
   naturaleza: string;
   nivel: number;
   cuentaPadreId: number | '';
-  descripcion: string;
+  esDetalle: boolean;
+  codigoSat: string;
+  saldoInicial: string;
 }
 
 const defaultForm: CuentaForm = {
   codigo: '', nombre: '', tipo: 'ACTIVO', naturaleza: 'DEUDORA',
-  nivel: 1, cuentaPadreId: '', descripcion: '',
+  nivel: 1, cuentaPadreId: '', esDetalle: true, codigoSat: '', saldoInicial: '',
 };
 
 const tiposCuenta = ['ACTIVO', 'PASIVO', 'CAPITAL', 'INGRESO', 'COSTO', 'GASTO'];
@@ -88,7 +90,9 @@ export default function CuentasPage() {
       naturaleza: cuenta.naturaleza || 'DEUDORA',
       nivel: cuenta.nivel || 1,
       cuentaPadreId: cuenta.cuentaPadreId ?? '',
-      descripcion: cuenta.descripcion || '',
+      esDetalle: !!cuenta.esDetalle,
+      codigoSat: cuenta.codigoSat || '',
+      saldoInicial: cuenta.saldoInicial != null ? String(Number(cuenta.saldoInicial)) : '',
     });
     setShowModal(true);
   };
@@ -101,19 +105,20 @@ export default function CuentasPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const payload = {
-      ...form,
-      cuentaPadreId: form.cuentaPadreId || null,
-    };
+    const saldoInicial = form.saldoInicial === '' ? undefined : Number(form.saldoInicial);
     if (editing) {
-      updateMutation.mutate({ id: editing.id, data: payload });
+      // El código, el tipo, la naturaleza y la cuenta padre no cambian: ya hay pólizas con ellos.
+      updateMutation.mutate({ id: editing.id, data: { nombre: form.nombre, codigoSat: form.codigoSat, saldoInicial } });
     } else {
-      createMutation.mutate(payload);
+      createMutation.mutate({
+        codigo: form.codigo, nombre: form.nombre, tipo: form.tipo, naturaleza: form.naturaleza, nivel: form.nivel,
+        cuentaPadreId: form.cuentaPadreId || undefined, esDetalle: form.esDetalle, codigoSat: form.codigoSat || undefined, saldoInicial,
+      });
     }
   };
 
   const handleDelete = (id: number) => {
-    if (!confirm('¿Eliminar esta cuenta? Se eliminarán también sus subcuentas.')) return;
+    if (!confirm('¿Eliminar esta cuenta? Si ya tiene movimientos sólo se da de baja.')) return;
     deleteMutation.mutate(id);
   };
 
@@ -205,14 +210,15 @@ export default function CuentasPage() {
                 <th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Tipo</th>
                 <th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Naturaleza</th>
                 <th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Nivel</th>
+                <th className="text-center px-4 py-3 text-sm font-medium text-gray-500" title="Código agrupador del SAT para la contabilidad electrónica">Código SAT</th>
                 <th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Acción</th>
               </tr>
             </thead>
             <tbody className="divide-y">
               {isLoading ? (
-                <tr><td colSpan={6} className="text-center py-8 text-gray-400">Cargando...</td></tr>
+                <tr><td colSpan={7} className="text-center py-8 text-gray-400">Cargando...</td></tr>
               ) : cuentas.length === 0 ? (
-                <tr><td colSpan={6} className="text-center py-8 text-gray-400">Sin cuentas registradas</td></tr>
+                <tr><td colSpan={7} className="text-center py-8 text-gray-400">Sin cuentas registradas</td></tr>
               ) : (
                 cuentas.map((c: any) => (
                   <tr key={c.id} className="hover:bg-gray-50">
@@ -224,7 +230,8 @@ export default function CuentasPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-center text-sm">{c.naturaleza}</td>
-                    <td className="px-4 py-3 text-center text-sm text-gray-500">{c.nivel}</td>
+                    <td className="px-4 py-3 text-center text-sm text-gray-500">{c.nivel}{c.esDetalle ? '' : ' · grupo'}</td>
+                    <td className="px-4 py-3 text-center text-sm font-mono">{c.codigoSat || <span className="text-red-500 font-sans" title="Falta para el XML del SAT">falta</span>}</td>
                     <td className="px-4 py-3 text-center">
                       <div className="flex justify-center gap-1">
                         <button onClick={() => openEdit(c)} className="text-primary-600 hover:text-primary-800" title="Editar">
@@ -256,11 +263,11 @@ export default function CuentasPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Código *</label>
-                  <input type="text" className="input-field" required value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} />
+                  <input type="text" className="input-field" required disabled={!!editing} value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Nivel</label>
-                  <input type="number" min={1} max={6} className="input-field" value={form.nivel} onChange={(e) => setForm({ ...form, nivel: parseInt(e.target.value) || 1 })} />
+                  <input type="number" min={1} max={6} className="input-field" disabled={!!editing} value={form.nivel} onChange={(e) => setForm({ ...form, nivel: parseInt(e.target.value) || 1 })} />
                 </div>
                 <div className="col-span-2">
                   <label className="block text-sm font-medium text-gray-700 mb-1">Nombre *</label>
@@ -268,30 +275,39 @@ export default function CuentasPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Tipo *</label>
-                  <select className="input-field" value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })}>
+                  <select className="input-field" disabled={!!editing} value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })}>
                     {tiposCuenta.map((t) => <option key={t} value={t}>{t}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Naturaleza</label>
-                  <select className="input-field" value={form.naturaleza} onChange={(e) => setForm({ ...form, naturaleza: e.target.value })}>
+                  <select className="input-field" disabled={!!editing} value={form.naturaleza} onChange={(e) => setForm({ ...form, naturaleza: e.target.value })}>
                     <option value="DEUDORA">Deudora</option>
                     <option value="ACREEDORA">Acreedora</option>
                   </select>
                 </div>
                 <div className="col-span-2">
                   <label className="block text-sm font-medium text-gray-700 mb-1">Cuenta Padre</label>
-                  <select className="input-field" value={form.cuentaPadreId} onChange={(e) => setForm({ ...form, cuentaPadreId: e.target.value ? Number(e.target.value) : '' })}>
+                  <select className="input-field" disabled={!!editing} value={form.cuentaPadreId} onChange={(e) => setForm({ ...form, cuentaPadreId: e.target.value ? Number(e.target.value) : '' })}>
                     <option value="">Sin cuenta padre (raíz)</option>
-                    {cuentas.map((c: any) => (
+                    {cuentas.filter((c: any) => !c.esDetalle).map((c: any) => (
                       <option key={c.id} value={c.id}>{c.codigo} - {c.nombre}</option>
                     ))}
                   </select>
                 </div>
-                <div className="col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Descripción</label>
-                  <textarea className="input-field" rows={2} value={form.descripcion} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} />
+                <div>
+                  <label htmlFor="cta-sat" className="block text-sm font-medium text-gray-700 mb-1">Código SAT</label>
+                  <input id="cta-sat" type="text" className="input-field font-mono" placeholder="101.01" value={form.codigoSat} onChange={(e) => setForm({ ...form, codigoSat: e.target.value.trim() })} />
                 </div>
+                <div>
+                  <label htmlFor="cta-saldo" className="block text-sm font-medium text-gray-700 mb-1">Saldo de apertura</label>
+                  <input id="cta-saldo" type="number" step="0.01" className="input-field" value={form.saldoInicial} onChange={(e) => setForm({ ...form, saldoInicial: e.target.value })} />
+                </div>
+                <label className="col-span-2 flex items-center gap-2 text-sm">
+                  <input type="checkbox" disabled={!!editing} checked={form.esDetalle} onChange={(e) => setForm({ ...form, esDetalle: e.target.checked })} />
+                  Lleva movimientos (subcuenta). Sin marcar es una cuenta de grupo que sólo suma a sus subcuentas.
+                </label>
+                <p className="col-span-2 text-xs text-gray-500">El código SAT es el código agrupador del Anexo 24; revísalo con tu contador.</p>
               </div>
               <div className="flex justify-end gap-3 pt-2 border-t">
                 <button type="button" onClick={closeModal} className="btn-secondary">Cancelar</button>

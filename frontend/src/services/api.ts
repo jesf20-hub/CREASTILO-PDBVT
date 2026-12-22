@@ -308,8 +308,56 @@ export const cartaPorteApi = {
   create: (data: any) => api.post('/carta-porte', data),
 };
 
+// Fase 3 (finanzas): ADR-013
 export const contableApi = {
   periodos: () => api.get('/contable/periodos'),
+  cuentas: (params?: any) => api.get('/contable/cuentas', { params }),
+  roles: () => api.get('/contable/roles'),
+  asignarRol: (rol: string, cuentaId: number) => api.put(`/contable/roles/${rol}`, { cuentaId }),
+  generar: (desde: string, hasta: string) => api.post('/contable/generar', { desde, hasta }),
+  balanzaRango: (desde: string, hasta: string) => api.get('/contable/balanza-rango', { params: { desde, hasta } }),
+  satCatalogo: (anio: number, mes: number) => api.get('/contable/sat/catalogo', { params: { anio, mes } }),
+  satBalanza: (anio: number, mes: number, tipoEnvio: 'N' | 'C', fechaModBal?: string) =>
+    api.get('/contable/sat/balanza', { params: { anio, mes, tipoEnvio, fechaModBal: fechaModBal || undefined } }),
+  satPolizas: (anio: number, mes: number, solicitud: string, numero: string) =>
+    api.get('/contable/sat/polizas', { params: { anio, mes, solicitud, numero } }),
+  polizasCsv: (desde: string, hasta: string) => api.get('/contable/polizas-csv', { params: { desde, hasta } }),
+  cierreEjercicio: (anio: number) => api.post('/contable/cierre-ejercicio', { anio }),
+};
+
+export const bancosApi = {
+  cuentas: () => api.get('/bancos/cuentas'),
+  crearCuenta: (data: any) => api.post('/bancos/cuentas', data),
+  actualizarCuenta: (id: number, data: any) => api.put(`/bancos/cuentas/${id}`, data),
+  movimientos: (id: number, params?: any) => api.get(`/bancos/cuentas/${id}/movimientos`, { params }),
+  movimientoManual: (data: any) => api.post('/bancos/movimientos', data),
+  cancelarMovimiento: (id: number) => api.post(`/bancos/movimientos/${id}/cancelar`, {}),
+  pendientes: (params?: any) => api.get('/bancos/pendientes', { params }),
+  registrarPendientes: (data: any) => api.post('/bancos/pendientes/registrar', data),
+  importarEstado: (id: number, csv: string) => api.post(`/bancos/cuentas/${id}/estado-cuenta`, { csv }),
+  conciliacion: (id: number) => api.get(`/bancos/cuentas/${id}/conciliacion`),
+  conciliarAuto: (id: number, dias: number) => api.post(`/bancos/cuentas/${id}/conciliar-auto`, { dias }),
+  conciliar: (lineaId: number, movimientoId: number) => api.post(`/bancos/lineas/${lineaId}/conciliar`, { movimientoId }),
+  desconciliar: (lineaId: number) => api.post(`/bancos/lineas/${lineaId}/desconciliar`, {}),
+  movimientoDesdeLinea: (lineaId: number, data: any) => api.post(`/bancos/lineas/${lineaId}/movimiento`, data),
+  borrarLinea: (lineaId: number) => api.delete(`/bancos/lineas/${lineaId}`),
+};
+
+export const nominaApi = {
+  parametros: () => api.get('/nomina/parametros'),
+  guardarParametros: (valores: Record<string, number>) => api.put('/nomina/parametros', { valores }),
+  guardarTarifa: (renglones: any[]) => api.put('/nomina/tarifa-isr', { renglones }),
+  empleados: (params?: any) => api.get('/nomina/empleados', { params }),
+  crearEmpleado: (data: any) => api.post('/nomina/empleados', data),
+  actualizarEmpleado: (id: number, data: any) => api.put(`/nomina/empleados/${id}`, data),
+  asistencia: (fecha: string) => api.get('/nomina/asistencia', { params: { fecha } }),
+  marcarAsistencia: (fecha: string, registros: any[]) => api.put('/nomina/asistencia', { fecha, registros }),
+  list: (params?: any) => api.get('/nomina', { params }),
+  get: (id: number) => api.get(`/nomina/${id}`),
+  construir: (data: any) => api.post('/nomina', data),
+  ajustarLinea: (id: number, lineaId: number, data: any) => api.put(`/nomina/${id}/lineas/${lineaId}`, data),
+  pagar: (id: number, data: any) => api.post(`/nomina/${id}/pagar`, data),
+  cancelar: (id: number) => api.post(`/nomina/${id}/cancelar`, {}),
 };
 
 export const financialApi = {

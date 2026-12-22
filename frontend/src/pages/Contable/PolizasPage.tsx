@@ -12,6 +12,13 @@ interface Movimiento {
   haber: number;
 }
 
+const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+
+const ORIGENES: Record<string, string> = {
+  VENTA: 'Venta', ABONO_CXC: 'Cobro', COSTO_DIA: 'Costo del día', RECEPCION: 'Recepción', FACTURA_PROV: 'Factura prov.',
+  PAGO_CXP: 'Pago prov.', DEVOLUCION: 'Devolución', NOMINA: 'Nómina', MOV_BANCO: 'Banco', CIERRE: 'Cierre', REVERSA: 'Reversa',
+};
+
 function newMovimiento(): Movimiento {
   return { key: crypto.randomUUID(), cuentaId: '', descripcion: '', debe: 0, haber: 0 };
 }
@@ -22,26 +29,20 @@ export default function PolizasPage() {
   const [page, setPage] = useState(1);
   const [showModal, setShowModal] = useState(false);
   const [tipoPolizaId, setTipoPolizaId] = useState<number | ''>('');
-  const [periodoId, setPeriodoId] = useState<number | ''>('');
   const [concepto, setConcepto] = useState('');
-  const [fecha, setFecha] = useState(new Date().toISOString().slice(0, 10));
+  const [fecha, setFecha] = useState(hoyLocal());
+  const [origen, setOrigen] = useState('');
   const [movimientos, setMovimientos] = useState<Movimiento[]>([newMovimiento()]);
   const [balanceError, setBalanceError] = useState('');
 
   const { data, isLoading } = useQuery({
-    queryKey: ['contable-polizas', search, page],
-    queryFn: () => api.get('/contable/polizas', { params: { search: search || undefined, page, limit: 20 } }).then((r) => r.data),
+    queryKey: ['contable-polizas', search, origen, page],
+    queryFn: () => api.get('/contable/polizas', { params: { search: search || undefined, origen: origen || undefined, page, limit: 20 } }).then((r) => r.data),
   });
 
   const { data: tiposPoliza } = useQuery({
     queryKey: ['contable-tipos-poliza'],
     queryFn: () => api.get('/contable/tipos-poliza').then((r) => r.data),
-    enabled: showModal,
-  });
-
-  const { data: periodos } = useQuery({
-    queryKey: ['contable-periodos'],
-    queryFn: () => api.get('/contable/periodos').then((r) => r.data),
     enabled: showModal,
   });
 
@@ -62,10 +63,11 @@ export default function PolizasPage() {
   });
 
   const cancelMutation = useMutation({
-    mutationFn: (id: number) => api.post(`/contable/polizas/${id}/cancel`),
+    mutationFn: (id: number) => api.post(`/contable/polizas/${id}/cancelar`, {}),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['contable-polizas'] });
-      toast.success('Póliza cancelada');
+      queryClient.invalidateQueries({ queryKey: ['contable-balanza'] });
+      toast.success('Póliza cancelada (si su periodo está cerrado se generó la reversa)');
     },
     onError: (err: any) => toast.error(err?.response?.data?.message || 'Error al cancelar'),
   });
@@ -73,9 +75,8 @@ export default function PolizasPage() {
   const resetForm = () => {
     setShowModal(false);
     setTipoPolizaId('');
-    setPeriodoId('');
     setConcepto('');
-    setFecha(new Date().toISOString().slice(0, 10));
+    setFecha(hoyLocal());
     setMovimientos([newMovimiento()]);
     setBalanceError('');
   };
@@ -112,14 +113,13 @@ export default function PolizasPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!tipoPolizaId || !periodoId) return toast.error('Seleccione tipo de póliza y periodo');
+    if (!tipoPolizaId || !fecha) return toast.error('Seleccione tipo de póliza y fecha');
     if (!concepto) return toast.error('Ingrese el concepto de la póliza');
     if (movimientos.some((m) => !m.cuentaId)) return toast.error('Todos los movimientos deben tener cuenta');
     if (!checkBalance()) return;
 
     createMutation.mutate({
       tipoPolizaId: Number(tipoPolizaId),
-      periodoId: Number(periodoId),
       concepto,
       fecha,
       movimientos: movimientos.map((m) => ({
@@ -132,7 +132,6 @@ export default function PolizasPage() {
   };
 
   const tipoPolizaList = tiposPoliza?.data || tiposPoliza || [];
-  const periodoList = periodos?.data || periodos || [];
   const cuentasList = cuentas?.data || cuentas || [];
   const polizas = data?.data || data || [];
 
@@ -156,6 +155,11 @@ export default function PolizasPage() {
             className="input-field pl-10"
           />
         </div>
+        <select className="input-field w-48" value={origen} onChange={(e) => { setOrigen(e.target.value); setPage(1); }}>
+          <option value="">Todos los orígenes</option>
+          <option value="MANUAL">Capturadas a mano</option>
+          {Object.entries(ORIGENES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
       </div>
 
       <div className="card p-0 overflow-hidden">
@@ -184,20 +188,27 @@ export default function PolizasPage() {
               polizas.map((p: any) => (
                 <tr key={p.id} className="hover:bg-gray-50">
                   <td className="px-4 py-3 text-sm font-mono">{p.folio}</td>
-                  <td className="px-4 py-3 text-sm text-gray-500">{new Date(p.fecha).toLocaleDateString()}</td>
-                  <td className="px-4 py-3 text-sm max-w-xs truncate">{p.concepto}</td>
+                  <td className="px-4 py-3 text-sm text-gray-500">{String(p.fecha).slice(0, 10)}</td>
+                  <td className="px-4 py-3 text-sm max-w-xs">
+                    <div className="truncate">{p.concepto}</div>
+                    <div className="text-xs text-gray-400">{p.origenTipo ? `Automática · ${ORIGENES[p.origenTipo] || p.origenTipo}` : 'Manual'}</div>
+                  </td>
                   <td className="px-4 py-3 text-center text-sm text-gray-500">{p.tipoPoliza?.nombre || p.tipoPoliza?.codigo}</td>
                   <td className="px-4 py-3 text-center">
-                    <span className={p.estatus === 'ACTIVA' ? 'badge-success' : p.estatus === 'CANCELADA' ? 'badge-danger' : 'badge-gray'}>
-                      {p.estatus}
+                    <span className={p.anuladaAt ? 'badge-warning' : p.estatus === 'APLICADA' ? 'badge-success' : p.estatus === 'CANCELADA' ? 'badge-danger' : 'badge-gray'}>
+                      {p.anuladaAt ? 'REVERTIDA' : p.estatus}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-sm text-right font-medium">${Number(p.totalDebe || 0).toFixed(2)}</td>
                   <td className="px-4 py-3 text-sm text-right font-medium">${Number(p.totalHaber || 0).toFixed(2)}</td>
                   <td className="px-4 py-3 text-center">
-                    {p.estatus === 'ACTIVA' && (
+                    {p.estatus === 'APLICADA' && !p.anuladaAt && p.origenTipo !== 'REVERSA' && (
                       <button
-                        onClick={() => { if (!confirm('¿Cancelar esta póliza?')) return; cancelMutation.mutate(p.id); }}
+                        onClick={() => {
+                          const aviso = p.origenTipo ? '\n\nEs automática: si el documento sigue vivo, se volverá a generar al pulsar "Generar pólizas".' : '';
+                          if (!confirm(`¿Cancelar la póliza ${p.folio}?${aviso}`)) return;
+                          cancelMutation.mutate(p.id);
+                        }}
                         className="text-xs text-red-600 hover:text-red-800"
                       >
                         Cancelar
@@ -231,7 +242,7 @@ export default function PolizasPage() {
               </button>
             </div>
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Tipo de Póliza *</label>
                   <select className="input-field" value={tipoPolizaId} onChange={(e) => setTipoPolizaId(e.target.value ? Number(e.target.value) : '')}>
@@ -242,16 +253,7 @@ export default function PolizasPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Periodo *</label>
-                  <select className="input-field" value={periodoId} onChange={(e) => setPeriodoId(e.target.value ? Number(e.target.value) : '')}>
-                    <option value="">Seleccionar...</option>
-                    {periodoList.map((p: any) => (
-                      <option key={p.id} value={p.id}>{p.nombre} ({p.fechaInicio} / {p.fechaFin})</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Fecha</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Fecha * <span className="text-xs text-gray-400">(define el periodo)</span></label>
                   <input type="date" className="input-field" value={fecha} onChange={(e) => setFecha(e.target.value)} />
                 </div>
               </div>

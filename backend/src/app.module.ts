@@ -48,6 +48,9 @@ import { RutasModule } from './rutas/rutas.module';
 import { TraspasosModule } from './traspasos/traspasos.module';
 import { VisitasModule } from './visitas/visitas.module';
 import { MermasModule } from './mermas/mermas.module';
+// Fase 3 (finanzas): ADR-013
+import { BancosModule } from './bancos/bancos.module';
+import { NominaModule } from './nomina/nomina.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { WorkflowModule } from './workflow/workflow.module';
 import { TenantModule } from './tenant/tenant.module';
@@ -108,6 +111,8 @@ import { PedidosModule } from './pedidos/pedidos.module';
     TraspasosModule,
     VisitasModule,
     MermasModule,
+    BancosModule,
+    NominaModule,
   ],
 })
 export class AppModule {}

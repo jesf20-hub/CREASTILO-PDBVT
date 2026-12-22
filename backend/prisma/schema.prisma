@@ -95,85 +95,85 @@ enum TipoReferenciaMovimiento {
 // ==================== CATALOGOS BASE ====================
 
 model Sucursal {
-  id        Int    @id @default(autoincrement())
-  codigo    String    @unique @db.VarChar(10)
-  nombre    String    @db.VarChar(150)
-  direccion String?   @db.Text
-  colonia   String?   @db.VarChar(100)
-  ciudad    String    @default("") @db.VarChar(100)
-  estado    String    @default("") @db.VarChar(100)
-  cp        String?   @db.VarChar(10)
-  telefono  String?   @db.VarChar(20)
-  email     String?   @db.VarChar(100)
-  responsable String? @db.VarChar(150)
-  activo    Boolean   @default(true)
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
+  id          Int      @id @default(autoincrement())
+  codigo      String   @unique @db.VarChar(10)
+  nombre      String   @db.VarChar(150)
+  direccion   String?  @db.Text
+  colonia     String?  @db.VarChar(100)
+  ciudad      String   @default("") @db.VarChar(100)
+  estado      String   @default("") @db.VarChar(100)
+  cp          String?  @db.VarChar(10)
+  telefono    String?  @db.VarChar(20)
+  email       String?  @db.VarChar(100)
+  responsable String?  @db.VarChar(150)
+  activo      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
-  almacenes      Almacen[]
-  usuarios       Usuario[]
-  solicitudes    SolicitudCompra[]
-  ordenesCompra  OrdenCompra[]
-  ventas         Venta[]
-  cortesCaja     CorteCaja[]
-  cotizaciones   Cotizacion[]
-  polizas        Poliza[]
-  centrosCosto   CentroCosto[]
-  remisiones     Remision[]
-  cajas          Caja[]
-  pedidos        Pedido[]
+  almacenes        Almacen[]
+  usuarios         Usuario[]
+  solicitudes      SolicitudCompra[]
+  ordenesCompra    OrdenCompra[]
+  ventas           Venta[]
+  cortesCaja       CorteCaja[]
+  cotizaciones     Cotizacion[]
+  polizas          Poliza[]
+  centrosCosto     CentroCosto[]
+  remisiones       Remision[]
+  cajas            Caja[]
+  pedidos          Pedido[]
   tenantSucursales TenantSucursal[]
-  cuentasPagar   CuentaPagar[]
+  cuentasPagar     CuentaPagar[]
   ordenesEcommerce OrdenEcommerce[]
 
   @@map("sucursales")
 }
 
 model Almacen {
-  id        Int    @id @default(autoincrement())
-  sucursalId Int   @map("sucursal_id")
-  codigo    String    @db.VarChar(10)
-  nombre    String    @db.VarChar(150)
-  tipo      String    @default("PRINCIPAL") @db.VarChar(50)
-  direccion String?   @db.Text
-  responsableId Int? @map("responsable_id")
-  activo    Boolean   @default(true)
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
+  id            Int      @id @default(autoincrement())
+  sucursalId    Int      @map("sucursal_id")
+  codigo        String   @db.VarChar(10)
+  nombre        String   @db.VarChar(150)
+  tipo          String   @default("PRINCIPAL") @db.VarChar(50)
+  direccion     String?  @db.Text
+  responsableId Int?     @map("responsable_id")
+  activo        Boolean  @default(true)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
 
-  sucursal   Sucursal         @relation(fields: [sucursalId], references: [id])
-  responsable Usuario?        @relation("AlmacenResponsable", fields: [responsableId], references: [id])
-  inventario Inventario[]
-  movimientos MovimientoInventario[]
-  lotes      ProductoLote[]
-  recepciones RecepcionCompra[]
-  solicitudes SolicitudCompra[]
-  ordenesCompra OrdenCompra[]
-  usuarios   Usuario[]        @relation("UsuarioAlmacen")
-  rutasVehiculo  Ruta[]       @relation("RutaVehiculo")
-  rutasOrigen    Ruta[]       @relation("RutaOrigen")
-  traspasosSalida  Traspaso[] @relation("TraspasoOrigen")
-  traspasosEntrada Traspaso[] @relation("TraspasoDestino")
-  mermas         Merma[]
+  sucursal         Sucursal               @relation(fields: [sucursalId], references: [id])
+  responsable      Usuario?               @relation("AlmacenResponsable", fields: [responsableId], references: [id])
+  inventario       Inventario[]
+  movimientos      MovimientoInventario[]
+  lotes            ProductoLote[]
+  recepciones      RecepcionCompra[]
+  solicitudes      SolicitudCompra[]
+  ordenesCompra    OrdenCompra[]
+  usuarios         Usuario[]              @relation("UsuarioAlmacen")
+  rutasVehiculo    Ruta[]                 @relation("RutaVehiculo")
+  rutasOrigen      Ruta[]                 @relation("RutaOrigen")
+  traspasosSalida  Traspaso[]             @relation("TraspasoOrigen")
+  traspasosEntrada Traspaso[]             @relation("TraspasoDestino")
+  mermas           Merma[]
 
   @@unique([sucursalId, codigo])
   @@map("almacenes")
 }
 
 model Categoria {
-  id            Int      @id @default(autoincrement())
-  codigo        String      @unique @db.VarChar(20)
-  nombre        String      @db.VarChar(100)
-  descripcion   String?     @db.Text
-  categoriaPadreId Int?  @map("categoria_padre_id")
-  nivel         Int         @default(1)
-  activo        Boolean     @default(true)
-  createdAt     DateTime    @default(now()) @map("created_at")
-  updatedAt     DateTime    @updatedAt @map("updated_at")
+  id               Int      @id @default(autoincrement())
+  codigo           String   @unique @db.VarChar(20)
+  nombre           String   @db.VarChar(100)
+  descripcion      String?  @db.Text
+  categoriaPadreId Int?     @map("categoria_padre_id")
+  nivel            Int      @default(1)
+  activo           Boolean  @default(true)
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
-  categoriaPadre Categoria?  @relation("CategoriaHierarchy", fields: [categoriaPadreId], references: [id])
-  subcategorias Categoria[]  @relation("CategoriaHierarchy")
-  productos     Producto[]
+  categoriaPadre   Categoria?         @relation("CategoriaHierarchy", fields: [categoriaPadreId], references: [id])
+  subcategorias    Categoria[]        @relation("CategoriaHierarchy")
+  productos        Producto[]
   comisionesConfig ComisionesConfig[]
 
   @@map("categorias")
@@ -181,25 +181,25 @@ model Categoria {
 
 model UnidadMedida {
   id          Int     @id @default(autoincrement())
-  codigo      String     @unique @db.VarChar(10)
-  nombre      String     @db.VarChar(100)
-  abreviacion String     @db.VarChar(10)
-  tipo        String     @default("UNIDAD") @db.VarChar(20)
-  activo      Boolean    @default(true)
+  codigo      String  @unique @db.VarChar(10)
+  nombre      String  @db.VarChar(100)
+  abreviacion String  @db.VarChar(10)
+  tipo        String  @default("UNIDAD") @db.VarChar(20)
+  activo      Boolean @default(true)
 
-  productos        Producto[]
+  productos           Producto[]
   productoComponentes ProductoComponente[]
-  productoFraccion Producto[] @relation("ProductoFraccion")
+  productoFraccion    Producto[]           @relation("ProductoFraccion")
 
   @@map("unidades_medida")
 }
 
 model Marca {
-  id          Int     @id @default(autoincrement())
-  nombre      String     @unique @db.VarChar(100)
-  descripcion String?    @db.Text
-  activo      Boolean    @default(true)
-  createdAt   DateTime   @default(now()) @map("created_at")
+  id          Int      @id @default(autoincrement())
+  nombre      String   @unique @db.VarChar(100)
+  descripcion String?  @db.Text
+  activo      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
 
   productos Producto[]
 
@@ -207,11 +207,11 @@ model Marca {
 }
 
 model MetodoPago {
-  id                Int  @id @default(autoincrement())
-  codigo            String  @unique @db.VarChar(10)
-  nombre            String  @db.VarChar(100)
+  id                 Int     @id @default(autoincrement())
+  codigo             String  @unique @db.VarChar(10)
+  nombre             String  @db.VarChar(100)
   requiereReferencia Boolean @default(false) @map("requiere_referencia")
-  activo            Boolean @default(true)
+  activo             Boolean @default(true)
 
   @@map("metodos_pago")
 }
@@ -219,36 +219,36 @@ model MetodoPago {
 // ==================== PROVEEDORES ====================
 
 model Proveedor {
-  id             Int        @id @default(autoincrement())
-  codigo         String        @unique @db.VarChar(20)
-  rfc            String        @unique @db.VarChar(13)
-  razonSocial    String        @db.VarChar(255) @map("razon_social")
-  nombreComercial String?       @db.VarChar(255) @map("nombre_comercial")
-  contactoNombre String?       @db.VarChar(150) @map("contacto_nombre")
-  contactoEmail  String?       @db.VarChar(100) @map("contacto_email")
-  contactoTelefono String?     @db.VarChar(20) @map("contacto_telefono")
-  direccion      String?       @db.Text
-  colonia        String?       @db.VarChar(100)
-  ciudad         String?       @db.VarChar(100)
-  estado         String?       @db.VarChar(100)
-  cp             String?       @db.VarChar(10)
-  pais           String        @default("MÉXICO") @db.VarChar(50)
-  diasCredito    Int           @default(30) @map("dias_credito")
-  limiteCredito  Decimal       @default(0) @db.Decimal(18, 2) @map("limite_credito")
-  saldoActual    Decimal       @default(0) @db.Decimal(18, 2) @map("saldo_actual")
-  plazoEntrega   Int?          @default(0) @map("plazo_entrega")
-  estatus        EstatusGeneral @default(ACTIVO)
-  createdAt      DateTime      @default(now()) @map("created_at")
-  updatedAt      DateTime      @updatedAt @map("updated_at")
+  id               Int            @id @default(autoincrement())
+  codigo           String         @unique @db.VarChar(20)
+  rfc              String         @unique @db.VarChar(13)
+  razonSocial      String         @map("razon_social") @db.VarChar(255)
+  nombreComercial  String?        @map("nombre_comercial") @db.VarChar(255)
+  contactoNombre   String?        @map("contacto_nombre") @db.VarChar(150)
+  contactoEmail    String?        @map("contacto_email") @db.VarChar(100)
+  contactoTelefono String?        @map("contacto_telefono") @db.VarChar(20)
+  direccion        String?        @db.Text
+  colonia          String?        @db.VarChar(100)
+  ciudad           String?        @db.VarChar(100)
+  estado           String?        @db.VarChar(100)
+  cp               String?        @db.VarChar(10)
+  pais             String         @default("MÉXICO") @db.VarChar(50)
+  diasCredito      Int            @default(30) @map("dias_credito")
+  limiteCredito    Decimal        @default(0) @map("limite_credito") @db.Decimal(18, 2)
+  saldoActual      Decimal        @default(0) @map("saldo_actual") @db.Decimal(18, 2)
+  plazoEntrega     Int?           @default(0) @map("plazo_entrega")
+  estatus          EstatusGeneral @default(ACTIVO)
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
 
-  contactos        ProveedorContacto[]
-  productos        ProductoProveedor[]
-  lotes            ProductoLote[]
-  solicitudes      SolicitudCompra[]
-  ordenesCompra    OrdenCompra[]
-  recepciones      RecepcionCompra[]
-  facturas         FacturaProveedor[]
-  cuentasPagar     CuentaPagar[]
+  contactos     ProveedorContacto[]
+  productos     ProductoProveedor[]
+  lotes         ProductoLote[]
+  solicitudes   SolicitudCompra[]
+  ordenesCompra OrdenCompra[]
+  recepciones   RecepcionCompra[]
+  facturas      FacturaProveedor[]
+  cuentasPagar  CuentaPagar[]
 
   @@index([estatus])
   @@index([rfc])
@@ -256,8 +256,8 @@ model Proveedor {
 }
 
 model ProveedorContacto {
-  id          Int   @id @default(autoincrement())
-  proveedorId Int   @map("proveedor_id")
+  id          Int      @id @default(autoincrement())
+  proveedorId Int      @map("proveedor_id")
   nombre      String   @db.VarChar(150)
   puesto      String?  @db.VarChar(100)
   telefono    String?  @db.VarChar(20)
@@ -274,70 +274,70 @@ model ProveedorContacto {
 // ==================== PRODUCTOS ====================
 
 model Producto {
-  id                    Int        @id @default(autoincrement())
-  codigoInterno         String        @unique @db.VarChar(30) @map("codigo_interno")
-  codigoBarras          String?       @db.VarChar(30) @map("codigo_barras")
-  descripcionCorta      String        @db.VarChar(255) @map("descripcion_corta")
-  descripcionLarga      String?       @db.Text @map("descripcion_larga")
-  marcaId               Int?       @map("marca_id")
-  categoriaId           Int        @map("categoria_id")
-  unidadMedidaId        Int        @map("unidad_medida_id")
+  id                         Int            @id @default(autoincrement())
+  codigoInterno              String         @unique @map("codigo_interno") @db.VarChar(30)
+  codigoBarras               String?        @map("codigo_barras") @db.VarChar(30)
+  descripcionCorta           String         @map("descripcion_corta") @db.VarChar(255)
+  descripcionLarga           String?        @map("descripcion_larga") @db.Text
+  marcaId                    Int?           @map("marca_id")
+  categoriaId                Int            @map("categoria_id")
+  unidadMedidaId             Int            @map("unidad_medida_id")
   // Clave del catálogo c_ClaveProdServ del SAT (8 dígitos) — usada por CFDI y
   // Carta Porte. Opcional: el catálogo oficial tiene ~52,000 claves, no se
   // valida su existencia real, solo el formato. Ver ADR-008.
-  claveProdServ         String?    @db.VarChar(8) @map("clave_prod_serv")
-  iva                   Decimal       @default(0) @db.Decimal(5, 2)
-  ieps                  Decimal       @default(0) @db.Decimal(5, 2)
-  precioCompra          Decimal       @default(0) @db.Decimal(18, 4) @map("precio_compra")
-  precioMenudeo         Decimal       @default(0) @db.Decimal(18, 4) @map("precio_menudeo")
-  precioMayoreo         Decimal       @default(0) @db.Decimal(18, 4) @map("precio_mayoreo")
-  precioDistribuidor    Decimal       @default(0) @db.Decimal(18, 4) @map("precio_distribuidor")
-  margenUtilidad        Decimal?      @db.Decimal(5, 2) @map("margen_utilidad")
+  claveProdServ              String?        @map("clave_prod_serv") @db.VarChar(8)
+  iva                        Decimal        @default(0) @db.Decimal(5, 2)
+  ieps                       Decimal        @default(0) @db.Decimal(5, 2)
+  precioCompra               Decimal        @default(0) @map("precio_compra") @db.Decimal(18, 4)
+  precioMenudeo              Decimal        @default(0) @map("precio_menudeo") @db.Decimal(18, 4)
+  precioMayoreo              Decimal        @default(0) @map("precio_mayoreo") @db.Decimal(18, 4)
+  precioDistribuidor         Decimal        @default(0) @map("precio_distribuidor") @db.Decimal(18, 4)
+  margenUtilidad             Decimal?       @map("margen_utilidad") @db.Decimal(5, 2)
   // Margen mínimo (%) abajo del cual la venta pide PIN. Null = usa el general.
-  margenMinimo          Decimal?      @db.Decimal(5, 2) @map("margen_minimo")
-  utilidadMenudeo       Decimal?      @db.Decimal(5, 2) @map("utilidad_menudeo")
-  utilidadMayoreo       Decimal?      @db.Decimal(5, 2) @map("utilidad_mayoreo")
-  utilidadDistribuidor  Decimal?      @db.Decimal(5, 2) @map("utilidad_distribuidor")
-  cantidadMinimaMayoreo Decimal?      @default(0) @db.Decimal(18, 2) @map("cantidad_minima_mayoreo")
-  cantidadMinimaDistribuidor Decimal?  @default(0) @db.Decimal(18, 2) @map("cantidad_minima_distribuidor")
-  imagenUrl             String?       @map("imagen_url")
-  peso                  Decimal?      @db.Decimal(18, 4)
-  volumen               Decimal?      @db.Decimal(18, 4)
-  fraccion              Boolean       @default(false)
-  fraccionUnidadId      Int?       @map("fraccion_unidad_id")
-  fraccionCantidad      Decimal?      @db.Decimal(18, 4) @map("fraccion_cantidad")
-  esCompuesto           Boolean       @default(false) @map("es_compuesto")
-  aplicaLote            Boolean       @default(false) @map("aplica_lote")
-  aplicaCaducidad       Boolean       @default(false) @map("aplica_caducidad")
-  estatus               EstatusGeneral @default(ACTIVO)
-  createdAt             DateTime      @default(now()) @map("created_at")
-  updatedAt             DateTime      @updatedAt @map("updated_at")
+  margenMinimo               Decimal?       @map("margen_minimo") @db.Decimal(5, 2)
+  utilidadMenudeo            Decimal?       @map("utilidad_menudeo") @db.Decimal(5, 2)
+  utilidadMayoreo            Decimal?       @map("utilidad_mayoreo") @db.Decimal(5, 2)
+  utilidadDistribuidor       Decimal?       @map("utilidad_distribuidor") @db.Decimal(5, 2)
+  cantidadMinimaMayoreo      Decimal?       @default(0) @map("cantidad_minima_mayoreo") @db.Decimal(18, 2)
+  cantidadMinimaDistribuidor Decimal?       @default(0) @map("cantidad_minima_distribuidor") @db.Decimal(18, 2)
+  imagenUrl                  String?        @map("imagen_url")
+  peso                       Decimal?       @db.Decimal(18, 4)
+  volumen                    Decimal?       @db.Decimal(18, 4)
+  fraccion                   Boolean        @default(false)
+  fraccionUnidadId           Int?           @map("fraccion_unidad_id")
+  fraccionCantidad           Decimal?       @map("fraccion_cantidad") @db.Decimal(18, 4)
+  esCompuesto                Boolean        @default(false) @map("es_compuesto")
+  aplicaLote                 Boolean        @default(false) @map("aplica_lote")
+  aplicaCaducidad            Boolean        @default(false) @map("aplica_caducidad")
+  estatus                    EstatusGeneral @default(ACTIVO)
+  createdAt                  DateTime       @default(now()) @map("created_at")
+  updatedAt                  DateTime       @updatedAt @map("updated_at")
 
-  marca                 Marca?               @relation(fields: [marcaId], references: [id])
-  categoria             Categoria            @relation(fields: [categoriaId], references: [id])
-  unidadMedida          UnidadMedida         @relation(fields: [unidadMedidaId], references: [id])
-  fraccionUnidad        UnidadMedida?        @relation("ProductoFraccion", fields: [fraccionUnidadId], references: [id])
-  proveedores           ProductoProveedor[]
-  componentes           ProductoComponente[] @relation("ProductoComponentePadre")
-  componenteDe          ProductoComponente[] @relation("ProductoComponenteHijo")
-  lotes                 ProductoLote[]
-  inventario            Inventario[]
-  movimientos           MovimientoInventario[]
-  solicitudesDetalle    SolicitudCompraDetalle[]
-  ordenesDetalle        OrdenCompraDetalle[]
-  recepcionesDetalle    RecepcionCompraDetalle[]
-  ventasDetalle         VentaDetalle[]
-  comisionesConfig      ComisionesConfig[]
-  promocionProducto     PromocionProducto[]
-  promocionPaquete      PromocionPaquete[]
-  cotizacionesDetalle   CotizacionDetalle[]
-  devolucionesDetalle   DevolucionDetalle[]
-  cartasPorteMercancia  CartaPorteMercancia[]
-  ordenesEcommerceDet   OrdenEcommerceDetalle[]
-  remisionesDetalle     RemisionDetalle[]
-  pedidosDetalle        PedidoDetalle[]
-  traspasosDetalle      TraspasoDetalle[]
-  mermas                Merma[]
+  marca                Marca?                   @relation(fields: [marcaId], references: [id])
+  categoria            Categoria                @relation(fields: [categoriaId], references: [id])
+  unidadMedida         UnidadMedida             @relation(fields: [unidadMedidaId], references: [id])
+  fraccionUnidad       UnidadMedida?            @relation("ProductoFraccion", fields: [fraccionUnidadId], references: [id])
+  proveedores          ProductoProveedor[]
+  componentes          ProductoComponente[]     @relation("ProductoComponentePadre")
+  componenteDe         ProductoComponente[]     @relation("ProductoComponenteHijo")
+  lotes                ProductoLote[]
+  inventario           Inventario[]
+  movimientos          MovimientoInventario[]
+  solicitudesDetalle   SolicitudCompraDetalle[]
+  ordenesDetalle       OrdenCompraDetalle[]
+  recepcionesDetalle   RecepcionCompraDetalle[]
+  ventasDetalle        VentaDetalle[]
+  comisionesConfig     ComisionesConfig[]
+  promocionProducto    PromocionProducto[]
+  promocionPaquete     PromocionPaquete[]
+  cotizacionesDetalle  CotizacionDetalle[]
+  devolucionesDetalle  DevolucionDetalle[]
+  cartasPorteMercancia CartaPorteMercancia[]
+  ordenesEcommerceDet  OrdenEcommerceDetalle[]
+  remisionesDetalle    RemisionDetalle[]
+  pedidosDetalle       PedidoDetalle[]
+  traspasosDetalle     TraspasoDetalle[]
+  mermas               Merma[]
 
   @@index([categoriaId])
   @@index([marcaId])
@@ -347,17 +347,17 @@ model Producto {
 }
 
 model ProductoProveedor {
-  id               Int   @id @default(autoincrement())
-  productoId       Int   @map("producto_id")
-  proveedorId      Int   @map("proveedor_id")
-  codigoProveedor  String?  @db.VarChar(50) @map("codigo_proveedor")
-  ultimoCosto      Decimal? @default(0) @db.Decimal(18, 4) @map("ultimo_costo")
-  costoPromedio    Decimal? @default(0) @db.Decimal(18, 4) @map("costo_promedio")
-  tiempoEntregaDias Int?    @default(0) @map("tiempo_entrega_dias")
-  esPrincipal      Boolean  @default(false) @map("es_principal")
-  activo           Boolean  @default(true)
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  id                Int      @id @default(autoincrement())
+  productoId        Int      @map("producto_id")
+  proveedorId       Int      @map("proveedor_id")
+  codigoProveedor   String?  @map("codigo_proveedor") @db.VarChar(50)
+  ultimoCosto       Decimal? @default(0) @map("ultimo_costo") @db.Decimal(18, 4)
+  costoPromedio     Decimal? @default(0) @map("costo_promedio") @db.Decimal(18, 4)
+  tiempoEntregaDias Int?     @default(0) @map("tiempo_entrega_dias")
+  esPrincipal       Boolean  @default(false) @map("es_principal")
+  activo            Boolean  @default(true)
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
 
   producto  Producto  @relation(fields: [productoId], references: [id], onDelete: Cascade)
   proveedor Proveedor @relation(fields: [proveedorId], references: [id], onDelete: Cascade)
@@ -367,16 +367,16 @@ model ProductoProveedor {
 }
 
 model ProductoComponente {
-  id                    Int   @id @default(autoincrement())
-  productoPadreId       Int   @map("producto_padre_id")
-  productoComponenteId  Int   @map("producto_componente_id")
-  cantidad              Decimal  @db.Decimal(18, 4)
-  unidadMedidaId        Int   @map("unidad_medida_id")
-  createdAt             DateTime @default(now()) @map("created_at")
+  id                   Int      @id @default(autoincrement())
+  productoPadreId      Int      @map("producto_padre_id")
+  productoComponenteId Int      @map("producto_componente_id")
+  cantidad             Decimal  @db.Decimal(18, 4)
+  unidadMedidaId       Int      @map("unidad_medida_id")
+  createdAt            DateTime @default(now()) @map("created_at")
 
-  productoPadre      Producto      @relation("ProductoComponentePadre", fields: [productoPadreId], references: [id], onDelete: Cascade)
-  productoComponente Producto      @relation("ProductoComponenteHijo", fields: [productoComponenteId], references: [id], onDelete: Cascade)
-  unidadMedida       UnidadMedida  @relation(fields: [unidadMedidaId], references: [id])
+  productoPadre      Producto     @relation("ProductoComponentePadre", fields: [productoPadreId], references: [id], onDelete: Cascade)
+  productoComponente Producto     @relation("ProductoComponenteHijo", fields: [productoComponenteId], references: [id], onDelete: Cascade)
+  unidadMedida       UnidadMedida @relation(fields: [unidadMedidaId], references: [id])
 
   @@unique([productoPadreId, productoComponenteId])
   @@map("producto_componentes")
@@ -385,49 +385,49 @@ model ProductoComponente {
 // ==================== CLIENTES ====================
 
 model Cliente {
-  id            Int        @id @default(autoincrement())
-  codigo        String        @unique @db.VarChar(20)
-  rfc           String?       @db.VarChar(13)
-  razonSocial   String?       @db.VarChar(255) @map("razon_social")
-  nombreComercial String?     @db.VarChar(255) @map("nombre_comercial")
-  contactoNombre String?      @db.VarChar(150) @map("contacto_nombre")
-  contactoEmail String?       @db.VarChar(100) @map("contacto_email")
-  contactoTelefono String?    @db.VarChar(20) @map("contacto_telefono")
-  direccion     String?       @db.Text
-  colonia       String?       @db.VarChar(100)
-  ciudad        String?       @db.VarChar(100)
-  estado        String?       @db.VarChar(100)
-  cp            String?       @db.VarChar(10)
-  pais          String        @default("MÉXICO") @db.VarChar(50)
-  cfdiUso       String?       @default("G01") @db.VarChar(3) @map("cfdi_uso")
-  regimenFiscal String?       @db.VarChar(10) @map("regimen_fiscal")
-  diasCredito   Int           @default(0) @map("dias_credito")
-  limiteCredito Decimal       @default(0) @db.Decimal(18, 2) @map("limite_credito")
-  saldoActual   Decimal       @default(0) @db.Decimal(18, 2) @map("saldo_actual")
-  saldoVencido  Decimal       @default(0) @db.Decimal(18, 2) @map("saldo_vencido")
-  descuentoAplicado Decimal?  @db.Decimal(5, 2) @map("descuento_aplicado")
-  ruta          String?       @db.VarChar(100)
-  diaVisita     String?       @db.VarChar(20) @map("dia_visita")
+  id                Int            @id @default(autoincrement())
+  codigo            String         @unique @db.VarChar(20)
+  rfc               String?        @db.VarChar(13)
+  razonSocial       String?        @map("razon_social") @db.VarChar(255)
+  nombreComercial   String?        @map("nombre_comercial") @db.VarChar(255)
+  contactoNombre    String?        @map("contacto_nombre") @db.VarChar(150)
+  contactoEmail     String?        @map("contacto_email") @db.VarChar(100)
+  contactoTelefono  String?        @map("contacto_telefono") @db.VarChar(20)
+  direccion         String?        @db.Text
+  colonia           String?        @db.VarChar(100)
+  ciudad            String?        @db.VarChar(100)
+  estado            String?        @db.VarChar(100)
+  cp                String?        @db.VarChar(10)
+  pais              String         @default("MÉXICO") @db.VarChar(50)
+  cfdiUso           String?        @default("G01") @map("cfdi_uso") @db.VarChar(3)
+  regimenFiscal     String?        @map("regimen_fiscal") @db.VarChar(10)
+  diasCredito       Int            @default(0) @map("dias_credito")
+  limiteCredito     Decimal        @default(0) @map("limite_credito") @db.Decimal(18, 2)
+  saldoActual       Decimal        @default(0) @map("saldo_actual") @db.Decimal(18, 2)
+  saldoVencido      Decimal        @default(0) @map("saldo_vencido") @db.Decimal(18, 2)
+  descuentoAplicado Decimal?       @map("descuento_aplicado") @db.Decimal(5, 2)
+  ruta              String?        @db.VarChar(100)
+  diaVisita         String?        @map("dia_visita") @db.VarChar(20)
   // Vendedor que lo visita y su lugar en la ruta del día (Fase 2).
-  vendedorId    Int?          @map("vendedor_id")
-  ordenVisita   Int?          @map("orden_visita")
-  latitud       Decimal?      @db.Decimal(10, 7)
-  longitud      Decimal?      @db.Decimal(10, 7)
-  estatus       EstatusGeneral @default(ACTIVO)
-  createdAt     DateTime      @default(now()) @map("created_at")
-  updatedAt     DateTime      @updatedAt @map("updated_at")
+  vendedorId        Int?           @map("vendedor_id")
+  ordenVisita       Int?           @map("orden_visita")
+  latitud           Decimal?       @db.Decimal(10, 7)
+  longitud          Decimal?       @db.Decimal(10, 7)
+  estatus           EstatusGeneral @default(ACTIVO)
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
 
-  contactos     ClienteContacto[]
-  ventas        Venta[]
-  pedidos       Pedido[]
-  cuentasCobrar CuentaCobrar[]
+  contactos        ClienteContacto[]
+  ventas           Venta[]
+  pedidos          Pedido[]
+  cuentasCobrar    CuentaCobrar[]
   promocionCliente PromocionCliente[]
   cotizaciones     Cotizacion[]
   oportunidades    Oportunidad[]
   actividades      Actividad[]
   ordenesEcommerce OrdenEcommerce[]
   remisiones       Remision[]
-  vendedor         Usuario?   @relation("ClienteVendedor", fields: [vendedorId], references: [id])
+  vendedor         Usuario?           @relation("ClienteVendedor", fields: [vendedorId], references: [id])
   paradasRuta      RutaParada[]
   visitas          Visita[]
 
@@ -438,8 +438,8 @@ model Cliente {
 }
 
 model ClienteContacto {
-  id          Int   @id @default(autoincrement())
-  clienteId   Int   @map("cliente_id")
+  id          Int      @id @default(autoincrement())
+  clienteId   Int      @map("cliente_id")
   nombre      String   @db.VarChar(150)
   puesto      String?  @db.VarChar(100)
   telefono    String?  @db.VarChar(20)
@@ -456,13 +456,13 @@ model ClienteContacto {
 // ==================== SEGURIDAD ====================
 
 model Rol {
-  id          Int        @id @default(autoincrement())
-  nombre      String        @unique @db.VarChar(50)
-  descripcion String?       @db.Text
-  nivel       Int           @default(1)
-  esSistema   Boolean       @default(false) @map("es_sistema")
+  id          Int            @id @default(autoincrement())
+  nombre      String         @unique @db.VarChar(50)
+  descripcion String?        @db.Text
+  nivel       Int            @default(1)
+  esSistema   Boolean        @default(false) @map("es_sistema")
   estatus     EstatusGeneral @default(ACTIVO)
-  createdAt   DateTime      @default(now()) @map("created_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
 
   permisos RolesPermisos[]
   usuarios UsuariosRoles[]
@@ -471,7 +471,7 @@ model Rol {
 }
 
 model Permiso {
-  id          Int   @id @default(autoincrement())
+  id          Int      @id @default(autoincrement())
   nombre      String   @unique @db.VarChar(100)
   descripcion String?  @db.Text
   recurso     String   @db.VarChar(50)
@@ -484,9 +484,9 @@ model Permiso {
 }
 
 model RolesPermisos {
-  id        Int   @id @default(autoincrement())
-  rolId     Int   @map("rol_id")
-  permisoId Int   @map("permiso_id")
+  id        Int      @id @default(autoincrement())
+  rolId     Int      @map("rol_id")
+  permisoId Int      @map("permiso_id")
   createdAt DateTime @default(now()) @map("created_at")
 
   rol     Rol     @relation(fields: [rolId], references: [id], onDelete: Cascade)
@@ -497,79 +497,79 @@ model RolesPermisos {
 }
 
 model Usuario {
-  id               Int        @id @default(autoincrement())
-  username         String        @unique @db.VarChar(50)
-  email            String        @unique @db.VarChar(100)
-  passwordHash     String        @db.VarChar(255) @map("password_hash")
-  nombre           String        @db.VarChar(100)
-  apellidos        String        @db.VarChar(100)
-  telefono         String?       @db.VarChar(20)
-  avatarUrl        String?       @map("avatar_url")
-  sucursalId       Int?       @map("sucursal_id")
-  almacenId        Int?       @map("almacen_id")
-  tenantId         Int?       @map("tenant_id")
-  esSistema        Boolean       @default(false) @map("es_sistema")
-  intentosFallidos Int          @default(0) @map("intentos_fallidos")
-  bloqueadoHasta   DateTime?     @map("bloqueado_hasta") @db.Timestamptz()
-  ultimoAcceso     DateTime?     @map("ultimo_acceso") @db.Timestamptz()
-  debeCambiarPassword Boolean    @default(false) @map("debe_cambiar_password")
-  twoFactorEnabled    Boolean    @default(false) @map("two_factor_enabled")
-  twoFactorSecret     String?    @map("two_factor_secret") @db.VarChar(255)
+  id                  Int            @id @default(autoincrement())
+  username            String         @unique @db.VarChar(50)
+  email               String         @unique @db.VarChar(100)
+  passwordHash        String         @map("password_hash") @db.VarChar(255)
+  nombre              String         @db.VarChar(100)
+  apellidos           String         @db.VarChar(100)
+  telefono            String?        @db.VarChar(20)
+  avatarUrl           String?        @map("avatar_url")
+  sucursalId          Int?           @map("sucursal_id")
+  almacenId           Int?           @map("almacen_id")
+  tenantId            Int?           @map("tenant_id")
+  esSistema           Boolean        @default(false) @map("es_sistema")
+  intentosFallidos    Int            @default(0) @map("intentos_fallidos")
+  bloqueadoHasta      DateTime?      @map("bloqueado_hasta") @db.Timestamptz()
+  ultimoAcceso        DateTime?      @map("ultimo_acceso") @db.Timestamptz()
+  debeCambiarPassword Boolean        @default(false) @map("debe_cambiar_password")
+  twoFactorEnabled    Boolean        @default(false) @map("two_factor_enabled")
+  twoFactorSecret     String?        @map("two_factor_secret") @db.VarChar(255)
   // PIN de supervisor (bcrypt). Solo cuenta si el usuario tiene autorizaciones.approve.
-  pinSupervisor       String?    @map("pin_supervisor") @db.VarChar(255)
-  resetToken         String?       @map("reset_token") @db.VarChar(255)
-  resetTokenExpires  DateTime?     @map("reset_token_expires")
-  estatus          EstatusGeneral @default(ACTIVO)
-  createdAt        DateTime      @default(now()) @map("created_at")
-  updatedAt        DateTime      @updatedAt @map("updated_at")
+  pinSupervisor       String?        @map("pin_supervisor") @db.VarChar(255)
+  resetToken          String?        @map("reset_token") @db.VarChar(255)
+  resetTokenExpires   DateTime?      @map("reset_token_expires")
+  estatus             EstatusGeneral @default(ACTIVO)
+  createdAt           DateTime       @default(now()) @map("created_at")
+  updatedAt           DateTime       @updatedAt @map("updated_at")
 
-  sucursal          Sucursal?              @relation(fields: [sucursalId], references: [id])
-  almacen           Almacen?               @relation("UsuarioAlmacen", fields: [almacenId], references: [id])
-  tenant            Tenant?                @relation(fields: [tenantId], references: [id])
-  almacenResponsable Almacen[]             @relation("AlmacenResponsable")
-  roles             UsuariosRoles[]
-  refreshTokens     RefreshToken[]
-  movimientos       MovimientoInventario[]
-  auditorias        Auditorium[]
-  solicitudes       SolicitudCompra[]      @relation("Solicitante")
-  solicitudesAprobadas SolicitudCompra[]   @relation("Aprobador")
-  ordenesCreadas    OrdenCompra[]          @relation("CreadorOrden")
-  ordenesAprobadas  OrdenCompra[]          @relation("AprobadorOrden")
-  cotizaciones      Cotizacion[]
-  devoluciones      Devolucion[]
-  recepciones       RecepcionCompra[]      @relation("Recibidor")
-  ventas            Venta[]                @relation("Vendedor")
-  ventasCanceladas  Venta[]                @relation("Cancelador")
-  pedidosVendedor   Pedido[]               @relation("PedidoVendedor")
-  cortesCaja        CorteCaja[]
-  abonosCxc         CuentaCobrarAbono[]
-  pagosCxp          CuentaPagarPago[]
-  comisionesConfig  ComisionesConfig[]
-  comisionesCalculadas ComisionCalculada[]
-  comisionesPagosVendedor ComisionesPago[] @relation("VendedorComision")
-  comisionesPagosAutorizador ComisionesPago[] @relation("AutorizadorComision")
-  polizas           Poliza[]
-  presupuestosResp  Presupuesto[]     @relation("PresupuestoResp")
-  oportunidades     Oportunidad[]     @relation("OportunidadVendedor")
-  actividades       Actividad[]       @relation("ActividadUsuario")
-  recordatorios     Recordatorio[]    @relation("RecordatorioUsuario")
-  remisiones        Remision[]        @relation("RemisionUsuario")
-  corteMovimientos  CorteMovimiento[] @relation("CorteMovUsuario")
-  autorizacionesSolicitadas Autorizacion[] @relation("AutorizacionSolicita")
-  autorizacionesOtorgadas   Autorizacion[] @relation("AutorizacionOtorga")
-  accesos           AccesoLog[]
-  clientesAsignados Cliente[]         @relation("ClienteVendedor")
-  rutasChofer       Ruta[]            @relation("RutaChofer")
-  visitas           Visita[]          @relation("VisitaVendedor")
-  mermas            Merma[]           @relation("MermaUsuario")
+  sucursal                   Sucursal?              @relation(fields: [sucursalId], references: [id])
+  almacen                    Almacen?               @relation("UsuarioAlmacen", fields: [almacenId], references: [id])
+  tenant                     Tenant?                @relation(fields: [tenantId], references: [id])
+  almacenResponsable         Almacen[]              @relation("AlmacenResponsable")
+  roles                      UsuariosRoles[]
+  refreshTokens              RefreshToken[]
+  movimientos                MovimientoInventario[]
+  auditorias                 Auditorium[]
+  solicitudes                SolicitudCompra[]      @relation("Solicitante")
+  solicitudesAprobadas       SolicitudCompra[]      @relation("Aprobador")
+  ordenesCreadas             OrdenCompra[]          @relation("CreadorOrden")
+  ordenesAprobadas           OrdenCompra[]          @relation("AprobadorOrden")
+  cotizaciones               Cotizacion[]
+  devoluciones               Devolucion[]
+  recepciones                RecepcionCompra[]      @relation("Recibidor")
+  ventas                     Venta[]                @relation("Vendedor")
+  ventasCanceladas           Venta[]                @relation("Cancelador")
+  pedidosVendedor            Pedido[]               @relation("PedidoVendedor")
+  cortesCaja                 CorteCaja[]
+  abonosCxc                  CuentaCobrarAbono[]
+  pagosCxp                   CuentaPagarPago[]
+  comisionesConfig           ComisionesConfig[]
+  comisionesCalculadas       ComisionCalculada[]
+  comisionesPagosVendedor    ComisionesPago[]       @relation("VendedorComision")
+  comisionesPagosAutorizador ComisionesPago[]       @relation("AutorizadorComision")
+  polizas                    Poliza[]
+  presupuestosResp           Presupuesto[]          @relation("PresupuestoResp")
+  oportunidades              Oportunidad[]          @relation("OportunidadVendedor")
+  actividades                Actividad[]            @relation("ActividadUsuario")
+  recordatorios              Recordatorio[]         @relation("RecordatorioUsuario")
+  remisiones                 Remision[]             @relation("RemisionUsuario")
+  corteMovimientos           CorteMovimiento[]      @relation("CorteMovUsuario")
+  autorizacionesSolicitadas  Autorizacion[]         @relation("AutorizacionSolicita")
+  autorizacionesOtorgadas    Autorizacion[]         @relation("AutorizacionOtorga")
+  accesos                    AccesoLog[]
+  clientesAsignados          Cliente[]              @relation("ClienteVendedor")
+  rutasChofer                Ruta[]                 @relation("RutaChofer")
+  visitas                    Visita[]               @relation("VisitaVendedor")
+  mermas                     Merma[]                @relation("MermaUsuario")
 
   @@map("usuarios")
 }
 
 model UsuariosRoles {
-  id        Int   @id @default(autoincrement())
-  usuarioId Int   @map("usuario_id")
-  rolId     Int   @map("rol_id")
+  id        Int      @id @default(autoincrement())
+  usuarioId Int      @map("usuario_id")
+  rolId     Int      @map("rol_id")
   createdAt DateTime @default(now()) @map("created_at")
 
   usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
@@ -580,8 +580,8 @@ model UsuariosRoles {
 }
 
 model RefreshToken {
-  id        Int   @id @default(autoincrement())
-  usuarioId Int   @map("usuario_id")
+  id        Int      @id @default(autoincrement())
+  usuarioId Int      @map("usuario_id")
   token     String   @db.VarChar(500)
   expiresAt DateTime @map("expires_at") @db.Timestamptz()
   createdAt DateTime @default(now()) @map("created_at")
@@ -595,48 +595,48 @@ model RefreshToken {
 // ==================== LOTES ====================
 
 model ProductoLote {
-  id             Int   @id @default(autoincrement())
-  productoId     Int   @map("producto_id")
-  proveedorId    Int?  @map("proveedor_id")
-  almacenId      Int   @map("almacen_id")
-  numeroLote     String   @db.VarChar(50) @map("numero_lote")
-  fechaIngreso   DateTime @map("fecha_ingreso") @db.Date
-  fechaCaducidad DateTime? @map("fecha_caducidad") @db.Date
-  cantidadInicial Decimal @default(0) @db.Decimal(18, 4) @map("cantidad_inicial")
-  cantidadActual  Decimal @default(0) @db.Decimal(18, 4) @map("cantidad_actual")
-  costoUnitario  Decimal  @default(0) @db.Decimal(18, 4) @map("costo_unitario")
-  estatus        String   @default("DISPONIBLE") @db.VarChar(20)
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  id              Int       @id @default(autoincrement())
+  productoId      Int       @map("producto_id")
+  proveedorId     Int?      @map("proveedor_id")
+  almacenId       Int       @map("almacen_id")
+  numeroLote      String    @map("numero_lote") @db.VarChar(50)
+  fechaIngreso    DateTime  @map("fecha_ingreso") @db.Date
+  fechaCaducidad  DateTime? @map("fecha_caducidad") @db.Date
+  cantidadInicial Decimal   @default(0) @map("cantidad_inicial") @db.Decimal(18, 4)
+  cantidadActual  Decimal   @default(0) @map("cantidad_actual") @db.Decimal(18, 4)
+  costoUnitario   Decimal   @default(0) @map("costo_unitario") @db.Decimal(18, 4)
+  estatus         String    @default("DISPONIBLE") @db.VarChar(20)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
 
-  producto   Producto              @relation(fields: [productoId], references: [id], onDelete: Cascade)
-  proveedor  Proveedor?            @relation(fields: [proveedorId], references: [id])
-  almacen    Almacen               @relation(fields: [almacenId], references: [id])
-  movimientos MovimientoInventario[]
+  producto      Producto               @relation(fields: [productoId], references: [id], onDelete: Cascade)
+  proveedor     Proveedor?             @relation(fields: [proveedorId], references: [id])
+  almacen       Almacen                @relation(fields: [almacenId], references: [id])
+  movimientos   MovimientoInventario[]
   ventasDetalle VentaDetalle[]
 
+  @@unique([productoId, almacenId, numeroLote])
   @@index([estatus])
   @@index([fechaCaducidad])
   @@index([productoId, estatus, fechaCaducidad])
-  @@unique([productoId, almacenId, numeroLote])
   @@map("producto_lotes")
 }
 
 // ==================== INVENTARIO ====================
 
 model Inventario {
-  id                   Int   @id @default(autoincrement())
-  productoId           Int   @map("producto_id")
-  almacenId            Int   @map("almacen_id")
-  existenciaActual     Decimal  @default(0) @db.Decimal(18, 4) @map("existencia_actual")
-  existenciaComprometida Decimal @default(0) @db.Decimal(18, 4) @map("existencia_comprometida")
-  existenciaMinima     Decimal  @default(0) @db.Decimal(18, 4) @map("existencia_minima")
-  existenciaMaxima     Decimal  @default(0) @db.Decimal(18, 4) @map("existencia_maxima")
-  puntoReorden         Decimal  @default(0) @db.Decimal(18, 4) @map("punto_reorden")
-  ultimoCosto          Decimal? @default(0) @db.Decimal(18, 4) @map("ultimo_costo")
-  costoPromedio        Decimal? @default(0) @db.Decimal(18, 4) @map("costo_promedio")
-  createdAt            DateTime @default(now()) @map("created_at")
-  updatedAt            DateTime @updatedAt @map("updated_at")
+  id                     Int      @id @default(autoincrement())
+  productoId             Int      @map("producto_id")
+  almacenId              Int      @map("almacen_id")
+  existenciaActual       Decimal  @default(0) @map("existencia_actual") @db.Decimal(18, 4)
+  existenciaComprometida Decimal  @default(0) @map("existencia_comprometida") @db.Decimal(18, 4)
+  existenciaMinima       Decimal  @default(0) @map("existencia_minima") @db.Decimal(18, 4)
+  existenciaMaxima       Decimal  @default(0) @map("existencia_maxima") @db.Decimal(18, 4)
+  puntoReorden           Decimal  @default(0) @map("punto_reorden") @db.Decimal(18, 4)
+  ultimoCosto            Decimal? @default(0) @map("ultimo_costo") @db.Decimal(18, 4)
+  costoPromedio          Decimal? @default(0) @map("costo_promedio") @db.Decimal(18, 4)
+  createdAt              DateTime @default(now()) @map("created_at")
+  updatedAt              DateTime @updatedAt @map("updated_at")
 
   producto Producto @relation(fields: [productoId], references: [id], onDelete: Cascade)
   almacen  Almacen  @relation(fields: [almacenId], references: [id], onDelete: Cascade)
@@ -646,27 +646,27 @@ model Inventario {
 }
 
 model MovimientoInventario {
-  id               Int                 @id @default(autoincrement())
-  productoId       Int                 @map("producto_id")
-  almacenId        Int                 @map("almacen_id")
-  loteId           Int?                @map("lote_id")
-  tipoMovimiento   TipoMovimientoInventario @map("tipo_movimiento")
-  referenciaTipo   TipoReferenciaMovimiento? @map("referencia_tipo")
-  referenciaId     Int?                @map("referencia_id")
-  cantidad         Decimal                @db.Decimal(18, 4)
-  costoUnitario    Decimal?               @default(0) @db.Decimal(18, 4) @map("costo_unitario")
-  costoTotal       Decimal?               @default(0) @db.Decimal(18, 4) @map("costo_total")
-  existenciaAntes  Decimal                @default(0) @db.Decimal(18, 4) @map("existencia_antes")
-  existenciaDespues Decimal               @default(0) @db.Decimal(18, 4) @map("existencia_despues")
-  usuarioId        Int                 @map("usuario_id")
-  fechaMovimiento  DateTime               @default(now()) @map("fecha_movimiento") @db.Timestamptz()
-  observaciones    String?                @db.Text
-  createdAt        DateTime               @default(now()) @map("created_at")
+  id                Int                       @id @default(autoincrement())
+  productoId        Int                       @map("producto_id")
+  almacenId         Int                       @map("almacen_id")
+  loteId            Int?                      @map("lote_id")
+  tipoMovimiento    TipoMovimientoInventario  @map("tipo_movimiento")
+  referenciaTipo    TipoReferenciaMovimiento? @map("referencia_tipo")
+  referenciaId      Int?                      @map("referencia_id")
+  cantidad          Decimal                   @db.Decimal(18, 4)
+  costoUnitario     Decimal?                  @default(0) @map("costo_unitario") @db.Decimal(18, 4)
+  costoTotal        Decimal?                  @default(0) @map("costo_total") @db.Decimal(18, 4)
+  existenciaAntes   Decimal                   @default(0) @map("existencia_antes") @db.Decimal(18, 4)
+  existenciaDespues Decimal                   @default(0) @map("existencia_despues") @db.Decimal(18, 4)
+  usuarioId         Int                       @map("usuario_id")
+  fechaMovimiento   DateTime                  @default(now()) @map("fecha_movimiento") @db.Timestamptz()
+  observaciones     String?                   @db.Text
+  createdAt         DateTime                  @default(now()) @map("created_at")
 
-  producto Producto    @relation(fields: [productoId], references: [id])
-  almacen  Almacen     @relation(fields: [almacenId], references: [id])
+  producto Producto      @relation(fields: [productoId], references: [id])
+  almacen  Almacen       @relation(fields: [almacenId], references: [id])
   lote     ProductoLote? @relation(fields: [loteId], references: [id])
-  usuario  Usuario     @relation(fields: [usuarioId], references: [id])
+  usuario  Usuario       @relation(fields: [usuarioId], references: [id])
 
   @@index([referenciaTipo, referenciaId])
   @@index([fechaMovimiento(sort: Desc)])
@@ -677,28 +677,28 @@ model MovimientoInventario {
 // ==================== COMPRAS ====================
 
 model SolicitudCompra {
-  id              Int                @id @default(autoincrement())
-  folio           String                @unique @db.VarChar(30)
-  sucursalId      Int                @map("sucursal_id")
-  solicitanteId   Int                @map("solicitante_id")
-  proveedorId     Int?               @map("proveedor_id")
-  almacenDestinoId Int               @map("almacen_destino_id")
-  fechaSolicitud  DateTime              @map("fecha_solicitud") @db.Date
-  fechaRequerida  DateTime?             @map("fecha_requerida") @db.Date
-  estatus         EstatusSolicitudCompra @default(BORRADOR)
-  aprobadoPor     Int?               @map("aprobado_por")
-  fechaAprobacion DateTime?             @map("fecha_aprobacion") @db.Timestamptz()
-  motivoRechazo   String?               @db.Text @map("motivo_rechazo")
-  prioridad       String                @default("NORMAL") @db.VarChar(20)
-  observaciones   String?               @db.Text
-  createdAt       DateTime              @default(now()) @map("created_at")
-  updatedAt       DateTime              @updatedAt @map("updated_at")
+  id               Int                    @id @default(autoincrement())
+  folio            String                 @unique @db.VarChar(30)
+  sucursalId       Int                    @map("sucursal_id")
+  solicitanteId    Int                    @map("solicitante_id")
+  proveedorId      Int?                   @map("proveedor_id")
+  almacenDestinoId Int                    @map("almacen_destino_id")
+  fechaSolicitud   DateTime               @map("fecha_solicitud") @db.Date
+  fechaRequerida   DateTime?              @map("fecha_requerida") @db.Date
+  estatus          EstatusSolicitudCompra @default(BORRADOR)
+  aprobadoPor      Int?                   @map("aprobado_por")
+  fechaAprobacion  DateTime?              @map("fecha_aprobacion") @db.Timestamptz()
+  motivoRechazo    String?                @map("motivo_rechazo") @db.Text
+  prioridad        String                 @default("NORMAL") @db.VarChar(20)
+  observaciones    String?                @db.Text
+  createdAt        DateTime               @default(now()) @map("created_at")
+  updatedAt        DateTime               @updatedAt @map("updated_at")
 
-  sucursal       Sucursal               @relation(fields: [sucursalId], references: [id])
-  solicitante    Usuario                @relation("Solicitante", fields: [solicitanteId], references: [id])
-  proveedor      Proveedor?             @relation(fields: [proveedorId], references: [id])
-  almacenDestino Almacen                @relation(fields: [almacenDestinoId], references: [id])
-  aprobadoPorUsr Usuario?               @relation("Aprobador", fields: [aprobadoPor], references: [id])
+  sucursal       Sucursal                 @relation(fields: [sucursalId], references: [id])
+  solicitante    Usuario                  @relation("Solicitante", fields: [solicitanteId], references: [id])
+  proveedor      Proveedor?               @relation(fields: [proveedorId], references: [id])
+  almacenDestino Almacen                  @relation(fields: [almacenDestinoId], references: [id])
+  aprobadoPorUsr Usuario?                 @relation("Aprobador", fields: [aprobadoPor], references: [id])
   detalles       SolicitudCompraDetalle[]
   ordenesCompra  OrdenCompra[]
 
@@ -709,14 +709,14 @@ model SolicitudCompra {
 }
 
 model SolicitudCompraDetalle {
-  id                Int  @id @default(autoincrement())
-  solicitudId       Int  @map("solicitud_id")
-  productoId        Int  @map("producto_id")
-  cantidadSolicitada Decimal @db.Decimal(18, 4) @map("cantidad_solicitada")
-  cantidadAprobada  Decimal? @db.Decimal(18, 4) @map("cantidad_aprobada")
-  costoEstimado     Decimal? @default(0) @db.Decimal(18, 4) @map("costo_estimado")
-  observaciones     String? @db.Text
-  createdAt         DateTime @default(now()) @map("created_at")
+  id                 Int      @id @default(autoincrement())
+  solicitudId        Int      @map("solicitud_id")
+  productoId         Int      @map("producto_id")
+  cantidadSolicitada Decimal  @map("cantidad_solicitada") @db.Decimal(18, 4)
+  cantidadAprobada   Decimal? @map("cantidad_aprobada") @db.Decimal(18, 4)
+  costoEstimado      Decimal? @default(0) @map("costo_estimado") @db.Decimal(18, 4)
+  observaciones      String?  @db.Text
+  createdAt          DateTime @default(now()) @map("created_at")
 
   solicitud SolicitudCompra @relation(fields: [solicitudId], references: [id], onDelete: Cascade)
   producto  Producto        @relation(fields: [productoId], references: [id])
@@ -725,33 +725,33 @@ model SolicitudCompraDetalle {
 }
 
 model OrdenCompra {
-  id                  Int              @id @default(autoincrement())
-  folio               String              @unique @db.VarChar(30)
-  sucursalId          Int              @map("sucursal_id")
-  proveedorId         Int              @map("proveedor_id")
-  almacenDestinoId    Int              @map("almacen_destino_id")
-  fechaOrden          DateTime            @map("fecha_orden") @db.Date
+  id                   Int                @id @default(autoincrement())
+  folio                String             @unique @db.VarChar(30)
+  sucursalId           Int                @map("sucursal_id")
+  proveedorId          Int                @map("proveedor_id")
+  almacenDestinoId     Int                @map("almacen_destino_id")
+  fechaOrden           DateTime           @map("fecha_orden") @db.Date
   fechaEstimadaEntrega DateTime?          @map("fecha_estimada_entrega") @db.Date
-  estatus             EstatusOrdenCompra   @default(BORRADOR)
-  condicionPago       String?             @db.VarChar(50) @map("condicion_pago")
-  diasCredito         Int?                @default(0) @map("dias_credito")
-  subtotal            Decimal             @default(0) @db.Decimal(18, 2)
-  iva                 Decimal             @default(0) @db.Decimal(18, 2)
-  total               Decimal             @default(0) @db.Decimal(18, 2)
-  creadoPor           Int              @map("creado_por")
-  aprobadoPor         Int?             @map("aprobado_por")
-  fechaAprobacion     DateTime?           @map("fecha_aprobacion") @db.Timestamptz()
-  motivoCancelacion   String?             @db.Text @map("motivo_cancelacion")
-  solicitudId         Int?             @map("solicitud_id")
-  createdAt           DateTime            @default(now()) @map("created_at")
-  updatedAt           DateTime            @updatedAt @map("updated_at")
+  estatus              EstatusOrdenCompra @default(BORRADOR)
+  condicionPago        String?            @map("condicion_pago") @db.VarChar(50)
+  diasCredito          Int?               @default(0) @map("dias_credito")
+  subtotal             Decimal            @default(0) @db.Decimal(18, 2)
+  iva                  Decimal            @default(0) @db.Decimal(18, 2)
+  total                Decimal            @default(0) @db.Decimal(18, 2)
+  creadoPor            Int                @map("creado_por")
+  aprobadoPor          Int?               @map("aprobado_por")
+  fechaAprobacion      DateTime?          @map("fecha_aprobacion") @db.Timestamptz()
+  motivoCancelacion    String?            @map("motivo_cancelacion") @db.Text
+  solicitudId          Int?               @map("solicitud_id")
+  createdAt            DateTime           @default(now()) @map("created_at")
+  updatedAt            DateTime           @updatedAt @map("updated_at")
 
-  sucursal       Sucursal              @relation(fields: [sucursalId], references: [id])
-  proveedor      Proveedor             @relation(fields: [proveedorId], references: [id])
-  almacenDestino Almacen               @relation(fields: [almacenDestinoId], references: [id])
-  creadoPorUsr   Usuario               @relation("CreadorOrden", fields: [creadoPor], references: [id])
-  aprobadoPorUsr Usuario?              @relation("AprobadorOrden", fields: [aprobadoPor], references: [id])
-  solicitud      SolicitudCompra?      @relation(fields: [solicitudId], references: [id])
+  sucursal       Sucursal             @relation(fields: [sucursalId], references: [id])
+  proveedor      Proveedor            @relation(fields: [proveedorId], references: [id])
+  almacenDestino Almacen              @relation(fields: [almacenDestinoId], references: [id])
+  creadoPorUsr   Usuario              @relation("CreadorOrden", fields: [creadoPor], references: [id])
+  aprobadoPorUsr Usuario?             @relation("AprobadorOrden", fields: [aprobadoPor], references: [id])
+  solicitud      SolicitudCompra?     @relation(fields: [solicitudId], references: [id])
   detalles       OrdenCompraDetalle[]
   recepciones    RecepcionCompra[]
   facturas       FacturaProveedor[]
@@ -765,98 +765,98 @@ model OrdenCompra {
 }
 
 model OrdenCompraDetalle {
-  id              Int  @id @default(autoincrement())
-  ordenId         Int  @map("orden_id")
-  productoId      Int  @map("producto_id")
-  cantidadOrdenada Decimal @db.Decimal(18, 4) @map("cantidad_ordenada")
-  cantidadRecibida Decimal @default(0) @db.Decimal(18, 4) @map("cantidad_recibida")
-  costoUnitario   Decimal @default(0) @db.Decimal(18, 4) @map("costo_unitario")
-  iva             Decimal @default(16.00) @db.Decimal(5, 2)
-  subtotal        Decimal @default(0) @db.Decimal(18, 2)
-  total           Decimal @default(0) @db.Decimal(18, 2)
-  createdAt       DateTime @default(now()) @map("created_at")
+  id               Int      @id @default(autoincrement())
+  ordenId          Int      @map("orden_id")
+  productoId       Int      @map("producto_id")
+  cantidadOrdenada Decimal  @map("cantidad_ordenada") @db.Decimal(18, 4)
+  cantidadRecibida Decimal  @default(0) @map("cantidad_recibida") @db.Decimal(18, 4)
+  costoUnitario    Decimal  @default(0) @map("costo_unitario") @db.Decimal(18, 4)
+  iva              Decimal  @default(16.00) @db.Decimal(5, 2)
+  subtotal         Decimal  @default(0) @db.Decimal(18, 2)
+  total            Decimal  @default(0) @db.Decimal(18, 2)
+  createdAt        DateTime @default(now()) @map("created_at")
 
-  orden         OrdenCompra            @relation(fields: [ordenId], references: [id], onDelete: Cascade)
-  producto      Producto               @relation(fields: [productoId], references: [id])
-  recepciones   RecepcionCompraDetalle[]
+  orden       OrdenCompra              @relation(fields: [ordenId], references: [id], onDelete: Cascade)
+  producto    Producto                 @relation(fields: [productoId], references: [id])
+  recepciones RecepcionCompraDetalle[]
 
   @@map("ordenes_compra_detalle")
 }
 
 model RecepcionCompra {
-  id              Int   @id @default(autoincrement())
-  folio           String   @unique @db.VarChar(30)
-  ordenCompraId   Int   @map("orden_compra_id")
-  almacenId       Int   @map("almacen_id")
-  proveedorId     Int   @map("proveedor_id")
-  fechaRecepcion  DateTime @default(now()) @map("fecha_recepcion") @db.Timestamptz()
-  facturaProveedor String? @db.VarChar(50) @map("factura_proveedor")
-  facturaFecha    DateTime? @map("factura_fecha") @db.Date
-  facturaMonto    Decimal? @db.Decimal(18, 2) @map("factura_monto")
-  subtotal        Decimal  @default(0) @db.Decimal(18, 2)
-  iva             Decimal  @default(0) @db.Decimal(18, 2)
-  total           Decimal  @default(0) @db.Decimal(18, 2)
-  recibidoPor     Int   @map("recibido_por")
-  observaciones   String?  @db.Text
-  createdAt       DateTime @default(now()) @map("created_at")
+  id               Int       @id @default(autoincrement())
+  folio            String    @unique @db.VarChar(30)
+  ordenCompraId    Int       @map("orden_compra_id")
+  almacenId        Int       @map("almacen_id")
+  proveedorId      Int       @map("proveedor_id")
+  fechaRecepcion   DateTime  @default(now()) @map("fecha_recepcion") @db.Timestamptz()
+  facturaProveedor String?   @map("factura_proveedor") @db.VarChar(50)
+  facturaFecha     DateTime? @map("factura_fecha") @db.Date
+  facturaMonto     Decimal?  @map("factura_monto") @db.Decimal(18, 2)
+  subtotal         Decimal   @default(0) @db.Decimal(18, 2)
+  iva              Decimal   @default(0) @db.Decimal(18, 2)
+  total            Decimal   @default(0) @db.Decimal(18, 2)
+  recibidoPor      Int       @map("recibido_por")
+  observaciones    String?   @db.Text
+  createdAt        DateTime  @default(now()) @map("created_at")
 
-  ordenCompra OrdenCompra               @relation(fields: [ordenCompraId], references: [id])
-  almacen     Almacen                   @relation(fields: [almacenId], references: [id])
-  proveedor   Proveedor                 @relation(fields: [proveedorId], references: [id])
-  recibidoPorUsr Usuario                @relation("Recibidor", fields: [recibidoPor], references: [id])
-  detalles    RecepcionCompraDetalle[]
-  facturas    FacturaProveedor[]
+  ordenCompra    OrdenCompra              @relation(fields: [ordenCompraId], references: [id])
+  almacen        Almacen                  @relation(fields: [almacenId], references: [id])
+  proveedor      Proveedor                @relation(fields: [proveedorId], references: [id])
+  recibidoPorUsr Usuario                  @relation("Recibidor", fields: [recibidoPor], references: [id])
+  detalles       RecepcionCompraDetalle[]
+  facturas       FacturaProveedor[]
 
   @@map("recepciones_compra")
 }
 
 model RecepcionCompraDetalle {
-  id               Int  @id @default(autoincrement())
-  recepcionId      Int  @map("recepcion_id")
-  ordenDetalleId   Int? @map("orden_detalle_id")
-  productoId       Int  @map("producto_id")
-  cantidadRecibida Decimal @db.Decimal(18, 4) @map("cantidad_recibida")
-  cantidadAceptada Decimal @db.Decimal(18, 4) @map("cantidad_aceptada")
-  cantidadRechazada Decimal @default(0) @db.Decimal(18, 4) @map("cantidad_rechazada")
-  loteNumero       String? @db.VarChar(50) @map("lote_numero")
+  id                 Int       @id @default(autoincrement())
+  recepcionId        Int       @map("recepcion_id")
+  ordenDetalleId     Int?      @map("orden_detalle_id")
+  productoId         Int       @map("producto_id")
+  cantidadRecibida   Decimal   @map("cantidad_recibida") @db.Decimal(18, 4)
+  cantidadAceptada   Decimal   @map("cantidad_aceptada") @db.Decimal(18, 4)
+  cantidadRechazada  Decimal   @default(0) @map("cantidad_rechazada") @db.Decimal(18, 4)
+  loteNumero         String?   @map("lote_numero") @db.VarChar(50)
   loteFechaCaducidad DateTime? @map("lote_fecha_caducidad") @db.Date
-  costoUnitario    Decimal  @default(0) @db.Decimal(18, 4) @map("costo_unitario")
-  subtotal         Decimal  @default(0) @db.Decimal(18, 2)
-  iva              Decimal  @default(16.00) @db.Decimal(5, 2)
-  total            Decimal  @default(0) @db.Decimal(18, 2)
-  createdAt        DateTime @default(now()) @map("created_at")
+  costoUnitario      Decimal   @default(0) @map("costo_unitario") @db.Decimal(18, 4)
+  subtotal           Decimal   @default(0) @db.Decimal(18, 2)
+  iva                Decimal   @default(16.00) @db.Decimal(5, 2)
+  total              Decimal   @default(0) @db.Decimal(18, 2)
+  createdAt          DateTime  @default(now()) @map("created_at")
 
-  recepcion  RecepcionCompra    @relation(fields: [recepcionId], references: [id], onDelete: Cascade)
+  recepcion    RecepcionCompra     @relation(fields: [recepcionId], references: [id], onDelete: Cascade)
   ordenDetalle OrdenCompraDetalle? @relation(fields: [ordenDetalleId], references: [id])
-  producto   Producto           @relation(fields: [productoId], references: [id])
+  producto     Producto            @relation(fields: [productoId], references: [id])
 
   @@map("recepciones_compra_detalle")
 }
 
 model FacturaProveedor {
-  id              Int   @id @default(autoincrement())
-  folio           String   @db.VarChar(30)
-  proveedorId     Int   @map("proveedor_id")
-  ordenCompraId   Int?  @map("orden_compra_id")
-  recepcionId     Int?  @map("recepcion_id")
-  uuidCfdi        String?  @map("uuid_cfdi") @db.VarChar(36)
-  serie           String?  @db.VarChar(10)
-  folioFiscal     String?  @db.VarChar(20) @map("folio_fiscal")
-  fechaFactura    DateTime @map("fecha_factura") @db.Date
+  id               Int       @id @default(autoincrement())
+  folio            String    @db.VarChar(30)
+  proveedorId      Int       @map("proveedor_id")
+  ordenCompraId    Int?      @map("orden_compra_id")
+  recepcionId      Int?      @map("recepcion_id")
+  uuidCfdi         String?   @map("uuid_cfdi") @db.VarChar(36)
+  serie            String?   @db.VarChar(10)
+  folioFiscal      String?   @map("folio_fiscal") @db.VarChar(20)
+  fechaFactura     DateTime  @map("fecha_factura") @db.Date
   fechaVencimiento DateTime? @map("fecha_vencimiento") @db.Date
-  subtotal        Decimal  @default(0) @db.Decimal(18, 2)
-  iva             Decimal  @default(0) @db.Decimal(18, 2)
-  retencionIva    Decimal? @default(0) @db.Decimal(18, 2) @map("retencion_iva")
-  retencionIsr    Decimal? @default(0) @db.Decimal(18, 2) @map("retencion_isr")
-  total           Decimal  @default(0) @db.Decimal(18, 2)
-  saldoPendiente  Decimal  @default(0) @db.Decimal(18, 2) @map("saldo_pendiente")
-  estatus         String   @default("PENDIENTE") @db.VarChar(20)
-  xmlCfdi         String?  @db.Text @map("xml_cfdi")
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
+  subtotal         Decimal   @default(0) @db.Decimal(18, 2)
+  iva              Decimal   @default(0) @db.Decimal(18, 2)
+  retencionIva     Decimal?  @default(0) @map("retencion_iva") @db.Decimal(18, 2)
+  retencionIsr     Decimal?  @default(0) @map("retencion_isr") @db.Decimal(18, 2)
+  total            Decimal   @default(0) @db.Decimal(18, 2)
+  saldoPendiente   Decimal   @default(0) @map("saldo_pendiente") @db.Decimal(18, 2)
+  estatus          String    @default("PENDIENTE") @db.VarChar(20)
+  xmlCfdi          String?   @map("xml_cfdi") @db.Text
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
-  proveedor    Proveedor    @relation(fields: [proveedorId], references: [id])
-  ordenCompra  OrdenCompra? @relation(fields: [ordenCompraId], references: [id])
+  proveedor    Proveedor        @relation(fields: [proveedorId], references: [id])
+  ordenCompra  OrdenCompra?     @relation(fields: [ordenCompraId], references: [id])
   recepcion    RecepcionCompra? @relation(fields: [recepcionId], references: [id])
   cuentasPagar CuentaPagar[]
 
@@ -867,40 +867,40 @@ model FacturaProveedor {
 // ==================== VENTAS ====================
 
 model Venta {
-  id               Int    @id @default(autoincrement())
-  folio            String    @unique @db.VarChar(30)
-  sucursalId       Int    @map("sucursal_id")
-  clienteId        Int?   @map("cliente_id")
-  usuarioId        Int    @map("usuario_id")
-  tipoVenta        TipoVenta @default(CONTADO) @map("tipo_venta")
-  subtotal         Decimal   @default(0) @db.Decimal(18, 2)
-  descuento        Decimal   @default(0) @db.Decimal(18, 2)
-  iva              Decimal   @default(0) @db.Decimal(18, 2)
-  total            Decimal   @default(0) @db.Decimal(18, 2)
-  metodoPago       TipoPago  @default(EFECTIVO) @map("metodo_pago")
-  referenciaPago   String?   @db.VarChar(100) @map("referencia_pago")
-  estatus          String    @default("COMPLETADA") @db.VarChar(20)
-  motivoCancelacion String?  @db.Text @map("motivo_cancelacion")
-  motivoCancelacionId Int?   @map("motivo_cancelacion_id")
-  canceladoPor     Int?   @map("cancelado_por")
-  fechaCancelacion DateTime? @map("fecha_cancelacion") @db.Timestamptz()
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
+  id                  Int       @id @default(autoincrement())
+  folio               String    @unique @db.VarChar(30)
+  sucursalId          Int       @map("sucursal_id")
+  clienteId           Int?      @map("cliente_id")
+  usuarioId           Int       @map("usuario_id")
+  tipoVenta           TipoVenta @default(CONTADO) @map("tipo_venta")
+  subtotal            Decimal   @default(0) @db.Decimal(18, 2)
+  descuento           Decimal   @default(0) @db.Decimal(18, 2)
+  iva                 Decimal   @default(0) @db.Decimal(18, 2)
+  total               Decimal   @default(0) @db.Decimal(18, 2)
+  metodoPago          TipoPago  @default(EFECTIVO) @map("metodo_pago")
+  referenciaPago      String?   @map("referencia_pago") @db.VarChar(100)
+  estatus             String    @default("COMPLETADA") @db.VarChar(20)
+  motivoCancelacion   String?   @map("motivo_cancelacion") @db.Text
+  motivoCancelacionId Int?      @map("motivo_cancelacion_id")
+  canceladoPor        Int?      @map("cancelado_por")
+  fechaCancelacion    DateTime? @map("fecha_cancelacion") @db.Timestamptz()
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
 
-  sucursal       Sucursal             @relation(fields: [sucursalId], references: [id])
-  cliente        Cliente?             @relation(fields: [clienteId], references: [id])
-  vendedor       Usuario              @relation("Vendedor", fields: [usuarioId], references: [id])
-  canceladoPorUsr Usuario?            @relation("Cancelador", fields: [canceladoPor], references: [id])
-  detalles       VentaDetalle[]
-  pagos          VentaPago[]
-  cuentasCobrar  CuentaCobrar[]
-  cfdiComplemento CfdiComplemento[]
+  sucursal          Sucursal            @relation(fields: [sucursalId], references: [id])
+  cliente           Cliente?            @relation(fields: [clienteId], references: [id])
+  vendedor          Usuario             @relation("Vendedor", fields: [usuarioId], references: [id])
+  canceladoPorUsr   Usuario?            @relation("Cancelador", fields: [canceladoPor], references: [id])
+  detalles          VentaDetalle[]
+  pagos             VentaPago[]
+  cuentasCobrar     CuentaCobrar[]
+  cfdiComplemento   CfdiComplemento[]
   comisionCalculada ComisionCalculada[]
-  cotizacionId  Int?     @map("cotizacion_id")
-  cotizacion    Cotizacion? @relation(fields: [cotizacionId], references: [id])
-  devoluciones  Devolucion[]
-  ordenesEcommerce OrdenEcommerce[]
-  remisiones    Remision[]
+  cotizacionId      Int?                @map("cotizacion_id")
+  cotizacion        Cotizacion?         @relation(fields: [cotizacionId], references: [id])
+  devoluciones      Devolucion[]
+  ordenesEcommerce  OrdenEcommerce[]
+  remisiones        Remision[]
 
   @@index([estatus])
   @@index([createdAt(sort: Desc)])
@@ -912,23 +912,23 @@ model Venta {
 }
 
 model VentaDetalle {
-  id            Int  @id @default(autoincrement())
-  ventaId       Int  @map("venta_id")
-  productoId    Int  @map("producto_id")
-  loteId        Int? @map("lote_id")
-  cantidad      Decimal @db.Decimal(18, 4)
-  precioUnitario Decimal @db.Decimal(18, 4) @map("precio_unitario")
-  descuento     Decimal @default(0) @db.Decimal(18, 2)
-  iva           Decimal @default(16.00) @db.Decimal(5, 2)
-  subtotal      Decimal @default(0) @db.Decimal(18, 2)
-  total         Decimal @default(0) @db.Decimal(18, 2)
-  costoUnitario Decimal? @default(0) @db.Decimal(18, 4) @map("costo_unitario")
-  utilidad      Decimal? @default(0) @db.Decimal(18, 2)
-  createdAt     DateTime @default(now()) @map("created_at")
+  id             Int      @id @default(autoincrement())
+  ventaId        Int      @map("venta_id")
+  productoId     Int      @map("producto_id")
+  loteId         Int?     @map("lote_id")
+  cantidad       Decimal  @db.Decimal(18, 4)
+  precioUnitario Decimal  @map("precio_unitario") @db.Decimal(18, 4)
+  descuento      Decimal  @default(0) @db.Decimal(18, 2)
+  iva            Decimal  @default(16.00) @db.Decimal(5, 2)
+  subtotal       Decimal  @default(0) @db.Decimal(18, 2)
+  total          Decimal  @default(0) @db.Decimal(18, 2)
+  costoUnitario  Decimal? @default(0) @map("costo_unitario") @db.Decimal(18, 4)
+  utilidad       Decimal? @default(0) @db.Decimal(18, 2)
+  createdAt      DateTime @default(now()) @map("created_at")
 
-  venta   Venta        @relation(fields: [ventaId], references: [id], onDelete: Cascade)
-  producto Producto    @relation(fields: [productoId], references: [id])
-  lote    ProductoLote? @relation(fields: [loteId], references: [id])
+  venta               Venta               @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  producto            Producto            @relation(fields: [productoId], references: [id])
+  lote                ProductoLote?       @relation(fields: [loteId], references: [id])
   devolucionesDetalle DevolucionDetalle[]
 
   @@index([ventaId])
@@ -937,13 +937,13 @@ model VentaDetalle {
 }
 
 model VentaPago {
-  id        Int   @id @default(autoincrement())
-  ventaId   Int   @map("venta_id")
+  id         Int      @id @default(autoincrement())
+  ventaId    Int      @map("venta_id")
   metodoPago TipoPago @map("metodo_pago")
   referencia String?  @db.VarChar(100)
-  monto     Decimal   @db.Decimal(18, 2)
-  cambio    Decimal   @default(0) @db.Decimal(18, 2)
-  createdAt DateTime  @default(now()) @map("created_at")
+  monto      Decimal  @db.Decimal(18, 2)
+  cambio     Decimal  @default(0) @db.Decimal(18, 2)
+  createdAt  DateTime @default(now()) @map("created_at")
 
   venta Venta @relation(fields: [ventaId], references: [id], onDelete: Cascade)
 
@@ -953,30 +953,30 @@ model VentaPago {
 // ==================== PEDIDOS (PRE-VENTA) ====================
 
 model Pedido {
-  id                Int        @id @default(autoincrement())
-  folio             String     @unique @db.VarChar(30)
-  clienteId         Int
-  vendedorId        Int
-  sucursalId        Int
-  fechaPedido       DateTime   @default(now())
-  fechaEntrega      DateTime?
-  direccionEntrega  String?    @db.Text
-  estatus           String     @default("PENDIENTE") @db.VarChar(20)
-  subtotal          Decimal    @default(0) @db.Decimal(18, 2)
-  iva               Decimal    @default(0) @db.Decimal(18, 2)
-  total             Decimal    @default(0) @db.Decimal(18, 2)
-  observaciones     String?    @db.Text
-  latitud           Float?
-  longitud          Float?
-  ventaId           Int?
-  createdAt         DateTime   @default(now())
+  id               Int       @id @default(autoincrement())
+  folio            String    @unique @db.VarChar(30)
+  clienteId        Int
+  vendedorId       Int
+  sucursalId       Int
+  fechaPedido      DateTime  @default(now())
+  fechaEntrega     DateTime?
+  direccionEntrega String?   @db.Text
+  estatus          String    @default("PENDIENTE") @db.VarChar(20)
+  subtotal         Decimal   @default(0) @db.Decimal(18, 2)
+  iva              Decimal   @default(0) @db.Decimal(18, 2)
+  total            Decimal   @default(0) @db.Decimal(18, 2)
+  observaciones    String?   @db.Text
+  latitud          Float?
+  longitud         Float?
+  ventaId          Int?
+  createdAt        DateTime  @default(now())
 
-  cliente   Cliente         @relation(fields: [clienteId], references: [id])
-  vendedor  Usuario         @relation("PedidoVendedor", fields: [vendedorId], references: [id])
-  sucursal  Sucursal        @relation(fields: [sucursalId], references: [id])
-  detalles  PedidoDetalle[]
-  paradas   RutaParada[]
-  visitas   Visita[]
+  cliente  Cliente         @relation(fields: [clienteId], references: [id])
+  vendedor Usuario         @relation("PedidoVendedor", fields: [vendedorId], references: [id])
+  sucursal Sucursal        @relation(fields: [sucursalId], references: [id])
+  detalles PedidoDetalle[]
+  paradas  RutaParada[]
+  visitas  Visita[]
 
   @@index([estatus])
   @@index([vendedorId])
@@ -984,15 +984,15 @@ model Pedido {
 }
 
 model PedidoDetalle {
-  id             Int     @id @default(autoincrement())
-  pedidoId       Int
-  productoId     Int
-  cantidad       Decimal @default(0) @db.Decimal(18, 4)
-  precioUnitario Decimal @default(0) @db.Decimal(18, 2)
-  subtotal       Decimal @default(0) @db.Decimal(18, 2)
+  id                 Int     @id @default(autoincrement())
+  pedidoId           Int
+  productoId         Int
+  cantidad           Decimal @default(0) @db.Decimal(18, 4)
+  precioUnitario     Decimal @default(0) @db.Decimal(18, 2)
+  subtotal           Decimal @default(0) @db.Decimal(18, 2)
   // Reparto: lo que va en la camioneta y lo que ya se entregó (Fase 2).
-  cantidadEnTransito Decimal @default(0) @db.Decimal(18, 4) @map("cantidad_en_transito")
-  cantidadEntregada  Decimal @default(0) @db.Decimal(18, 4) @map("cantidad_entregada")
+  cantidadEnTransito Decimal @default(0) @map("cantidad_en_transito") @db.Decimal(18, 4)
+  cantidadEntregada  Decimal @default(0) @map("cantidad_entregada") @db.Decimal(18, 4)
 
   pedido   Pedido   @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
   producto Producto @relation(fields: [productoId], references: [id])
@@ -1001,26 +1001,26 @@ model PedidoDetalle {
 }
 
 model CorteCaja {
-  id                 Int   @id @default(autoincrement())
-  sucursalId         Int   @map("sucursal_id")
-  usuarioId          Int   @map("usuario_id")
-  fechaApertura      DateTime @default(now()) @map("fecha_apertura") @db.Timestamptz()
-  fechaCierre        DateTime? @map("fecha_cierre") @db.Timestamptz()
-  montoInicial       Decimal  @default(0) @db.Decimal(18, 2) @map("monto_inicial")
-  montoVentasEfectivo Decimal @default(0) @db.Decimal(18, 2) @map("monto_ventas_efectivo")
-  montoVentasTarjeta  Decimal @default(0) @db.Decimal(18, 2) @map("monto_ventas_tarjeta")
-  montoVentasTransferencia Decimal @default(0) @db.Decimal(18, 2) @map("monto_ventas_transferencia")
-  montoTotalVentas   Decimal  @default(0) @db.Decimal(18, 2) @map("monto_total_ventas")
-  montoEsperado      Decimal  @default(0) @db.Decimal(18, 2) @map("monto_esperado")
-  montoReal          Decimal  @default(0) @db.Decimal(18, 2) @map("monto_real")
-  diferencia         Decimal  @default(0) @db.Decimal(18, 2)
-  estatus            String   @default("ABIERTO") @db.VarChar(20)
-  observaciones      String?  @db.Text
-  createdAt          DateTime @default(now()) @map("created_at")
-  updatedAt          DateTime @updatedAt @map("updated_at")
+  id                       Int       @id @default(autoincrement())
+  sucursalId               Int       @map("sucursal_id")
+  usuarioId                Int       @map("usuario_id")
+  fechaApertura            DateTime  @default(now()) @map("fecha_apertura") @db.Timestamptz()
+  fechaCierre              DateTime? @map("fecha_cierre") @db.Timestamptz()
+  montoInicial             Decimal   @default(0) @map("monto_inicial") @db.Decimal(18, 2)
+  montoVentasEfectivo      Decimal   @default(0) @map("monto_ventas_efectivo") @db.Decimal(18, 2)
+  montoVentasTarjeta       Decimal   @default(0) @map("monto_ventas_tarjeta") @db.Decimal(18, 2)
+  montoVentasTransferencia Decimal   @default(0) @map("monto_ventas_transferencia") @db.Decimal(18, 2)
+  montoTotalVentas         Decimal   @default(0) @map("monto_total_ventas") @db.Decimal(18, 2)
+  montoEsperado            Decimal   @default(0) @map("monto_esperado") @db.Decimal(18, 2)
+  montoReal                Decimal   @default(0) @map("monto_real") @db.Decimal(18, 2)
+  diferencia               Decimal   @default(0) @db.Decimal(18, 2)
+  estatus                  String    @default("ABIERTO") @db.VarChar(20)
+  observaciones            String?   @db.Text
+  createdAt                DateTime  @default(now()) @map("created_at")
+  updatedAt                DateTime  @updatedAt @map("updated_at")
 
-  sucursal Sucursal @relation(fields: [sucursalId], references: [id])
-  usuario  Usuario @relation(fields: [usuarioId], references: [id])
+  sucursal    Sucursal          @relation(fields: [sucursalId], references: [id])
+  usuario     Usuario           @relation(fields: [usuarioId], references: [id])
   movimientos CorteMovimiento[]
 
   @@index([estatus])
@@ -1086,17 +1086,17 @@ model AccesoLog {
 // ==================== CUENTAS POR COBRAR ====================
 
 model CuentaCobrar {
-  id             Int   @id @default(autoincrement())
-  ventaId        Int   @map("venta_id")
-  clienteId      Int   @map("cliente_id")
-  fechaVenta     DateTime @map("fecha_venta") @db.Date
+  id               Int      @id @default(autoincrement())
+  ventaId          Int      @map("venta_id")
+  clienteId        Int      @map("cliente_id")
+  fechaVenta       DateTime @map("fecha_venta") @db.Date
   fechaVencimiento DateTime @map("fecha_vencimiento") @db.Date
-  montoOriginal  Decimal  @default(0) @db.Decimal(18, 2) @map("monto_original")
-  saldoPendiente Decimal  @default(0) @db.Decimal(18, 2) @map("saldo_pendiente")
-  diasCredito    Int      @default(0) @map("dias_credito")
-  estatus        String   @default("PENDIENTE") @db.VarChar(20)
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  montoOriginal    Decimal  @default(0) @map("monto_original") @db.Decimal(18, 2)
+  saldoPendiente   Decimal  @default(0) @map("saldo_pendiente") @db.Decimal(18, 2)
+  diasCredito      Int      @default(0) @map("dias_credito")
+  estatus          String   @default("PENDIENTE") @db.VarChar(20)
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
   venta   Venta               @relation(fields: [ventaId], references: [id], onDelete: Cascade)
   cliente Cliente             @relation(fields: [clienteId], references: [id])
@@ -1109,15 +1109,15 @@ model CuentaCobrar {
 }
 
 model CuentaCobrarAbono {
-  id        Int   @id @default(autoincrement())
-  cuentaId  Int   @map("cuenta_id")
-  fechaAbono DateTime @map("fecha_abono") @db.Date
-  monto     Decimal  @db.Decimal(18, 2)
-  metodoPago TipoPago @default(EFECTIVO) @map("metodo_pago")
-  referencia String?  @db.VarChar(100)
-  usuarioId  Int   @map("usuario_id")
-  observaciones String? @db.Text
-  createdAt  DateTime @default(now()) @map("created_at")
+  id            Int      @id @default(autoincrement())
+  cuentaId      Int      @map("cuenta_id")
+  fechaAbono    DateTime @map("fecha_abono") @db.Date
+  monto         Decimal  @db.Decimal(18, 2)
+  metodoPago    TipoPago @default(EFECTIVO) @map("metodo_pago")
+  referencia    String?  @db.VarChar(100)
+  usuarioId     Int      @map("usuario_id")
+  observaciones String?  @db.Text
+  createdAt     DateTime @default(now()) @map("created_at")
 
   cuenta  CuentaCobrar @relation(fields: [cuentaId], references: [id], onDelete: Cascade)
   usuario Usuario      @relation(fields: [usuarioId], references: [id])
@@ -1128,25 +1128,25 @@ model CuentaCobrarAbono {
 // ==================== CUENTAS POR PAGAR ====================
 
 model CuentaPagar {
-  id                Int   @id @default(autoincrement())
-  facturaProveedorId Int  @map("factura_proveedor_id")
-  proveedorId       Int   @map("proveedor_id")
+  id                 Int      @id @default(autoincrement())
+  facturaProveedorId Int      @map("factura_proveedor_id")
+  proveedorId        Int      @map("proveedor_id")
   // Nullable a propósito: registros existentes antes de esta columna se quedan sin
   // atribuir y por diseño quedan invisibles para usuarios acotados por tenant (no
   // para usuarios sin tenant, que siguen viendo todo). Ver ADR-006/ADR-007.
-  sucursalId        Int?     @map("sucursal_id")
-  fechaFactura      DateTime @map("fecha_factura") @db.Date
-  fechaVencimiento  DateTime @map("fecha_vencimiento") @db.Date
-  montoOriginal     Decimal  @default(0) @db.Decimal(18, 2) @map("monto_original")
-  saldoPendiente    Decimal  @default(0) @db.Decimal(18, 2) @map("saldo_pendiente")
-  diasCredito       Int      @default(0) @map("dias_credito")
-  estatus           String   @default("PENDIENTE") @db.VarChar(20)
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
+  sucursalId         Int?     @map("sucursal_id")
+  fechaFactura       DateTime @map("fecha_factura") @db.Date
+  fechaVencimiento   DateTime @map("fecha_vencimiento") @db.Date
+  montoOriginal      Decimal  @default(0) @map("monto_original") @db.Decimal(18, 2)
+  saldoPendiente     Decimal  @default(0) @map("saldo_pendiente") @db.Decimal(18, 2)
+  diasCredito        Int      @default(0) @map("dias_credito")
+  estatus            String   @default("PENDIENTE") @db.VarChar(20)
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
 
-  facturaProveedor FacturaProveedor @relation(fields: [facturaProveedorId], references: [id], onDelete: Cascade)
-  proveedor        Proveedor        @relation(fields: [proveedorId], references: [id])
-  sucursal         Sucursal?        @relation(fields: [sucursalId], references: [id])
+  facturaProveedor FacturaProveedor  @relation(fields: [facturaProveedorId], references: [id], onDelete: Cascade)
+  proveedor        Proveedor         @relation(fields: [proveedorId], references: [id])
+  sucursal         Sucursal?         @relation(fields: [sucursalId], references: [id])
   pagos            CuentaPagarPago[]
 
   @@index([estatus])
@@ -1156,15 +1156,15 @@ model CuentaPagar {
 }
 
 model CuentaPagarPago {
-  id        Int   @id @default(autoincrement())
-  cuentaId  Int   @map("cuenta_id")
-  fechaPago DateTime @map("fecha_pago") @db.Date
-  monto     Decimal  @db.Decimal(18, 2)
-  metodoPago TipoPago @default(TRANSFERENCIA) @map("metodo_pago")
-  referencia String?  @db.VarChar(100)
-  usuarioId  Int   @map("usuario_id")
-  observaciones String? @db.Text
-  createdAt  DateTime @default(now()) @map("created_at")
+  id            Int      @id @default(autoincrement())
+  cuentaId      Int      @map("cuenta_id")
+  fechaPago     DateTime @map("fecha_pago") @db.Date
+  monto         Decimal  @db.Decimal(18, 2)
+  metodoPago    TipoPago @default(TRANSFERENCIA) @map("metodo_pago")
+  referencia    String?  @db.VarChar(100)
+  usuarioId     Int      @map("usuario_id")
+  observaciones String?  @db.Text
+  createdAt     DateTime @default(now()) @map("created_at")
 
   cuenta  CuentaPagar @relation(fields: [cuentaId], references: [id], onDelete: Cascade)
   usuario Usuario     @relation(fields: [usuarioId], references: [id])
@@ -1175,18 +1175,18 @@ model CuentaPagarPago {
 // ==================== AUDITORÍA ====================
 
 model Auditorium {
-  id           Int   @id @default(autoincrement())
-  usuarioId    Int?  @map("usuario_id")
-  username     String?  @db.VarChar(50)
-  ipAddress    String?  @map("ip_address") @db.VarChar(45)
-  userAgent    String?  @db.Text @map("user_agent")
-  accion       String   @db.VarChar(50)
-  recursoTipo  String   @db.VarChar(50) @map("recurso_tipo")
-  recursoId    Int?  @map("recurso_id")
-  datosAnteriores Json? @map("datos_anteriores") @db.JsonB
-  datosNuevos  Json?    @map("datos_nuevos") @db.JsonB
-  nivel        String   @default("INFO") @db.VarChar(20)
-  createdAt    DateTime @default(now()) @map("created_at")
+  id              Int      @id @default(autoincrement())
+  usuarioId       Int?     @map("usuario_id")
+  username        String?  @db.VarChar(50)
+  ipAddress       String?  @map("ip_address") @db.VarChar(45)
+  userAgent       String?  @map("user_agent") @db.Text
+  accion          String   @db.VarChar(50)
+  recursoTipo     String   @map("recurso_tipo") @db.VarChar(50)
+  recursoId       Int?     @map("recurso_id")
+  datosAnteriores Json?    @map("datos_anteriores") @db.JsonB
+  datosNuevos     Json?    @map("datos_nuevos") @db.JsonB
+  nivel           String   @default("INFO") @db.VarChar(20)
+  createdAt       DateTime @default(now()) @map("created_at")
 
   usuario Usuario? @relation(fields: [usuarioId], references: [id])
 
@@ -1200,39 +1200,39 @@ model Auditorium {
 // ==================== CFDI 4.0 ====================
 
 model CfdiCatalogo {
-  id             Int   @id @default(autoincrement())
-  tipo           String   @db.VarChar(50)
-  codigo         String   @db.VarChar(10)
-  descripcion    String   @db.VarChar(500)
-  vigenciaDesde  DateTime? @map("vigencia_desde") @db.Date
-  vigenciaHasta  DateTime? @map("vigencia_hasta") @db.Date
-  createdAt      DateTime @default(now()) @map("created_at")
+  id            Int       @id @default(autoincrement())
+  tipo          String    @db.VarChar(50)
+  codigo        String    @db.VarChar(10)
+  descripcion   String    @db.VarChar(500)
+  vigenciaDesde DateTime? @map("vigencia_desde") @db.Date
+  vigenciaHasta DateTime? @map("vigencia_hasta") @db.Date
+  createdAt     DateTime  @default(now()) @map("created_at")
 
   @@unique([tipo, codigo])
   @@map("cfdi_catalogos")
 }
 
 model CfdiComplemento {
-  id               Int    @id @default(autoincrement())
-  ventaId          Int    @map("venta_id")
-  uuid             String    @unique @db.VarChar(36)
-  serie            String?   @db.VarChar(10)
-  folio            String?   @db.VarChar(20)
-  noCertificado    String?   @db.VarChar(20) @map("no_certificado")
-  fechaTimbrado    DateTime  @map("fecha_timbrado") @db.Timestamptz()
-  xmlTimbrado      String?   @db.Text @map("xml_timbrado")
-  cadenaOriginal   String?   @db.Text @map("cadena_original")
-  selloCfdi        String?   @db.Text @map("sello_cfdi")
-  selloSat         String?   @db.Text @map("sello_sat")
-  qrUrl            String?   @db.Text @map("qr_url")
-  estatus          String    @default("TIMBRADO") @db.VarChar(20)
-  motivoCancelacion String?  @db.VarChar(50) @map("motivo_cancelacion")
-  fechaCancelacion DateTime? @map("fecha_cancelacion") @db.Timestamptz()
-  uuidRelacionado  String?   @db.VarChar(36) @map("uuid_relacionado")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
+  id                Int       @id @default(autoincrement())
+  ventaId           Int       @map("venta_id")
+  uuid              String    @unique @db.VarChar(36)
+  serie             String?   @db.VarChar(10)
+  folio             String?   @db.VarChar(20)
+  noCertificado     String?   @map("no_certificado") @db.VarChar(20)
+  fechaTimbrado     DateTime  @map("fecha_timbrado") @db.Timestamptz()
+  xmlTimbrado       String?   @map("xml_timbrado") @db.Text
+  cadenaOriginal    String?   @map("cadena_original") @db.Text
+  selloCfdi         String?   @map("sello_cfdi") @db.Text
+  selloSat          String?   @map("sello_sat") @db.Text
+  qrUrl             String?   @map("qr_url") @db.Text
+  estatus           String    @default("TIMBRADO") @db.VarChar(20)
+  motivoCancelacion String?   @map("motivo_cancelacion") @db.VarChar(50)
+  fechaCancelacion  DateTime? @map("fecha_cancelacion") @db.Timestamptz()
+  uuidRelacionado   String?   @map("uuid_relacionado") @db.VarChar(36)
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
 
-  venta Venta @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  venta      Venta       @relation(fields: [ventaId], references: [id], onDelete: Cascade)
   cartaPorte CartaPorte?
 
   @@index([uuid])
@@ -1241,27 +1241,27 @@ model CfdiComplemento {
 }
 
 model CfdiConfiguracion {
-  id                  Int   @id @default(autoincrement())
-  rfcEmisor           String   @map("rfc_emisor") @db.VarChar(13)
-  razonSocialEmisor   String   @map("razon_social_emisor") @db.VarChar(255)
-  regimenFiscal       String   @map("regimen_fiscal") @db.VarChar(10)
-  codigoPostal        String   @map("codigo_postal") @db.VarChar(5)
-  pacNombre           String   @default("SWSCAP") @db.VarChar(50) @map("pac_nombre")
-  pacUrl              String?  @db.VarChar(255) @map("pac_url")
-  pacUsuario          String?  @db.VarChar(100) @map("pac_usuario")
-  pacPasswordEncrypted String? @db.VarChar(500) @map("pac_password_encrypted")
-  pacLlavePublica     String?  @db.Text @map("pac_llave_publica")
-  pacLlavePrivada     String?  @db.Text @map("pac_llave_privada")
-  certificadoPfx      Bytes?   @map("certificado_pfx")
-  certificadoNumero   String?  @db.VarChar(20) @map("certificado_numero")
+  id                       Int       @id @default(autoincrement())
+  rfcEmisor                String    @map("rfc_emisor") @db.VarChar(13)
+  razonSocialEmisor        String    @map("razon_social_emisor") @db.VarChar(255)
+  regimenFiscal            String    @map("regimen_fiscal") @db.VarChar(10)
+  codigoPostal             String    @map("codigo_postal") @db.VarChar(5)
+  pacNombre                String    @default("SWSCAP") @map("pac_nombre") @db.VarChar(50)
+  pacUrl                   String?   @map("pac_url") @db.VarChar(255)
+  pacUsuario               String?   @map("pac_usuario") @db.VarChar(100)
+  pacPasswordEncrypted     String?   @map("pac_password_encrypted") @db.VarChar(500)
+  pacLlavePublica          String?   @map("pac_llave_publica") @db.Text
+  pacLlavePrivada          String?   @map("pac_llave_privada") @db.Text
+  certificadoPfx           Bytes?    @map("certificado_pfx")
+  certificadoNumero        String?   @map("certificado_numero") @db.VarChar(20)
   certificadoVigenciaDesde DateTime? @map("certificado_vigencia_desde") @db.Date
   certificadoVigenciaHasta DateTime? @map("certificado_vigencia_hasta") @db.Date
-  serieFactura        String   @default("F") @db.VarChar(10) @map("serie_factura")
-  folioActual         Int      @default(1) @map("folio_actual")
-  ambiente            String   @default("PRUEBAS") @db.VarChar(10)
-  activo              Boolean  @default(true)
-  createdAt           DateTime @default(now()) @map("created_at")
-  updatedAt           DateTime @updatedAt @map("updated_at")
+  serieFactura             String    @default("F") @map("serie_factura") @db.VarChar(10)
+  folioActual              Int       @default(1) @map("folio_actual")
+  ambiente                 String    @default("PRUEBAS") @db.VarChar(10)
+  activo                   Boolean   @default(true)
+  createdAt                DateTime  @default(now()) @map("created_at")
+  updatedAt                DateTime  @updatedAt @map("updated_at")
 
   @@map("cfdi_configuracion")
 }
@@ -1269,41 +1269,41 @@ model CfdiConfiguracion {
 // ==================== COMISIONES ====================
 
 model ComisionesConfig {
-  id               Int    @id @default(autoincrement())
-  vendedorId       Int    @map("vendedor_id")
-  tipoCalculo      String    @default("PORCENTAJE_UTILIDAD") @db.VarChar(30) @map("tipo_calculo")
-  valorConfig      Decimal   @default(0) @db.Decimal(10, 4) @map("valor_config")
-  aplicaCategoriaId Int?  @map("aplica_categoria_id")
-  aplicaProductoId Int?   @map("aplica_producto_id")
-  porcentajeComision Decimal @default(0) @db.Decimal(5, 2) @map("porcentaje_comision")
-  montoMinimoVenta Decimal?  @default(0) @db.Decimal(18, 2) @map("monto_minimo_venta")
-  metaMensual      Decimal?  @default(0) @db.Decimal(18, 2) @map("meta_mensual")
-  bonoMeta         Decimal?  @default(0) @db.Decimal(5, 2) @map("bono_meta")
-  activo           Boolean   @default(true)
-  vigenciaDesde    DateTime  @map("vigencia_desde") @db.Date
-  vigenciaHasta    DateTime? @map("vigencia_hasta") @db.Date
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
+  id                 Int       @id @default(autoincrement())
+  vendedorId         Int       @map("vendedor_id")
+  tipoCalculo        String    @default("PORCENTAJE_UTILIDAD") @map("tipo_calculo") @db.VarChar(30)
+  valorConfig        Decimal   @default(0) @map("valor_config") @db.Decimal(10, 4)
+  aplicaCategoriaId  Int?      @map("aplica_categoria_id")
+  aplicaProductoId   Int?      @map("aplica_producto_id")
+  porcentajeComision Decimal   @default(0) @map("porcentaje_comision") @db.Decimal(5, 2)
+  montoMinimoVenta   Decimal?  @default(0) @map("monto_minimo_venta") @db.Decimal(18, 2)
+  metaMensual        Decimal?  @default(0) @map("meta_mensual") @db.Decimal(18, 2)
+  bonoMeta           Decimal?  @default(0) @map("bono_meta") @db.Decimal(5, 2)
+  activo             Boolean   @default(true)
+  vigenciaDesde      DateTime  @map("vigencia_desde") @db.Date
+  vigenciaHasta      DateTime? @map("vigencia_hasta") @db.Date
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
 
-  vendedor      Usuario    @relation(fields: [vendedorId], references: [id], onDelete: Cascade)
+  vendedor        Usuario    @relation(fields: [vendedorId], references: [id], onDelete: Cascade)
   aplicaCategoria Categoria? @relation(fields: [aplicaCategoriaId], references: [id])
-  aplicaProducto Producto?  @relation(fields: [aplicaProductoId], references: [id])
+  aplicaProducto  Producto?  @relation(fields: [aplicaProductoId], references: [id])
 
   @@map("comisiones_config")
 }
 
 model ComisionCalculada {
-  id              Int   @id @default(autoincrement())
-  ventaId         Int   @map("venta_id")
-  vendedorId      Int   @map("vendedor_id")
-  ventaTotal      Decimal  @default(0) @db.Decimal(18, 2) @map("venta_total")
-  utilidadVenta   Decimal  @default(0) @db.Decimal(18, 2) @map("utilidad_venta")
-  baseCalculo     Decimal  @default(0) @db.Decimal(18, 2) @map("base_calculo")
-  porcentajeAplicado Decimal @default(0) @db.Decimal(5, 2) @map("porcentaje_aplicado")
-  montoComision   Decimal  @default(0) @db.Decimal(18, 2) @map("monto_comision")
-  estatus         String   @default("PENDIENTE") @db.VarChar(20)
-  fechaPago       DateTime? @map("fecha_pago") @db.Timestamptz()
-  createdAt       DateTime @default(now()) @map("created_at")
+  id                 Int       @id @default(autoincrement())
+  ventaId            Int       @map("venta_id")
+  vendedorId         Int       @map("vendedor_id")
+  ventaTotal         Decimal   @default(0) @map("venta_total") @db.Decimal(18, 2)
+  utilidadVenta      Decimal   @default(0) @map("utilidad_venta") @db.Decimal(18, 2)
+  baseCalculo        Decimal   @default(0) @map("base_calculo") @db.Decimal(18, 2)
+  porcentajeAplicado Decimal   @default(0) @map("porcentaje_aplicado") @db.Decimal(5, 2)
+  montoComision      Decimal   @default(0) @map("monto_comision") @db.Decimal(18, 2)
+  estatus            String    @default("PENDIENTE") @db.VarChar(20)
+  fechaPago          DateTime? @map("fecha_pago") @db.Timestamptz()
+  createdAt          DateTime  @default(now()) @map("created_at")
 
   venta    Venta   @relation(fields: [ventaId], references: [id], onDelete: Cascade)
   vendedor Usuario @relation(fields: [vendedorId], references: [id])
@@ -1312,21 +1312,21 @@ model ComisionCalculada {
 }
 
 model ComisionesPago {
-  id             Int    @id @default(autoincrement())
-  vendedorId     Int    @map("vendedor_id")
-  periodoInicio  DateTime  @map("periodo_inicio") @db.Date
-  periodoFin     DateTime  @map("periodo_fin") @db.Date
-  montoTotal     Decimal   @default(0) @db.Decimal(18, 2) @map("monto_total")
-  estatus        String    @default("PENDIENTE") @db.VarChar(20)
-  autorizadoPor  Int?   @map("autorizado_por")
-  fechaPago      DateTime? @map("fecha_pago") @db.Timestamptz()
-  comprobantePago String?  @db.Text @map("comprobante_pago")
-  observaciones  String?   @db.Text
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
+  id              Int       @id @default(autoincrement())
+  vendedorId      Int       @map("vendedor_id")
+  periodoInicio   DateTime  @map("periodo_inicio") @db.Date
+  periodoFin      DateTime  @map("periodo_fin") @db.Date
+  montoTotal      Decimal   @default(0) @map("monto_total") @db.Decimal(18, 2)
+  estatus         String    @default("PENDIENTE") @db.VarChar(20)
+  autorizadoPor   Int?      @map("autorizado_por")
+  fechaPago       DateTime? @map("fecha_pago") @db.Timestamptz()
+  comprobantePago String?   @map("comprobante_pago") @db.Text
+  observaciones   String?   @db.Text
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
 
-  vendedor     Usuario  @relation("VendedorComision", fields: [vendedorId], references: [id])
-  autorizador  Usuario? @relation("AutorizadorComision", fields: [autorizadoPor], references: [id])
+  vendedor    Usuario  @relation("VendedorComision", fields: [vendedorId], references: [id])
+  autorizador Usuario? @relation("AutorizadorComision", fields: [autorizadoPor], references: [id])
 
   @@map("comisiones_pagos")
 }
@@ -1334,39 +1334,39 @@ model ComisionesPago {
 // ==================== PROMOCIONES ====================
 
 model Promocion {
-  id                  Int   @id @default(autoincrement())
-  codigo              String   @unique @db.VarChar(30)
-  nombre              String   @db.VarChar(200)
-  descripcion         String?  @db.Text
-  tipoPromocion       String   @db.VarChar(30) @map("tipo_promocion")
-  valorDescuento      Decimal  @default(0) @db.Decimal(10, 2) @map("valor_descuento")
-  tipoDescuento       String   @default("PORCENTAJE") @db.VarChar(10) @map("tipo_descuento")
-  cantidadMinima      Decimal? @default(0) @db.Decimal(18, 2) @map("cantidad_minima")
-  montoMinimoCompra   Decimal? @default(0) @db.Decimal(18, 2) @map("monto_minimo_compra")
-  aplicaTodosProductos Boolean @default(true) @map("aplica_todos_productos")
-  aplicaTodosClientes Boolean  @default(true) @map("aplica_todos_clientes")
-  prioridad           Int      @default(0)
-  usoMaximoPorCliente Int?     @default(0) @map("uso_maximo_por_cliente")
-  usoMaximoTotal      Int?     @default(0) @map("uso_maximo_total")
-  usosActuales        Int      @default(0) @map("usos_actuales")
-  fechaInicio         DateTime @map("fecha_inicio") @db.Timestamptz()
-  fechaFin            DateTime? @map("fecha_fin") @db.Timestamptz()
-  activo              Boolean  @default(true)
-  createdAt           DateTime @default(now()) @map("created_at")
-  updatedAt           DateTime @updatedAt @map("updated_at")
+  id                   Int       @id @default(autoincrement())
+  codigo               String    @unique @db.VarChar(30)
+  nombre               String    @db.VarChar(200)
+  descripcion          String?   @db.Text
+  tipoPromocion        String    @map("tipo_promocion") @db.VarChar(30)
+  valorDescuento       Decimal   @default(0) @map("valor_descuento") @db.Decimal(10, 2)
+  tipoDescuento        String    @default("PORCENTAJE") @map("tipo_descuento") @db.VarChar(10)
+  cantidadMinima       Decimal?  @default(0) @map("cantidad_minima") @db.Decimal(18, 2)
+  montoMinimoCompra    Decimal?  @default(0) @map("monto_minimo_compra") @db.Decimal(18, 2)
+  aplicaTodosProductos Boolean   @default(true) @map("aplica_todos_productos")
+  aplicaTodosClientes  Boolean   @default(true) @map("aplica_todos_clientes")
+  prioridad            Int       @default(0)
+  usoMaximoPorCliente  Int?      @default(0) @map("uso_maximo_por_cliente")
+  usoMaximoTotal       Int?      @default(0) @map("uso_maximo_total")
+  usosActuales         Int       @default(0) @map("usos_actuales")
+  fechaInicio          DateTime  @map("fecha_inicio") @db.Timestamptz()
+  fechaFin             DateTime? @map("fecha_fin") @db.Timestamptz()
+  activo               Boolean   @default(true)
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
 
-  productos   PromocionProducto[]
-  clientes    PromocionCliente[]
-  paquetes    PromocionPaquete[]
+  productos PromocionProducto[]
+  clientes  PromocionCliente[]
+  paquetes  PromocionPaquete[]
 
   @@map("promociones")
 }
 
 model PromocionProducto {
-  id                 Int  @id @default(autoincrement())
-  promocionId        Int  @map("promocion_id")
-  productoId         Int  @map("producto_id")
-  descuentoAdicional Decimal? @default(0) @db.Decimal(10, 2) @map("descuento_adicional")
+  id                 Int      @id @default(autoincrement())
+  promocionId        Int      @map("promocion_id")
+  productoId         Int      @map("producto_id")
+  descuentoAdicional Decimal? @default(0) @map("descuento_adicional") @db.Decimal(10, 2)
   createdAt          DateTime @default(now()) @map("created_at")
 
   promocion Promocion @relation(fields: [promocionId], references: [id], onDelete: Cascade)
@@ -1377,11 +1377,11 @@ model PromocionProducto {
 }
 
 model PromocionCliente {
-  id                Int   @id @default(autoincrement())
-  promocionId       Int   @map("promocion_id")
-  clienteId         Int   @map("cliente_id")
-  precioEspecial    Decimal? @db.Decimal(18, 4) @map("precio_especial")
-  descuentoEspecial Decimal? @db.Decimal(5, 2) @map("descuento_especial")
+  id                Int      @id @default(autoincrement())
+  promocionId       Int      @map("promocion_id")
+  clienteId         Int      @map("cliente_id")
+  precioEspecial    Decimal? @map("precio_especial") @db.Decimal(18, 4)
+  descuentoEspecial Decimal? @map("descuento_especial") @db.Decimal(5, 2)
   createdAt         DateTime @default(now()) @map("created_at")
 
   promocion Promocion @relation(fields: [promocionId], references: [id], onDelete: Cascade)
@@ -1392,10 +1392,10 @@ model PromocionCliente {
 }
 
 model PromocionPaquete {
-  id          Int  @id @default(autoincrement())
-  promocionId Int  @map("promocion_id")
-  productoId  Int  @map("producto_id")
-  cantidad    Decimal @default(1) @db.Decimal(18, 4)
+  id          Int      @id @default(autoincrement())
+  promocionId Int      @map("promocion_id")
+  productoId  Int      @map("producto_id")
+  cantidad    Decimal  @default(1) @db.Decimal(18, 4)
   createdAt   DateTime @default(now()) @map("created_at")
 
   promocion Promocion @relation(fields: [promocionId], references: [id], onDelete: Cascade)
@@ -1405,31 +1405,31 @@ model PromocionPaquete {
 }
 
 model ConfiguracionGeneral {
-  id             Int   @id @default(autoincrement())
-  empresaNombre  String   @db.VarChar(200) @map("empresa_nombre")
-  empresaRfc     String   @db.VarChar(20) @map("empresa_rfc")
-  empresaDireccion String? @db.Text @map("empresa_direccion")
-  empresaTelefono String? @db.VarChar(20) @map("empresa_telefono")
-  empresaEmail   String?  @db.VarChar(100) @map("empresa_email")
-  ivaPorcentaje  Decimal  @default(16) @db.Decimal(5, 2) @map("iva_porcentaje")
-  moneda         String   @default("MXN") @db.VarChar(10)
-  logoUrl        String?  @map("logo_url")
+  id                 Int      @id @default(autoincrement())
+  empresaNombre      String   @map("empresa_nombre") @db.VarChar(200)
+  empresaRfc         String   @map("empresa_rfc") @db.VarChar(20)
+  empresaDireccion   String?  @map("empresa_direccion") @db.Text
+  empresaTelefono    String?  @map("empresa_telefono") @db.VarChar(20)
+  empresaEmail       String?  @map("empresa_email") @db.VarChar(100)
+  ivaPorcentaje      Decimal  @default(16) @map("iva_porcentaje") @db.Decimal(5, 2)
+  moneda             String   @default("MXN") @db.VarChar(10)
+  logoUrl            String?  @map("logo_url")
   // Margen mínimo general (%). 0 = no vender abajo del costo sin autorización.
-  margenMinimo   Decimal  @default(0) @db.Decimal(5, 2) @map("margen_minimo")
+  margenMinimo       Decimal  @default(0) @map("margen_minimo") @db.Decimal(5, 2)
   // Efectivo máximo en caja antes de avisar que hay que hacer un retiro. Null = sin límite.
-  limiteEfectivoCaja Decimal? @db.Decimal(18, 2) @map("limite_efectivo_caja")
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  limiteEfectivoCaja Decimal? @map("limite_efectivo_caja") @db.Decimal(18, 2)
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
 
   @@map("configuracion_general")
 }
 
 model Cotizacion {
-  id              Int   @id @default(autoincrement())
+  id              Int      @id @default(autoincrement())
   folio           String   @unique @db.VarChar(30)
-  clienteId       Int   @map("cliente_id")
-  sucursalId      Int   @map("sucursal_id")
-  usuarioId       Int   @map("usuario_id")
+  clienteId       Int      @map("cliente_id")
+  sucursalId      Int      @map("sucursal_id")
+  usuarioId       Int      @map("usuario_id")
   fechaCotizacion DateTime @default(now()) @map("fecha_cotizacion") @db.Date
   validezDias     Int      @default(7) @map("validez_dias")
   estatus         String   @default("ACTIVA") @db.VarChar(20)
@@ -1440,9 +1440,9 @@ model Cotizacion {
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
 
-  cliente  Cliente  @relation(fields: [clienteId], references: [id])
-  sucursal Sucursal @relation(fields: [sucursalId], references: [id])
-  usuario  Usuario         @relation(fields: [usuarioId], references: [id])
+  cliente  Cliente             @relation(fields: [clienteId], references: [id])
+  sucursal Sucursal            @relation(fields: [sucursalId], references: [id])
+  usuario  Usuario             @relation(fields: [usuarioId], references: [id])
   detalles CotizacionDetalle[]
   ventas   Venta[]
 
@@ -1453,11 +1453,11 @@ model Cotizacion {
 }
 
 model CotizacionDetalle {
-  id             Int   @id @default(autoincrement())
-  cotizacionId   Int   @map("cotizacion_id")
-  productoId     Int   @map("producto_id")
+  id             Int     @id @default(autoincrement())
+  cotizacionId   Int     @map("cotizacion_id")
+  productoId     Int     @map("producto_id")
   cantidad       Decimal @default(1) @db.Decimal(18, 4)
-  precioUnitario Decimal @default(0) @db.Decimal(18, 4) @map("precio_unitario")
+  precioUnitario Decimal @default(0) @map("precio_unitario") @db.Decimal(18, 4)
   descuento      Decimal @default(0) @db.Decimal(18, 2)
   subtotal       Decimal @default(0) @db.Decimal(18, 2)
   iva            Decimal @default(0) @db.Decimal(18, 2)
@@ -1470,23 +1470,26 @@ model CotizacionDetalle {
 }
 
 model Devolucion {
-  id             Int   @id @default(autoincrement())
-  folio          String   @unique @db.VarChar(30)
-  ventaId        Int   @map("venta_id")
-  usuarioId      Int   @map("usuario_id")
+  id              Int      @id @default(autoincrement())
+  folio           String   @unique @db.VarChar(30)
+  ventaId         Int      @map("venta_id")
+  usuarioId       Int      @map("usuario_id")
   fechaDevolucion DateTime @default(now()) @map("fecha_devolucion") @db.Date
-  motivo         String   @db.Text
-  motivoId       Int?     @map("motivo_id")
-  tipoDevolucion String   @default("DEVOLUCION") @db.VarChar(30) @map("tipo_devolucion")
-  estatus        String   @default("COMPLETADA") @db.VarChar(20)
-  subtotal       Decimal  @default(0) @db.Decimal(18, 2)
-  iva            Decimal  @default(0) @db.Decimal(18, 2)
-  total          Decimal  @default(0) @db.Decimal(18, 2)
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  motivo          String   @db.Text
+  motivoId        Int?     @map("motivo_id")
+  tipoDevolucion  String   @default("DEVOLUCION") @map("tipo_devolucion") @db.VarChar(30)
+  estatus         String   @default("COMPLETADA") @db.VarChar(20)
+  subtotal        Decimal  @default(0) @db.Decimal(18, 2)
+  iva             Decimal  @default(0) @db.Decimal(18, 2)
+  total           Decimal  @default(0) @db.Decimal(18, 2)
+  // Venta a crédito: lo que se descontó del saldo del cliente; el resto se le regresó.
+  aplicadoCredito Decimal  @default(0) @map("aplicado_credito") @db.Decimal(18, 2)
+  reembolso       Decimal  @default(0) @db.Decimal(18, 2)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
 
-  venta   Venta   @relation(fields: [ventaId], references: [id])
-  usuario Usuario @relation(fields: [usuarioId], references: [id])
+  venta    Venta               @relation(fields: [ventaId], references: [id])
+  usuario  Usuario             @relation(fields: [usuarioId], references: [id])
   detalles DevolucionDetalle[]
 
   @@index([estatus])
@@ -1496,19 +1499,19 @@ model Devolucion {
 }
 
 model DevolucionDetalle {
-  id             Int   @id @default(autoincrement())
-  devolucionId   Int   @map("devolucion_id")
-  ventaDetalleId Int   @map("venta_detalle_id")
-  productoId     Int   @map("producto_id")
+  id             Int     @id @default(autoincrement())
+  devolucionId   Int     @map("devolucion_id")
+  ventaDetalleId Int     @map("venta_detalle_id")
+  productoId     Int     @map("producto_id")
   cantidad       Decimal @default(0) @db.Decimal(18, 4)
-  precioUnitario Decimal @default(0) @db.Decimal(18, 4) @map("precio_unitario")
+  precioUnitario Decimal @default(0) @map("precio_unitario") @db.Decimal(18, 4)
   subtotal       Decimal @default(0) @db.Decimal(18, 2)
   iva            Decimal @default(0) @db.Decimal(18, 2)
   total          Decimal @default(0) @db.Decimal(18, 2)
 
-  devolucion  Devolucion  @relation(fields: [devolucionId], references: [id], onDelete: Cascade)
+  devolucion   Devolucion   @relation(fields: [devolucionId], references: [id], onDelete: Cascade)
   ventaDetalle VentaDetalle @relation(fields: [ventaDetalleId], references: [id])
-  producto    Producto    @relation(fields: [productoId], references: [id])
+  producto     Producto     @relation(fields: [productoId], references: [id])
 
   @@map("devoluciones_detalles")
 }
@@ -1518,14 +1521,14 @@ model DevolucionDetalle {
 // ──────────────────────────────────────────
 
 model CartaPorte {
-  id              Int      @id @default(autoincrement())
-  cfdiId          Int      @unique @map("cfdi_id")
-  version         String   @default("3.0") @db.VarChar(5)
-  transpInternac  String   @default("No") @db.VarChar(5)
-  totalDistRec    Decimal  @default(0) @db.Decimal(10, 2) @map("total_dist_rec")
-  createdAt       DateTime @default(now()) @map("created_at")
+  id             Int      @id @default(autoincrement())
+  cfdiId         Int      @unique @map("cfdi_id")
+  version        String   @default("3.0") @db.VarChar(5)
+  transpInternac String   @default("No") @db.VarChar(5)
+  totalDistRec   Decimal  @default(0) @map("total_dist_rec") @db.Decimal(10, 2)
+  createdAt      DateTime @default(now()) @map("created_at")
 
-  cfdi       CfdiComplemento  @relation(fields: [cfdiId], references: [id], onDelete: Cascade)
+  cfdi        CfdiComplemento       @relation(fields: [cfdiId], references: [id], onDelete: Cascade)
   ubicaciones CartaPorteUbicacion[]
   mercancias  CartaPorteMercancia[]
   vehiculo    CartaPorteVehiculo?
@@ -1534,20 +1537,20 @@ model CartaPorte {
 }
 
 model CartaPorteUbicacion {
-  id                Int     @id @default(autoincrement())
-  cartaPorteId      Int     @map("carta_porte_id")
-  tipoUbicacion     String  @db.VarChar(10) @map("tipo_ubicacion")
-  rfcremite          String? @db.VarChar(20)
-  nombreRemite       String? @db.VarChar(200) @map("nombre_remite")
-  calle              String? @db.VarChar(200)
-  colonia            String? @db.VarChar(100)
-  municipio          String? @db.VarChar(100)
-  estado             String  @db.VarChar(30)
-  pais               String  @default("MEX") @db.VarChar(5)
-  cp                 String  @db.VarChar(10)
+  id                 Int       @id @default(autoincrement())
+  cartaPorteId       Int       @map("carta_porte_id")
+  tipoUbicacion      String    @map("tipo_ubicacion") @db.VarChar(10)
+  rfcremite          String?   @db.VarChar(20)
+  nombreRemite       String?   @map("nombre_remite") @db.VarChar(200)
+  calle              String?   @db.VarChar(200)
+  colonia            String?   @db.VarChar(100)
+  municipio          String?   @db.VarChar(100)
+  estado             String    @db.VarChar(30)
+  pais               String    @default("MEX") @db.VarChar(5)
+  cp                 String    @db.VarChar(10)
   fechaHoraSalida    DateTime? @map("fecha_hora_salida")
   fechaHoraLlegada   DateTime? @map("fecha_hora_llegada")
-  distanciaRecorrida Decimal? @default(0) @db.Decimal(10, 2) @map("distancia_recorrida")
+  distanciaRecorrida Decimal?  @default(0) @map("distancia_recorrida") @db.Decimal(10, 2)
 
   cartaPorte CartaPorte @relation(fields: [cartaPorteId], references: [id], onDelete: Cascade)
 
@@ -1561,9 +1564,9 @@ model CartaPorteMercancia {
   descripcion       String  @db.VarChar(300)
   cantidad          Decimal @default(0) @db.Decimal(18, 4)
   unidad            String  @default("H87") @db.VarChar(10)
-  pesoKg            Decimal @default(0) @db.Decimal(10, 3) @map("peso_kg")
-  valorMercancia    Decimal @default(0) @db.Decimal(18, 2) @map("valor_mercancia")
-  materialPeligroso String? @default("No") @db.VarChar(5) @map("material_peligroso")
+  pesoKg            Decimal @default(0) @map("peso_kg") @db.Decimal(10, 3)
+  valorMercancia    Decimal @default(0) @map("valor_mercancia") @db.Decimal(18, 2)
+  materialPeligroso String? @default("No") @map("material_peligroso") @db.VarChar(5)
   embalaje          String? @default("Caja") @db.VarChar(20)
 
   cartaPorte CartaPorte @relation(fields: [cartaPorteId], references: [id], onDelete: Cascade)
@@ -1573,15 +1576,15 @@ model CartaPorteMercancia {
 }
 
 model CartaPorteVehiculo {
-  id              Int     @id @default(autoincrement())
-  cartaPorteId    Int     @unique @map("carta_porte_id")
-  placa           String  @db.VarChar(20)
-  rfcTransportista String? @db.VarChar(20) @map("rfc_transportista")
-  nombreTransportista String? @db.VarChar(200) @map("nombre_transportista")
-  rfcConductor    String? @db.VarChar(20) @map("rfc_conductor")
-  nombreConductor String? @db.VarChar(200) @map("nombre_conductor")
-  seguroPoliza    String? @db.VarChar(50) @map("seguro_poliza")
-  seguroAseguradora String? @db.VarChar(100) @map("seguro_aseguradora")
+  id                  Int     @id @default(autoincrement())
+  cartaPorteId        Int     @unique @map("carta_porte_id")
+  placa               String  @db.VarChar(20)
+  rfcTransportista    String? @map("rfc_transportista") @db.VarChar(20)
+  nombreTransportista String? @map("nombre_transportista") @db.VarChar(200)
+  rfcConductor        String? @map("rfc_conductor") @db.VarChar(20)
+  nombreConductor     String? @map("nombre_conductor") @db.VarChar(200)
+  seguroPoliza        String? @map("seguro_poliza") @db.VarChar(50)
+  seguroAseguradora   String? @map("seguro_aseguradora") @db.VarChar(100)
 
   cartaPorte CartaPorte @relation(fields: [cartaPorteId], references: [id], onDelete: Cascade)
 
@@ -1627,22 +1630,27 @@ enum EstatusPoliza {
 }
 
 model CuentaContable {
-  id          Int       @id @default(autoincrement())
-  codigo      String    @unique @db.VarChar(20)
-  nombre      String    @db.VarChar(150)
-  tipo        TipoCuentaContable
-  naturaleza  NaturalezaCuenta
-  nivel       Int       @default(1)
-  cuentaPadreId Int?    @map("cuenta_padre_id")
-  esDetalle   Boolean   @default(false) @map("es_detalle")
-  activo      Boolean   @default(true)
-  saldoInicial Decimal  @default(0) @db.Decimal(18, 2) @map("saldo_inicial")
+  id            Int                @id @default(autoincrement())
+  codigo        String             @unique @db.VarChar(20)
+  nombre        String             @db.VarChar(150)
+  tipo          TipoCuentaContable
+  naturaleza    NaturalezaCuenta
+  nivel         Int                @default(1)
+  cuentaPadreId Int?               @map("cuenta_padre_id")
+  esDetalle     Boolean            @default(false) @map("es_detalle")
+  activo        Boolean            @default(true)
+  saldoInicial  Decimal            @default(0) @map("saldo_inicial") @db.Decimal(18, 2)
+  // Código agrupador del SAT (Anexo 24) para la contabilidad electrónica. Ver ADR-013.
+  codigoSat     String?            @map("codigo_sat") @db.VarChar(10)
 
-  padre  CuentaContable?  @relation("CuentaHijos", fields: [cuentaPadreId], references: [id])
-  hijos  CuentaContable[] @relation("CuentaHijos")
+  padre                CuentaContable?      @relation("CuentaHijos", fields: [cuentaPadreId], references: [id])
+  roles                CuentaRol[]
+  cuentasBancarias     CuentaBancaria[]
+  movimientosBancarios MovimientoBancario[]
+  hijos                CuentaContable[]     @relation("CuentaHijos")
 
-  movimientos MovimientoPoliza[]
-  saldos      SaldoCuenta[]
+  movimientos       MovimientoPoliza[]
+  saldos            SaldoCuenta[]
   presupuestoLineas PresupuestoLinea[]
 
   @@index([tipo])
@@ -1651,12 +1659,12 @@ model CuentaContable {
 }
 
 model PeriodoContable {
-  id          Int      @id @default(autoincrement())
+  id          Int                    @id @default(autoincrement())
   ejercicio   Int
   mes         Int
-  nombre      String   @db.VarChar(100)
-  fechaInicio DateTime @map("fecha_inicio")
-  fechaFin    DateTime @map("fecha_fin")
+  nombre      String                 @db.VarChar(100)
+  fechaInicio DateTime               @map("fecha_inicio")
+  fechaFin    DateTime               @map("fecha_fin")
   estatus     EstatusPeriodoContable @default(ABIERTO)
 
   polizas Poliza[]
@@ -1667,9 +1675,9 @@ model PeriodoContable {
 }
 
 model TipoPoliza {
-  id     Int    @id @default(autoincrement())
-  codigo String @unique @db.VarChar(10)
-  nombre String @db.VarChar(100)
+  id      Int    @id @default(autoincrement())
+  codigo  String @unique @db.VarChar(10)
+  nombre  String @db.VarChar(100)
   prefijo String @db.VarChar(5)
 
   polizas Poliza[]
@@ -1678,43 +1686,53 @@ model TipoPoliza {
 }
 
 model Poliza {
-  id          Int      @id @default(autoincrement())
-  folio       String   @unique @db.VarChar(30)
-  fecha       DateTime
-  concepto    String   @db.VarChar(500)
-  tipoPolizaId Int     @map("tipo_poliza_id")
-  periodoId   Int      @map("periodo_id")
-  usuarioId   Int      @map("usuario_id")
-  sucursalId  Int?     @map("sucursal_id")
-  estatus     EstatusPoliza @default(BORRADOR)
-  totalDebe   Decimal  @default(0) @db.Decimal(18, 2) @map("total_debe")
-  totalHaber  Decimal  @default(0) @db.Decimal(18, 2) @map("total_haber")
-  createdAt   DateTime @default(now()) @map("created_at")
+  id           Int           @id @default(autoincrement())
+  folio        String        @unique @db.VarChar(30)
+  fecha        DateTime
+  concepto     String        @db.VarChar(500)
+  tipoPolizaId Int           @map("tipo_poliza_id")
+  periodoId    Int           @map("periodo_id")
+  usuarioId    Int           @map("usuario_id")
+  sucursalId   Int?          @map("sucursal_id")
+  estatus      EstatusPoliza @default(BORRADOR)
+  totalDebe    Decimal       @default(0) @map("total_debe") @db.Decimal(18, 2)
+  totalHaber   Decimal       @default(0) @map("total_haber") @db.Decimal(18, 2)
+  // Póliza automática: de qué documento salió (VENTA, ABONO_CXC, COSTO_DIA, ...). Null = manual.
+  origenTipo   String?       @map("origen_tipo") @db.VarChar(20)
+  origenId     Int?          @map("origen_id")
+  // Anulada en un periodo cerrado: sigue APLICADA ahí y su reversa va al periodo abierto.
+  anuladaAt    DateTime?     @map("anulada_at") @db.Timestamptz()
+  createdAt    DateTime      @default(now()) @map("created_at")
 
-  tipoPoliza TipoPoliza         @relation(fields: [tipoPolizaId], references: [id])
-  periodo    PeriodoContable    @relation(fields: [periodoId], references: [id])
-  usuario    Usuario            @relation(fields: [usuarioId], references: [id])
-  sucursal   Sucursal?          @relation(fields: [sucursalId], references: [id])
+  tipoPoliza  TipoPoliza         @relation(fields: [tipoPolizaId], references: [id])
+  periodo     PeriodoContable    @relation(fields: [periodoId], references: [id])
+  usuario     Usuario            @relation(fields: [usuarioId], references: [id])
+  sucursal    Sucursal?          @relation(fields: [sucursalId], references: [id])
   movimientos MovimientoPoliza[]
 
   @@index([fecha])
   @@index([estatus])
   @@index([periodoId])
+  @@index([origenTipo, origenId])
   @@map("polizas")
 }
 
 model MovimientoPoliza {
-  id          Int     @id @default(autoincrement())
-  polizaId    Int     @map("poliza_id")
-  cuentaId    Int     @map("cuenta_id")
-  descripcion String? @db.VarChar(300)
-  debe        Decimal @default(0) @db.Decimal(18, 2)
-  haber       Decimal @default(0) @db.Decimal(18, 2)
-  referencia  String? @db.VarChar(100)
-  referenciaId Int?   @map("referencia_id")
+  id           Int      @id @default(autoincrement())
+  polizaId     Int      @map("poliza_id")
+  cuentaId     Int      @map("cuenta_id")
+  descripcion  String?  @db.VarChar(300)
+  debe         Decimal  @default(0) @db.Decimal(18, 2)
+  haber        Decimal  @default(0) @db.Decimal(18, 2)
+  referencia   String?  @db.VarChar(100)
+  referenciaId Int?     @map("referencia_id")
+  // CFDI que respalda la transacción (nodo CompNal del XML de pólizas).
+  uuidCfdi     String?  @map("uuid_cfdi") @db.VarChar(36)
+  rfcCfdi      String?  @map("rfc_cfdi") @db.VarChar(13)
+  montoCfdi    Decimal? @map("monto_cfdi") @db.Decimal(18, 2)
 
-  poliza  Poliza         @relation(fields: [polizaId], references: [id], onDelete: Cascade)
-  cuenta  CuentaContable @relation(fields: [cuentaId], references: [id])
+  poliza Poliza         @relation(fields: [polizaId], references: [id], onDelete: Cascade)
+  cuenta CuentaContable @relation(fields: [cuentaId], references: [id])
 
   @@index([cuentaId])
   @@index([referencia, referenciaId])
@@ -1726,32 +1744,32 @@ model MovimientoPoliza {
 // ──────────────────────────────────────────
 
 model CentroCosto {
-  id          Int    @id @default(autoincrement())
-  codigo      String @unique @db.VarChar(10)
-  nombre      String @db.VarChar(150)
-  sucursalId  Int?   @map("sucursal_id")
-  activo      Boolean @default(true)
+  id         Int     @id @default(autoincrement())
+  codigo     String  @unique @db.VarChar(10)
+  nombre     String  @db.VarChar(150)
+  sucursalId Int?    @map("sucursal_id")
+  activo     Boolean @default(true)
 
-  sucursal       Sucursal?       @relation(fields: [sucursalId], references: [id])
-  presupuestos   Presupuesto[]   @relation("PresupuestoCC")
+  sucursal     Sucursal?     @relation(fields: [sucursalId], references: [id])
+  presupuestos Presupuesto[] @relation("PresupuestoCC")
 
   @@map("centros_costo")
 }
 
 model Presupuesto {
-  id              Int      @id @default(autoincrement())
-  centroCostoId   Int      @map("centro_costo_id")
-  nombre          String   @db.VarChar(200)
-  ejercicio       Int
-  mes             Int
-  responsableId   Int      @map("responsable_id")
-  estatus         EstatusGeneral @default(ACTIVO)
-  totalPresupuesto Decimal  @default(0) @db.Decimal(18, 2) @map("total_presupuesto")
-  totalEjecutado  Decimal  @default(0) @db.Decimal(18, 2) @map("total_ejecutado")
-  createdAt       DateTime @default(now()) @map("created_at")
+  id               Int            @id @default(autoincrement())
+  centroCostoId    Int            @map("centro_costo_id")
+  nombre           String         @db.VarChar(200)
+  ejercicio        Int
+  mes              Int
+  responsableId    Int            @map("responsable_id")
+  estatus          EstatusGeneral @default(ACTIVO)
+  totalPresupuesto Decimal        @default(0) @map("total_presupuesto") @db.Decimal(18, 2)
+  totalEjecutado   Decimal        @default(0) @map("total_ejecutado") @db.Decimal(18, 2)
+  createdAt        DateTime       @default(now()) @map("created_at")
 
-  centroCosto CentroCosto @relation("PresupuestoCC", fields: [centroCostoId], references: [id])
-  responsable Usuario     @relation("PresupuestoResp", fields: [responsableId], references: [id])
+  centroCosto CentroCosto        @relation("PresupuestoCC", fields: [centroCostoId], references: [id])
+  responsable Usuario            @relation("PresupuestoResp", fields: [responsableId], references: [id])
   lineas      PresupuestoLinea[]
 
   @@unique([centroCostoId, ejercicio, mes])
@@ -1759,30 +1777,30 @@ model Presupuesto {
 }
 
 model PresupuestoLinea {
-  id              Int     @id @default(autoincrement())
-  presupuestoId   Int     @map("presupuesto_id")
-  cuentaId        Int     @map("cuenta_id")
-  nombre          String  @db.VarChar(200)
-  tipo            String  @default("GASTO") @db.VarChar(20)
-  montoPresupuesto Decimal @default(0) @db.Decimal(18, 2) @map("monto_presupuesto")
-  montoEjecutado  Decimal @default(0) @db.Decimal(18, 2) @map("monto_ejecutado")
+  id               Int     @id @default(autoincrement())
+  presupuestoId    Int     @map("presupuesto_id")
+  cuentaId         Int     @map("cuenta_id")
+  nombre           String  @db.VarChar(200)
+  tipo             String  @default("GASTO") @db.VarChar(20)
+  montoPresupuesto Decimal @default(0) @map("monto_presupuesto") @db.Decimal(18, 2)
+  montoEjecutado   Decimal @default(0) @map("monto_ejecutado") @db.Decimal(18, 2)
 
-  presupuesto Presupuesto   @relation(fields: [presupuestoId], references: [id], onDelete: Cascade)
+  presupuesto Presupuesto    @relation(fields: [presupuestoId], references: [id], onDelete: Cascade)
   cuenta      CuentaContable @relation(fields: [cuentaId], references: [id])
 
   @@map("presupuesto_lineas")
 }
 
 model SaldoCuenta {
-  id          Int     @id @default(autoincrement())
-  cuentaId    Int     @map("cuenta_id")
-  periodoId   Int     @map("periodo_id")
-  saldoInicial Decimal @default(0) @db.Decimal(18, 2) @map("saldo_inicial")
-  debe        Decimal @default(0) @db.Decimal(18, 2)
-  haber       Decimal @default(0) @db.Decimal(18, 2)
-  saldoFinal  Decimal @default(0) @db.Decimal(18, 2) @map("saldo_final")
+  id           Int     @id @default(autoincrement())
+  cuentaId     Int     @map("cuenta_id")
+  periodoId    Int     @map("periodo_id")
+  saldoInicial Decimal @default(0) @map("saldo_inicial") @db.Decimal(18, 2)
+  debe         Decimal @default(0) @db.Decimal(18, 2)
+  haber        Decimal @default(0) @db.Decimal(18, 2)
+  saldoFinal   Decimal @default(0) @map("saldo_final") @db.Decimal(18, 2)
 
-  cuenta  CuentaContable @relation(fields: [cuentaId], references: [id])
+  cuenta  CuentaContable  @relation(fields: [cuentaId], references: [id])
   periodo PeriodoContable @relation(fields: [periodoId], references: [id])
 
   @@unique([cuentaId, periodoId])
@@ -1794,27 +1812,27 @@ model SaldoCuenta {
 // ──────────────────────────────────────────
 
 model Remision {
-  id               Int      @id @default(autoincrement())
-  folio            String   @unique @db.VarChar(30)
-  clienteId        Int      @map("cliente_id")
-  ventaId          Int?     @map("venta_id")
-  sucursalId       Int      @map("sucursal_id")
-  usuarioId        Int      @map("usuario_id")
-  fechaRemision    DateTime @default(now()) @map("fecha_remision")
+  id               Int       @id @default(autoincrement())
+  folio            String    @unique @db.VarChar(30)
+  clienteId        Int       @map("cliente_id")
+  ventaId          Int?      @map("venta_id")
+  sucursalId       Int       @map("sucursal_id")
+  usuarioId        Int       @map("usuario_id")
+  fechaRemision    DateTime  @default(now()) @map("fecha_remision")
   fechaEntrega     DateTime? @map("fecha_entrega") @db.Date
-  direccionEntrega String?  @db.Text @map("direccion_entrega")
-  estatus          String   @default("PENDIENTE") @db.VarChar(20)
-  subtotal         Decimal  @default(0) @db.Decimal(18, 2)
-  iva              Decimal  @default(0) @db.Decimal(18, 2)
-  total            Decimal  @default(0) @db.Decimal(18, 2)
-  facturada        Boolean  @default(false)
-  observaciones    String?  @db.Text
-  createdAt        DateTime @default(now()) @map("created_at")
+  direccionEntrega String?   @map("direccion_entrega") @db.Text
+  estatus          String    @default("PENDIENTE") @db.VarChar(20)
+  subtotal         Decimal   @default(0) @db.Decimal(18, 2)
+  iva              Decimal   @default(0) @db.Decimal(18, 2)
+  total            Decimal   @default(0) @db.Decimal(18, 2)
+  facturada        Boolean   @default(false)
+  observaciones    String?   @db.Text
+  createdAt        DateTime  @default(now()) @map("created_at")
 
-  cliente  Cliente  @relation(fields: [clienteId], references: [id])
-  venta    Venta?   @relation(fields: [ventaId], references: [id])
-  sucursal Sucursal @relation(fields: [sucursalId], references: [id])
-  usuario  Usuario  @relation("RemisionUsuario", fields: [usuarioId], references: [id])
+  cliente  Cliente           @relation(fields: [clienteId], references: [id])
+  venta    Venta?            @relation(fields: [ventaId], references: [id])
+  sucursal Sucursal          @relation(fields: [sucursalId], references: [id])
+  usuario  Usuario           @relation("RemisionUsuario", fields: [usuarioId], references: [id])
   detalles RemisionDetalle[]
 
   @@index([clienteId])
@@ -1827,7 +1845,7 @@ model RemisionDetalle {
   remisionId     Int     @map("remision_id")
   productoId     Int     @map("producto_id")
   cantidad       Decimal @default(0) @db.Decimal(18, 4)
-  precioUnitario Decimal @default(0) @db.Decimal(18, 2) @map("precio_unitario")
+  precioUnitario Decimal @default(0) @map("precio_unitario") @db.Decimal(18, 2)
   subtotal       Decimal @default(0) @db.Decimal(18, 2)
 
   remision Remision @relation(fields: [remisionId], references: [id], onDelete: Cascade)
@@ -1863,22 +1881,22 @@ enum TipoActividad {
 }
 
 model Oportunidad {
-  id                Int     @id @default(autoincrement())
-  clienteId         Int     @map("cliente_id")
-  vendedorId        Int     @map("vendedor_id")
-  nombre            String  @db.VarChar(200)
-  descripcion       String? @db.Text
-  valorEstimado     Decimal @default(0) @db.Decimal(18, 2) @map("valor_estimado")
-  etapa             EtapaOportunidad @default(PROSPECTO)
-  probabilidadCierre Int    @default(10) @map("probabilidad_cierre")
-  fechaCierreEsperada DateTime? @map("fecha_cierre_esperada") @db.Date
-  fechaCierreReal   DateTime? @map("fecha_cierre_real") @db.Date
-  motivoPerdida     String?  @db.VarChar(300) @map("motivo_perdida")
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
+  id                  Int              @id @default(autoincrement())
+  clienteId           Int              @map("cliente_id")
+  vendedorId          Int              @map("vendedor_id")
+  nombre              String           @db.VarChar(200)
+  descripcion         String?          @db.Text
+  valorEstimado       Decimal          @default(0) @map("valor_estimado") @db.Decimal(18, 2)
+  etapa               EtapaOportunidad @default(PROSPECTO)
+  probabilidadCierre  Int              @default(10) @map("probabilidad_cierre")
+  fechaCierreEsperada DateTime?        @map("fecha_cierre_esperada") @db.Date
+  fechaCierreReal     DateTime?        @map("fecha_cierre_real") @db.Date
+  motivoPerdida       String?          @map("motivo_perdida") @db.VarChar(300)
+  createdAt           DateTime         @default(now()) @map("created_at")
+  updatedAt           DateTime         @updatedAt @map("updated_at")
 
-  cliente    Cliente     @relation(fields: [clienteId], references: [id])
-  vendedor   Usuario     @relation("OportunidadVendedor", fields: [vendedorId], references: [id])
+  cliente     Cliente     @relation(fields: [clienteId], references: [id])
+  vendedor    Usuario     @relation("OportunidadVendedor", fields: [vendedorId], references: [id])
   actividades Actividad[]
 
   @@index([clienteId])
@@ -1888,17 +1906,17 @@ model Oportunidad {
 }
 
 model Actividad {
-  id             Int      @id @default(autoincrement())
-  oportunidadId  Int?     @map("oportunidad_id")
-  clienteId      Int      @map("cliente_id")
-  usuarioId      Int      @map("usuario_id")
-  tipo           TipoActividad @default(NOTA)
-  asunto         String   @db.VarChar(200)
-  descripcion    String?  @db.Text
-  fecha          DateTime @default(now())
-  duracionMinutos Int?    @map("duracion_minutos")
-  estatus        EstatusGeneral @default(ACTIVO)
-  createdAt      DateTime @default(now()) @map("created_at")
+  id              Int            @id @default(autoincrement())
+  oportunidadId   Int?           @map("oportunidad_id")
+  clienteId       Int            @map("cliente_id")
+  usuarioId       Int            @map("usuario_id")
+  tipo            TipoActividad  @default(NOTA)
+  asunto          String         @db.VarChar(200)
+  descripcion     String?        @db.Text
+  fecha           DateTime       @default(now())
+  duracionMinutos Int?           @map("duracion_minutos")
+  estatus         EstatusGeneral @default(ACTIVO)
+  createdAt       DateTime       @default(now()) @map("created_at")
 
   oportunidad Oportunidad? @relation(fields: [oportunidadId], references: [id])
   cliente     Cliente      @relation(fields: [clienteId], references: [id])
@@ -1910,14 +1928,14 @@ model Actividad {
 }
 
 model Recordatorio {
-  id               Int      @id @default(autoincrement())
-  usuarioId        Int      @map("usuario_id")
-  entidadTipo      String   @db.VarChar(30) @map("entidad_tipo")
-  entidadId        Int      @map("entidad_id")
-  mensaje          String   @db.VarChar(500)
-  fechaRecordatorio DateTime @map("fecha_recordatorio")
-  estatus          EstatusGeneral @default(ACTIVO)
-  createdAt        DateTime @default(now()) @map("created_at")
+  id                Int            @id @default(autoincrement())
+  usuarioId         Int            @map("usuario_id")
+  entidadTipo       String         @map("entidad_tipo") @db.VarChar(30)
+  entidadId         Int            @map("entidad_id")
+  mensaje           String         @db.VarChar(500)
+  fechaRecordatorio DateTime       @map("fecha_recordatorio")
+  estatus           EstatusGeneral @default(ACTIVO)
+  createdAt         DateTime       @default(now()) @map("created_at")
 
   usuario Usuario @relation("RecordatorioUsuario", fields: [usuarioId], references: [id])
 
@@ -1931,28 +1949,28 @@ model Recordatorio {
 // ──────────────────────────────────────────
 
 model OrdenEcommerce {
-  id            Int      @id @default(autoincrement())
-  folio         String   @unique @db.VarChar(30)
-  clienteId     Int?     @map("cliente_id")
-  clienteTemporal String? @db.VarChar(200) @map("cliente_temporal")
-  email         String?  @db.VarChar(100)
-  telefono      String?  @db.VarChar(20)
-  direccion     String?  @db.Text
-  subtotal      Decimal  @default(0) @db.Decimal(18, 2)
-  iva           Decimal  @default(0) @db.Decimal(18, 2)
-  total         Decimal  @default(0) @db.Decimal(18, 2)
-  estatus       String   @default("PENDIENTE") @db.VarChar(20)
-  notas         String?  @db.Text
-  ventaId       Int?     @map("venta_id")
+  id              Int      @id @default(autoincrement())
+  folio           String   @unique @db.VarChar(30)
+  clienteId       Int?     @map("cliente_id")
+  clienteTemporal String?  @map("cliente_temporal") @db.VarChar(200)
+  email           String?  @db.VarChar(100)
+  telefono        String?  @db.VarChar(20)
+  direccion       String?  @db.Text
+  subtotal        Decimal  @default(0) @db.Decimal(18, 2)
+  iva             Decimal  @default(0) @db.Decimal(18, 2)
+  total           Decimal  @default(0) @db.Decimal(18, 2)
+  estatus         String   @default("PENDIENTE") @db.VarChar(20)
+  notas           String?  @db.Text
+  ventaId         Int?     @map("venta_id")
   // Se llena al hacer checkout con la sucursal del almacén de la tienda en línea
   // (ver EcommerceService.getAlmacenTienda) — antes esto era el único camino hacia
   // la sucursal y era vía venta.ventaId, opcional. Ver ADR-006/ADR-007.
-  sucursalId    Int?     @map("sucursal_id")
-  createdAt     DateTime @default(now()) @map("created_at")
+  sucursalId      Int?     @map("sucursal_id")
+  createdAt       DateTime @default(now()) @map("created_at")
 
-  cliente Cliente? @relation(fields: [clienteId], references: [id])
-  venta   Venta?   @relation(fields: [ventaId], references: [id])
-  sucursal Sucursal? @relation(fields: [sucursalId], references: [id])
+  cliente  Cliente?                @relation(fields: [clienteId], references: [id])
+  venta    Venta?                  @relation(fields: [ventaId], references: [id])
+  sucursal Sucursal?               @relation(fields: [sucursalId], references: [id])
   detalles OrdenEcommerceDetalle[]
 
   @@index([estatus])
@@ -1964,7 +1982,7 @@ model OrdenEcommerceDetalle {
   ordenId        Int     @map("orden_id")
   productoId     Int     @map("producto_id")
   cantidad       Decimal @default(1) @db.Decimal(18, 4)
-  precioUnitario Decimal @default(0) @db.Decimal(18, 2) @map("precio_unitario")
+  precioUnitario Decimal @default(0) @map("precio_unitario") @db.Decimal(18, 2)
   descuento      Decimal @default(0) @db.Decimal(18, 2)
   subtotal       Decimal @default(0) @db.Decimal(18, 2)
 
@@ -1979,10 +1997,10 @@ model OrdenEcommerceDetalle {
 // ──────────────────────────────────────────
 
 model Workflow {
-  id          Int      @id @default(autoincrement())
-  nombre      String   @db.VarChar(100)
-  descripcion String   @db.VarChar(500)
-  activo      Boolean  @default(true)
+  id          Int                 @id @default(autoincrement())
+  nombre      String              @db.VarChar(100)
+  descripcion String              @db.VarChar(500)
+  activo      Boolean             @default(true)
   pasos       WorkflowPaso[]
   instancias  WorkflowInstancia[]
 
@@ -1994,7 +2012,7 @@ model WorkflowPaso {
   workflowId  Int     @map("workflow_id")
   orden       Int
   nombre      String  @db.VarChar(100)
-  tipoAccion  String  @db.VarChar(100) @map("tipo_accion")
+  tipoAccion  String  @map("tipo_accion") @db.VarChar(100)
   config      String? @db.VarChar(500)
   aprobadorId Int?    @map("aprobador_id")
 
@@ -2008,13 +2026,13 @@ model WorkflowInstancia {
   id           Int      @id @default(autoincrement())
   workflowId   Int      @map("workflow_id")
   pasoActualId Int?     @map("paso_actual_id")
-  entidadTipo  String   @db.VarChar(50) @map("entidad_tipo")
+  entidadTipo  String   @map("entidad_tipo") @db.VarChar(50)
   entidadId    Int      @map("entidad_id")
   estatus      String   @default("EN_PROCESO") @db.VarChar(20)
   createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt  @map("updated_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
 
-  workflow   Workflow     @relation(fields: [workflowId], references: [id])
+  workflow   Workflow      @relation(fields: [workflowId], references: [id])
   pasoActual WorkflowPaso? @relation("PasoActual", fields: [pasoActualId], references: [id])
 
   @@index([estatus])
@@ -2114,7 +2132,7 @@ model Autorizacion {
   autorizadoPorId Int      @map("autorizado_por_id")
   sucursalId      Int?     @map("sucursal_id")
   monto           Decimal? @db.Decimal(18, 2)
-  referenciaTipo  String?  @db.VarChar(30) @map("referencia_tipo")
+  referenciaTipo  String?  @map("referencia_tipo") @db.VarChar(30)
   referenciaId    Int?     @map("referencia_id")
   detalle         String?  @db.Text
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz()
@@ -2186,21 +2204,21 @@ model RutaParada {
 // Traspaso con envío y recepción: sale del origen al enviar (PEPS) y entra al
 // destino con lo que de verdad llegó; la diferencia queda como faltante.
 model Traspaso {
-  id               Int       @id @default(autoincrement())
-  folio            String    @unique @db.VarChar(30)
-  almacenOrigenId  Int       @map("almacen_origen_id")
-  almacenDestinoId Int       @map("almacen_destino_id")
-  estatus          String    @default("ENVIADO") @db.VarChar(25)
-  motivoId         Int?      @map("motivo_id")
-  notas            String?   @db.Text
-  enviadoPorId     Int       @map("enviado_por_id")
-  enviadoAt        DateTime  @default(now()) @map("enviado_at") @db.Timestamptz()
-  recibidoPorId    Int?      @map("recibido_por_id")
-  recibidoAt       DateTime? @map("recibido_at") @db.Timestamptz()
-  notasRecepcion   String?   @map("notas_recepcion") @db.Text
-  canceladoPorId   Int?      @map("cancelado_por_id")
-  canceladoAt      DateTime? @map("cancelado_at") @db.Timestamptz()
-  motivoCancelacion String?  @map("motivo_cancelacion") @db.Text
+  id                Int       @id @default(autoincrement())
+  folio             String    @unique @db.VarChar(30)
+  almacenOrigenId   Int       @map("almacen_origen_id")
+  almacenDestinoId  Int       @map("almacen_destino_id")
+  estatus           String    @default("ENVIADO") @db.VarChar(25)
+  motivoId          Int?      @map("motivo_id")
+  notas             String?   @db.Text
+  enviadoPorId      Int       @map("enviado_por_id")
+  enviadoAt         DateTime  @default(now()) @map("enviado_at") @db.Timestamptz()
+  recibidoPorId     Int?      @map("recibido_por_id")
+  recibidoAt        DateTime? @map("recibido_at") @db.Timestamptz()
+  notasRecepcion    String?   @map("notas_recepcion") @db.Text
+  canceladoPorId    Int?      @map("cancelado_por_id")
+  canceladoAt       DateTime? @map("cancelado_at") @db.Timestamptz()
+  motivoCancelacion String?   @map("motivo_cancelacion") @db.Text
 
   origen   Almacen           @relation("TraspasoOrigen", fields: [almacenOrigenId], references: [id])
   destino  Almacen           @relation("TraspasoDestino", fields: [almacenDestinoId], references: [id])
@@ -2214,9 +2232,9 @@ model TraspasoDetalle {
   id               Int      @id @default(autoincrement())
   traspasoId       Int      @map("traspaso_id")
   productoId       Int      @map("producto_id")
-  cantidadEnviada  Decimal  @db.Decimal(18, 4) @map("cantidad_enviada")
-  cantidadRecibida Decimal? @db.Decimal(18, 4) @map("cantidad_recibida")
-  costoUnitario    Decimal  @default(0) @db.Decimal(18, 4) @map("costo_unitario")
+  cantidadEnviada  Decimal  @map("cantidad_enviada") @db.Decimal(18, 4)
+  cantidadRecibida Decimal? @map("cantidad_recibida") @db.Decimal(18, 4)
+  costoUnitario    Decimal  @default(0) @map("costo_unitario") @db.Decimal(18, 4)
   // De qué lotes salió: [{numeroLote, cantidad, costo, fechaCaducidad, fechaIngreso}]
   porciones        Json     @default("[]")
 
@@ -2256,7 +2274,7 @@ model Merma {
   productoId        Int       @map("producto_id")
   almacenId         Int       @map("almacen_id")
   cantidad          Decimal   @db.Decimal(18, 4)
-  costoTotal        Decimal   @default(0) @db.Decimal(18, 2) @map("costo_total")
+  costoTotal        Decimal   @default(0) @map("costo_total") @db.Decimal(18, 2)
   motivoId          Int       @map("motivo_id")
   notas             String?   @db.Text
   estatus           String    @default("ACTIVA") @db.VarChar(20)
@@ -2273,4 +2291,209 @@ model Merma {
   @@index([fecha])
   @@index([estatus])
   @@map("mermas")
+}
+
+// ──────────────────────────────────────────
+// FASE 3 (finanzas): cuentas automáticas, bancos y nómina. Ver ADR-013.
+// ──────────────────────────────────────────
+
+// Qué cuenta hace cada papel en las pólizas automáticas (CAJA, BANCOS, CLIENTES, ...).
+model CuentaRol {
+  rol      String @id @db.VarChar(30)
+  cuentaId Int    @map("cuenta_id")
+
+  cuenta CuentaContable @relation(fields: [cuentaId], references: [id])
+
+  @@map("cuentas_roles")
+}
+
+model CuentaBancaria {
+  id               Int      @id @default(autoincrement())
+  nombre           String   @db.VarChar(100)
+  banco            String?  @db.VarChar(60)
+  // Sólo los últimos dígitos, nunca la cuenta completa.
+  ultimos4         String?  @db.VarChar(4)
+  moneda           String   @default("MXN") @db.VarChar(3)
+  saldoInicial     Decimal  @default(0) @map("saldo_inicial") @db.Decimal(18, 2)
+  fechaInicial     DateTime @map("fecha_inicial") @db.Date
+  // Subcuenta contable propia; null = la cuenta con el papel BANCOS.
+  cuentaContableId Int?     @map("cuenta_contable_id")
+  sucursalId       Int?     @map("sucursal_id")
+  activa           Boolean  @default(true)
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  cuentaContable CuentaContable?      @relation(fields: [cuentaContableId], references: [id])
+  movimientos    MovimientoBancario[]
+  lineas         LineaEstadoCuenta[]
+
+  @@map("cuentas_bancarias")
+}
+
+// El libro de la cuenta: depósitos y retiros.
+model MovimientoBancario {
+  id               Int       @id @default(autoincrement())
+  cuentaBancariaId Int       @map("cuenta_bancaria_id")
+  fecha            DateTime  @db.Date
+  tipo             String    @db.VarChar(10) // DEPOSITO | RETIRO
+  monto            Decimal   @db.Decimal(18, 2)
+  descripcion      String    @db.VarChar(255)
+  referencia       String?   @db.VarChar(100)
+  // Movimiento capturado a mano (comisiones, intereses...): contra qué cuenta va su póliza.
+  cuentaContableId Int?      @map("cuenta_contable_id")
+  // Línea del estado de cuenta con la que se concilió.
+  lineaEstadoId    Int?      @unique @map("linea_estado_id")
+  conciliadoAt     DateTime? @map("conciliado_at") @db.Timestamptz()
+  estatus          String    @default("ACTIVO") @db.VarChar(10) // ACTIVO | CANCELADO
+  usuarioId        Int       @map("usuario_id")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  canceladoAt      DateTime? @map("cancelado_at") @db.Timestamptz()
+  canceladoPorId   Int?      @map("cancelado_por_id")
+
+  cuentaBancaria CuentaBancaria             @relation(fields: [cuentaBancariaId], references: [id])
+  cuentaContable CuentaContable?            @relation(fields: [cuentaContableId], references: [id])
+  linea          LineaEstadoCuenta?         @relation(fields: [lineaEstadoId], references: [id])
+  origenes       MovimientoBancarioOrigen[]
+
+  @@index([cuentaBancariaId, fecha])
+  @@map("movimientos_bancarios")
+}
+
+// Documentos que el movimiento lleva al banco (un depósito puede juntar varios cobros con tarjeta).
+// Un documento sólo puede estar en un movimiento vivo: al cancelar el movimiento se borran sus filas.
+model MovimientoBancarioOrigen {
+  id           Int     @id @default(autoincrement())
+  movimientoId Int     @map("movimiento_id")
+  origenTipo   String  @map("origen_tipo") @db.VarChar(20) // VENTA_PAGO | ABONO_CXC | PAGO_CXP | NOMINA
+  origenId     Int     @map("origen_id")
+  monto        Decimal @db.Decimal(18, 2)
+
+  movimiento MovimientoBancario @relation(fields: [movimientoId], references: [id], onDelete: Cascade)
+
+  @@unique([origenTipo, origenId])
+  @@map("movimientos_bancarios_origen")
+}
+
+// Línea importada del estado de cuenta del banco. Monto con signo: + abono, − cargo.
+model LineaEstadoCuenta {
+  id               Int      @id @default(autoincrement())
+  cuentaBancariaId Int      @map("cuenta_bancaria_id")
+  fecha            DateTime @db.Date
+  descripcion      String   @db.VarChar(255)
+  referencia       String?  @db.VarChar(100)
+  monto            Decimal  @db.Decimal(18, 2)
+  // La misma línea importada dos veces se salta.
+  huella           String   @db.VarChar(64)
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  cuentaBancaria CuentaBancaria      @relation(fields: [cuentaBancariaId], references: [id])
+  movimiento     MovimientoBancario?
+
+  @@unique([cuentaBancariaId, huella])
+  @@map("lineas_estado_cuenta")
+}
+
+model Empleado {
+  id            Int       @id @default(autoincrement())
+  numero        String    @unique @db.VarChar(20)
+  nombre        String    @db.VarChar(150)
+  rfc           String?   @db.VarChar(13)
+  curp          String?   @db.VarChar(18)
+  nss           String?   @db.VarChar(11)
+  puesto        String?   @db.VarChar(80)
+  sucursalId    Int?      @map("sucursal_id")
+  fechaIngreso  DateTime  @map("fecha_ingreso") @db.Date
+  fechaBaja     DateTime? @map("fecha_baja") @db.Date
+  salarioDiario Decimal   @map("salario_diario") @db.Decimal(18, 2)
+  periodicidad  String    @default("SEMANAL") @db.VarChar(10) // SEMANAL | QUINCENAL
+  usuarioId     Int?      @unique @map("usuario_id")
+  activo        Boolean   @default(true)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  asistencias Asistencia[]
+  lineas      NominaLinea[]
+
+  @@map("empleados")
+}
+
+model Asistencia {
+  id         Int      @id @default(autoincrement())
+  empleadoId Int      @map("empleado_id")
+  fecha      DateTime @db.Date
+  // ASISTENCIA | RETARDO | FALTA | DESCANSO | VACACIONES | INCAPACIDAD
+  estatus    String   @db.VarChar(12)
+  notas      String?  @db.VarChar(200)
+
+  empleado Empleado @relation(fields: [empleadoId], references: [id])
+
+  @@unique([empleadoId, fecha])
+  @@map("asistencias")
+}
+
+// Nómina calculada (no timbrada). Montos en pesos.
+model Nomina {
+  id               Int       @id @default(autoincrement())
+  folio            String    @unique @db.VarChar(30)
+  periodicidad     String    @db.VarChar(10)
+  sucursalId       Int?      @map("sucursal_id")
+  fechaInicio      DateTime  @map("fecha_inicio") @db.Date
+  fechaFin         DateTime  @map("fecha_fin") @db.Date
+  estatus          String    @default("BORRADOR") @db.VarChar(10) // BORRADOR | PAGADA | CANCELADA
+  percepciones     Decimal   @default(0) @db.Decimal(18, 2)
+  deducciones      Decimal   @default(0) @db.Decimal(18, 2)
+  neto             Decimal   @default(0) @db.Decimal(18, 2)
+  costoPatronal    Decimal   @default(0) @map("costo_patronal") @db.Decimal(18, 2)
+  fechaPago        DateTime? @map("fecha_pago") @db.Date
+  metodoPago       String?   @map("metodo_pago") @db.VarChar(20)
+  cuentaBancariaId Int?      @map("cuenta_bancaria_id")
+  creadaPorId      Int       @map("creada_por_id")
+  pagadaPorId      Int?      @map("pagada_por_id")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  canceladaAt      DateTime? @map("cancelada_at") @db.Timestamptz()
+
+  lineas NominaLinea[]
+
+  @@index([periodicidad, fechaInicio])
+  @@map("nominas")
+}
+
+model NominaLinea {
+  id               Int     @id @default(autoincrement())
+  nominaId         Int     @map("nomina_id")
+  empleadoId       Int     @map("empleado_id")
+  diasPagados      Decimal @map("dias_pagados") @db.Decimal(6, 2)
+  faltas           Int     @default(0)
+  salarioDiario    Decimal @map("salario_diario") @db.Decimal(18, 2)
+  sueldo           Decimal @default(0) @db.Decimal(18, 2)
+  bono             Decimal @default(0) @db.Decimal(18, 2)
+  isr              Decimal @default(0) @db.Decimal(18, 2)
+  subsidio         Decimal @default(0) @db.Decimal(18, 2)
+  imss             Decimal @default(0) @db.Decimal(18, 2)
+  otrasDeducciones Decimal @default(0) @map("otras_deducciones") @db.Decimal(18, 2)
+  neto             Decimal @default(0) @db.Decimal(18, 2)
+  costoPatronal    Decimal @default(0) @map("costo_patronal") @db.Decimal(18, 2)
+
+  nomina   Nomina   @relation(fields: [nominaId], references: [id], onDelete: Cascade)
+  empleado Empleado @relation(fields: [empleadoId], references: [id])
+
+  @@unique([nominaId, empleadoId])
+  @@map("nominas_lineas")
+}
+
+// Tarifa mensual del ISR (cambia con el DOF): editable.
+model TarifaIsr {
+  id             Int     @id @default(autoincrement())
+  limiteInferior Decimal @map("limite_inferior") @db.Decimal(18, 2)
+  cuotaFija      Decimal @map("cuota_fija") @db.Decimal(18, 2)
+  porcentaje     Decimal @db.Decimal(6, 2)
+
+  @@map("tarifa_isr")
+}
+
+// UMA, salario mínimo, factor de integración, primas...: cambian cada año; el contador los confirma.
+model ParametroNomina {
+  clave String  @id @db.VarChar(40)
+  valor Decimal @db.Decimal(18, 6)
+
+  @@map("parametros_nomina")
 }

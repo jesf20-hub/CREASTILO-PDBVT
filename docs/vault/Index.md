@@ -24,6 +24,7 @@
 - [[Decisiones/ADR-010-electron-empaquetado-resuelto]] — Modo Desarrollador de Windows activado, empaquetado de Electron completo, decisión de bundlear `.env` para uso propio (no distribución a terceros)
 - [[Decisiones/ADR-011-fase-1-caja-y-ventas]] — Fase 1 traída del CRM: PIN de supervisor, margen mínimo, PEPS, crédito en POS, retiros con límite, catálogo de motivos
 - [[Decisiones/ADR-012-fase-2-reparto]] — Fase 2 traída del CRM: rutas de reparto con camioneta como almacén, traspasos con recepción y faltantes, visitas de vendedores, mermas con motivo y costo
+- [[Decisiones/ADR-013-fase-3-finanzas]] — Fase 3 traída del CRM: pólizas automáticas por documento, contabilidad electrónica (XML del SAT), bancos con conciliación por CSV, nómina con ISR e IMSS
 
 ## Cómo se relaciona con los demás documentos del repo
 
