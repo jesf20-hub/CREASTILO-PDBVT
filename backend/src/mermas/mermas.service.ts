@@ -3,8 +3,9 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { InventarioLotesService, Porcion, siguienteFolio } from '../common/services/inventario-lotes.service';
-import { resolverMotivo } from '../motivos/resolver-motivo';
-import { CancelarMermaDto, CreateMermaDto } from './mermas.dto';
+import { motivoPorCodigo, resolverMotivo } from '../motivos/resolver-motivo';
+import { diaDeColumna, hoy } from '../common/utils/fechas';
+import { BajaLoteDto, CancelarMermaDto, CreateMermaDto } from './mermas.dto';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -113,6 +114,43 @@ export class MermasService {
   async create(dto: CreateMermaDto, userId: number, tenantId?: number | null) {
     await this.asegurarAlcance(dto.almacenId, tenantId);
     return this.prisma.$transaction((tx) => registrarMerma(tx, this.lotes, { ...dto, usuarioId: userId }), { timeout: 30000 });
+  }
+
+  /**
+   * Manda a merma lo que queda de un lote (Fase 5, ADR-015, como el CRM). Lo caducado que
+   * sigue en existencia infla el inventario y su valor; quien ve la pantalla de lotes es
+   * quien debe sacarlo. Sin motivo: Caducado si ya venció, Podrido si no. Sale de ese lote
+   * exacto y a su costo; cancelar la merma lo regresa al mismo lote.
+   */
+  async bajaLote(loteId: number, dto: BajaLoteDto, userId: number, tenantId?: number | null) {
+    const lote = await this.prisma.productoLote.findUnique({ where: { id: loteId } });
+    if (!lote) throw new NotFoundException('Lote no encontrado');
+    await this.asegurarAlcance(lote.almacenId, tenantId);
+    const cantidad = Number(lote.cantidadActual);
+    if (cantidad <= 0) throw new BadRequestException('El lote ya no tiene existencia');
+
+    const vencido = !!lote.fechaCaducidad && diaDeColumna(lote.fechaCaducidad) < hoy();
+    let motivoId = dto.motivoId;
+    if (!motivoId) {
+      const auto = await motivoPorCodigo(this.prisma, 'MERMA', vencido ? 'caducado' : 'podrido');
+      if (!auto) throw new BadRequestException(`Indica el motivo: el motivo "${vencido ? 'caducado' : 'podrido'}" no está activo en el catálogo`);
+      motivoId = auto.id;
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      let costo = Number(lote.costoUnitario);
+      if (!(costo > 0)) {
+        const inv = await tx.inventario.findUnique({ where: { productoId_almacenId: { productoId: lote.productoId, almacenId: lote.almacenId } } });
+        costo = Number(inv?.ultimoCosto ?? 0) || Number(inv?.costoPromedio ?? 0);
+      }
+      const nota = [`Baja del lote ${lote.numeroLote}${vencido ? ' (vencido)' : ''}`, dto.notas?.trim()].filter(Boolean).join(': ');
+      const merma = await registrarMerma(tx, this.lotes, {
+        productoId: lote.productoId, almacenId: lote.almacenId, cantidad, motivoId: motivoId!, notas: nota, usuarioId: userId,
+        deLotes: [{ loteId: lote.id, cantidad, costo }], origenTipo: 'LOTE', origenId: lote.id,
+      });
+      await tx.productoLote.update({ where: { id: lote.id }, data: { estatus: vencido ? 'VENCIDO' : 'AGOTADO' } });
+      return merma;
+    }, { timeout: 30000 });
   }
 
   /** Regresa la mercancía a los lotes de donde salió; solo se puede una vez. */

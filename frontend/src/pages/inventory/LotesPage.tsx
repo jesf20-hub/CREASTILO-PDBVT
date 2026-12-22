@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { productsApi, inventoryApi, warehousesApi } from '@/services/api';
-import { Search } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
+import { productsApi, inventoryApi, mermasApi, motivosApi, warehousesApi } from '@/services/api';
+
+const money = (n: number) => '$' + n.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function LotesPage() {
   const [page, setPage] = useState(1);
@@ -9,6 +11,23 @@ export default function LotesPage() {
   const [filtroAlmacen, setFiltroAlmacen] = useState<number | ''>('');
   const [filtroEstatus, setFiltroEstatus] = useState('');
   const [productSearch, setProductSearch] = useState('');
+  // Baja del lote a merma (Fase 5, ADR-015).
+  const [baja, setBaja] = useState<any>(null);
+  const [motivoBaja, setMotivoBaja] = useState<number | ''>('');
+  const [notasBaja, setNotasBaja] = useState('');
+  const queryClient = useQueryClient();
+  const { data: motivosMerma } = useQuery({ queryKey: ['motivos', 'MERMA'], queryFn: () => motivosApi.list('MERMA').then((r) => r.data), enabled: !!baja });
+  const darDeBaja = useMutation({
+    mutationFn: () => mermasApi.bajaLote(baja.id, { ...(motivoBaja ? { motivoId: Number(motivoBaja) } : {}), ...(notasBaja.trim() ? { notas: notasBaja.trim() } : {}) }),
+    onSuccess: (r: any) => {
+      toast.success(`Lote dado de baja: merma ${r.data?.folio ?? ''}`);
+      setBaja(null);
+      queryClient.invalidateQueries({ queryKey: ['lotes'] });
+      queryClient.invalidateQueries({ queryKey: ['mermas'] });
+    },
+    onError: (e: any) => toast.error(e.response?.data?.message || 'No se pudo dar de baja'),
+  });
+  const abrirBaja = (l: any) => { setBaja(l); setMotivoBaja(''); setNotasBaja(''); };
 
   const params: any = { page, limit: 30 };
   if (filtroAlmacen) params.almacenId = filtroAlmacen;
@@ -74,6 +93,7 @@ export default function LotesPage() {
               <th className="text-right px-4 py-3 text-sm font-medium text-gray-500">Disponible</th>
               <th className="text-right px-4 py-3 text-sm font-medium text-gray-500">Costo</th>
               <th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Estatus</th>
+              <th className="px-4 py-3"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody className="divide-y">
@@ -95,11 +115,47 @@ export default function LotesPage() {
                 <td className="px-4 py-3 text-center">
                   <span className={l.estatus === 'DISPONIBLE' ? 'badge-success' : l.estatus === 'AGOTADO' ? 'badge-gray' : 'badge-danger'}>{l.estatus}</span>
                 </td>
+                <td className="px-4 py-3 text-right">
+                  {Number(l.cantidadActual) > 0 && (
+                    <button onClick={() => abrirBaja(l)} className={`text-sm hover:underline ${isVencido(l.fechaCaducidad) ? 'text-red-600 font-medium' : 'text-gray-600'}`}>
+                      Dar de baja
+                    </button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {baja && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="baja-titulo">
+          <div className="bg-white dark:bg-gray-800 rounded-xl p-6 w-full max-w-md space-y-4">
+            <h3 id="baja-titulo" className="font-semibold text-lg">Dar de baja el lote {baja.numeroLote}</h3>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              Sale todo lo que queda como merma: <b>{Number(baja.cantidadActual).toLocaleString('es-MX')}</b> de {baja.producto?.descripcionCorta} en {baja.almacen?.nombre},
+              con costo aproximado de <b>{money(Number(baja.cantidadActual) * Number(baja.costoUnitario))}</b>. Se puede deshacer cancelando la merma.
+            </p>
+            <div>
+              <label htmlFor="baja-motivo" className="block text-sm font-medium mb-1">Motivo</label>
+              <select id="baja-motivo" value={motivoBaja} onChange={(e) => setMotivoBaja(e.target.value ? Number(e.target.value) : '')} className="input-field">
+                <option value="">Automático: {isVencido(baja.fechaCaducidad) ? 'Caducado' : 'Podrido / descompuesto'}</option>
+                {motivosMerma?.map((m: any) => <option key={m.id} value={m.id}>{m.descripcion}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="baja-notas" className="block text-sm font-medium mb-1">Notas (opcional)</label>
+              <input id="baja-notas" value={notasBaja} onChange={(e) => setNotasBaja(e.target.value)} className="input-field" />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setBaja(null)} className="btn-secondary">Cancelar</button>
+              <button onClick={() => darDeBaja.mutate()} disabled={darDeBaja.isPending} className="btn-danger">
+                {darDeBaja.isPending ? 'Dando de baja…' : 'Dar de baja'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {data && <div className="flex justify-between text-sm text-gray-500">
         <span>Pág {data.page} de {data.totalPages} ({data.total} lotes)</span>

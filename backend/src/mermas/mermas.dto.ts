@@ -9,6 +9,12 @@ export class CreateMermaDto {
   @IsOptional() @IsString() notas?: string;
 }
 
+/** Baja de un lote completo; sin motivo se usa Caducado (vencido) o Podrido (ADR-015). */
+export class BajaLoteDto {
+  @IsOptional() @Type(() => Number) @IsInt() motivoId?: number;
+  @IsOptional() @IsString() @MaxLength(500) notas?: string;
+}
+
 export class CancelarMermaDto {
   @IsString() @MaxLength(500) motivo: string;
 }

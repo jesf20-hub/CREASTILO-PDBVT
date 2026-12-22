@@ -455,6 +455,7 @@ export const mermasApi = {
   reporte: (params?: { desde?: string; hasta?: string; almacenId?: number }) => api.get('/mermas/reporte', { params }),
   create: (data: { productoId: number; almacenId: number; cantidad: number; motivoId: number; notas?: string }) => api.post('/mermas', data),
   cancelar: (id: number, motivo: string) => api.post(`/mermas/${id}/cancelar`, { motivo }),
+  bajaLote: (loteId: number, data: { motivoId?: number; notas?: string }) => api.post(`/mermas/lote/${loteId}`, data),
 };
 
 // Fase 4: ADR-014
