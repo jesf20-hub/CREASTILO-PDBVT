@@ -55,8 +55,15 @@ export class InventarioLotesService {
   /**
    * Saca mercancía de un almacén. Con `parcial`, saca lo que haya (puede ser 0);
    * sin él, falla si no alcanza.
+   *
+   * Con `deLotes` no reparte PEPS: saca exactamente de esos lotes (o sin lote) al costo
+   * indicado. Sirve para dar de baja la mercancía que acaba de regresar a su lote o un
+   * lote completo (Fase 5, ADR-015). La suma de `deLotes` debe ser `cantidad`.
    */
-  async salida(tx: Tx, a: Base & { cantidad: number; parcial?: boolean }): Promise<Porcion[]> {
+  async salida(
+    tx: Tx,
+    a: Base & { cantidad: number; parcial?: boolean; deLotes?: { loteId: number | null; cantidad: number; costo: number }[] },
+  ): Promise<Porcion[]> {
     const producto = await tx.producto.findUnique({ where: { id: a.productoId } });
     if (!producto) throw new BadRequestException(`Producto ${a.productoId} no encontrado`);
 
@@ -77,7 +84,35 @@ export class InventarioLotesService {
     const costoBase = Number(inv.ultimo_costo) || Number(inv.costo_promedio) || 0;
     const porciones: Porcion[] = [];
     let resta = cantidad;
-    if (producto.aplicaLote) {
+    if (a.deLotes) {
+      for (const d of a.deLotes) {
+        if (resta <= EPS) break;
+        let toma = Math.min(resta, d.cantidad);
+        if (toma <= EPS) continue;
+        if (d.loteId) {
+          const [l] = await tx.$queryRawUnsafe<any[]>(
+            `SELECT "id", "numero_lote", "cantidad_actual", "fecha_caducidad", "fecha_ingreso", "proveedor_id", "producto_id", "almacen_id"
+             FROM "producto_lotes" WHERE "id" = $1 FOR UPDATE`,
+            d.loteId,
+          );
+          if (!l || l.producto_id !== a.productoId || l.almacen_id !== a.almacenId) {
+            throw new BadRequestException(`El lote ${d.loteId} no es de este producto y almacén`);
+          }
+          toma = Math.min(toma, Number(l.cantidad_actual));
+          if (toma <= EPS) continue;
+          porciones.push({
+            loteId: l.id, numeroLote: l.numero_lote, cantidad: toma, costo: d.costo,
+            fechaCaducidad: fecha(l.fecha_caducidad), fechaIngreso: fecha(l.fecha_ingreso), proveedorId: l.proveedor_id ?? null,
+          });
+          await tx.$executeRawUnsafe(
+            `UPDATE "producto_lotes" SET "cantidad_actual" = "cantidad_actual" - $1 WHERE "id" = $2`, toma, l.id,
+          );
+        } else {
+          porciones.push({ loteId: null, numeroLote: null, cantidad: toma, costo: d.costo, fechaCaducidad: null, fechaIngreso: null, proveedorId: null });
+        }
+        resta -= toma;
+      }
+    } else if (producto.aplicaLote) {
       const lotes = await tx.$queryRawUnsafe<any[]>(
         `SELECT "id", "numero_lote", "cantidad_actual", "costo_unitario", "fecha_caducidad", "fecha_ingreso", "proveedor_id"
          FROM "producto_lotes"

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { devolucionesApi, salesApi } from '@/services/api';
+import { devolucionesApi, motivosApi, salesApi } from '@/services/api';
 import { Plus, Undo2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -16,6 +16,8 @@ export default function DevolucionesPage() {
   const queryClient = useQueryClient();
 
   const { data } = useQuery({ queryKey: ['devoluciones', page], queryFn: () => devolucionesApi.list({ page, limit: 20 }).then((r) => r.data) });
+  const { data: motivosMerma } = useQuery({ queryKey: ['motivos', 'MERMA'], queryFn: () => motivosApi.list('MERMA').then((r) => r.data) });
+  const cambiar = (id: number, campos: any) => setDevItems(devItems.map((i) => (i.ventaDetalleId === id ? { ...i, ...campos } : i)));
 
   const createMutation = useMutation({
     mutationFn: (d: any) => devolucionesApi.create(d),
@@ -29,13 +31,21 @@ export default function DevolucionesPage() {
       const { data: v } = await salesApi.get(id);
       if (v.estatus === 'CANCELADA') { toast.error('Venta cancelada'); return; }
       setVentaData(v);
-      setDevItems(v.detalles?.map((d: any) => ({ ventaDetalleId: d.id, productoId: d.productoId, descripcion: d.producto?.descripcionCorta || d.productoId, cantidad: 0, precioUnitario: Number(d.precioUnitario) })) || []);
+      setDevItems(v.detalles?.map((d: any) => ({ ventaDetalleId: d.id, productoId: d.productoId, descripcion: d.producto?.descripcionCorta || d.productoId, cantidad: 0, precioUnitario: Number(d.precioUnitario), condicion: 'REVENDIBLE', motivoMermaId: '' })) || []);
     } catch { toast.error('Error al cargar venta'); } finally { setLoadingVenta(false); }
   };
 
   const handleCreate = () => {
     if (!ventaId || !motivo || devItems.every((i) => i.cantidad <= 0)) return toast.error('Complete todos los datos');
-    createMutation.mutate({ ventaId: Number(ventaId), motivo, items: devItems.filter((i) => i.cantidad > 0).map((i) => ({ ventaDetalleId: i.ventaDetalleId, cantidad: i.cantidad })) });
+    const items = devItems.filter((i) => i.cantidad > 0);
+    if (items.some((i) => i.condicion === 'MERMA' && !i.motivoMermaId)) return toast.error('Indica el motivo de merma de lo que no se puede revender');
+    createMutation.mutate({
+      ventaId: Number(ventaId), motivo,
+      items: items.map((i) => ({
+        ventaDetalleId: i.ventaDetalleId, cantidad: i.cantidad, condicion: i.condicion,
+        ...(i.condicion === 'MERMA' ? { motivoMermaId: Number(i.motivoMermaId) } : {}),
+      })),
+    });
   };
 
   return (
@@ -59,13 +69,27 @@ export default function DevolucionesPage() {
           {ventaData && (
             <div>
               <p className="text-sm text-gray-600 mb-2">Venta #{ventaData.folio} - Total: ${Number(ventaData.total).toFixed(2)} - Fecha: {new Date(ventaData.createdAt).toLocaleDateString()}</p>
-              <table className="w-full text-sm"><thead><tr className="border-b"><th className="text-left py-2">Producto</th><th className="text-right py-2">Vendido</th><th className="text-right py-2">Precio</th><th className="w-24 text-center py-2">Devolver</th></tr></thead>
+              <table className="w-full text-sm"><thead><tr className="border-b"><th className="text-left py-2">Producto</th><th className="text-right py-2">Vendido</th><th className="text-right py-2">Precio</th><th className="w-24 text-center py-2">Devolver</th><th className="text-left py-2 pl-3">Condición</th></tr></thead>
                 <tbody>{devItems.map((item) => (
                   <tr key={item.ventaDetalleId} className="border-b">
                     <td className="py-2">{item.descripcion}</td>
                     <td className="py-2 text-right">{Number(ventaData.detalles?.find((d: any) => d.id === item.ventaDetalleId)?.cantidad || 0)}</td>
                     <td className="py-2 text-right">${item.precioUnitario.toFixed(2)}</td>
-                    <td className="py-2 text-center"><input type="number" min={0} max={Number(ventaData.detalles?.find((d: any) => d.id === item.ventaDetalleId)?.cantidad || 0)} value={item.cantidad} onChange={(e) => setDevItems(devItems.map((i) => i.ventaDetalleId === item.ventaDetalleId ? { ...i, cantidad: parseFloat(e.target.value) || 0 } : i))} className="input-field w-20 text-sm text-center" /></td>
+                    <td className="py-2 text-center"><input type="number" min={0} max={Number(ventaData.detalles?.find((d: any) => d.id === item.ventaDetalleId)?.cantidad || 0)} value={item.cantidad} onChange={(e) => cambiar(item.ventaDetalleId, { cantidad: parseFloat(e.target.value) || 0 })} className="input-field w-20 text-sm text-center" /></td>
+                    <td className="py-2 pl-3">
+                      <div className="flex gap-2">
+                        <select aria-label={`Condición de ${item.descripcion}`} value={item.condicion} onChange={(e) => cambiar(item.ventaDetalleId, { condicion: e.target.value })} className="input-field text-sm w-36">
+                          <option value="REVENDIBLE">Revendible</option>
+                          <option value="MERMA">Merma (no se revende)</option>
+                        </select>
+                        {item.condicion === 'MERMA' && (
+                          <select aria-label={`Motivo de merma de ${item.descripcion}`} value={item.motivoMermaId} onChange={(e) => cambiar(item.ventaDetalleId, { motivoMermaId: e.target.value })} className="input-field text-sm w-48">
+                            <option value="">Motivo de merma…</option>
+                            {motivosMerma?.map((m: any) => <option key={m.id} value={m.id}>{m.descripcion}</option>)}
+                          </select>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -112,7 +136,7 @@ export default function DevolucionesPage() {
             </div>
             <table className="w-full text-sm mb-4"><thead><tr className="border-b"><th className="text-left py-2">Producto</th><th className="text-right py-2">Cant</th><th className="text-right py-2">Precio</th><th className="text-right py-2">Total</th></tr></thead>
               <tbody>{showDetail.detalles?.map((det: any) => (
-                <tr key={det.id} className="border-b"><td className="py-2">{det.producto?.descripcionCorta}</td><td className="py-2 text-right">{Number(det.cantidad)}</td><td className="py-2 text-right">${Number(det.precioUnitario).toFixed(2)}</td><td className="py-2 text-right font-medium">${Number(det.total).toFixed(2)}</td></tr>
+                <tr key={det.id} className="border-b"><td className="py-2">{det.producto?.descripcionCorta}{det.condicion === 'MERMA' && <span className="ml-2 text-xs px-1.5 py-0.5 rounded bg-red-100 text-red-700">Merma</span>}</td><td className="py-2 text-right">{Number(det.cantidad)}</td><td className="py-2 text-right">${Number(det.precioUnitario).toFixed(2)}</td><td className="py-2 text-right font-medium">${Number(det.total).toFixed(2)}</td></tr>
               ))}</tbody>
             </table>
             <div className="text-right font-bold">Total: ${Number(showDetail.total).toFixed(2)}</div>

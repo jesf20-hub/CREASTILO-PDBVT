@@ -30,7 +30,7 @@ export class DevolucionesController {
   @Post()
   @Permissions('sales.create')
   @ApiOperation({ summary: 'Registrar devolución' })
-  async create(@Body() dto: any, @CurrentUser('id') userId: number) {
-    return this.service.create(dto, userId);
+  async create(@Body() dto: any, @CurrentUser('id') userId: number, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.service.create(dto, userId, tenantId);
   }
 }

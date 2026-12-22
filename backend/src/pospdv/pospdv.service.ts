@@ -1,9 +1,10 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { almacenDeVenta, regresarDetalle } from '../sales/inventario-venta';
+import { almacenDeVenta, regresarDetalle, Regreso } from '../sales/inventario-venta';
+import { condicionDe, darDeBajaLoDevuelto } from '../devoluciones/merma-devolucion';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { SupervisorService } from '../common/services/supervisor.service';
-import { siguienteFolio } from '../common/services/inventario-lotes.service';
+import { InventarioLotesService, siguienteFolio } from '../common/services/inventario-lotes.service';
 import { VentaEngineService } from '../sales/venta-engine.service';
 import { CreateSaleDto } from '../sales/dto/sale.dto';
 import { RetiroDto, DevolucionPosDto } from './dto/pospdv.dto';
@@ -16,6 +17,7 @@ export class PospdvService {
     private tenantScope: TenantScopeService,
     private ventaEngine: VentaEngineService,
     private supervisor: SupervisorService,
+    private lotes: InventarioLotesService,
   ) {}
 
   // ==================== VENTA POS ====================
@@ -426,7 +428,10 @@ ${venta.pagos?.map((p:any)=>`<div>${e(p.metodoPago)}: $${Number(p.monto).toFixed
       let subtotal = 0;
       let iva = 0;
       const dets: any[] = [];
+      // Renglones no revendibles: se dan de baja como merma ya creada la devolución (ADR-015).
+      const bajas: { indice: number; regresos: Regreso[]; motivoMermaId: number }[] = [];
       for (const item of dto.items) {
+        const condicion = condicionDe(item);
         // Con PEPS un producto puede venir en varias líneas (una por lote).
         const lineas = venta.detalles.filter((d) => d.productoId === item.productoId);
         if (!lineas.length) throw new BadRequestException(`El producto ${item.productoId} no está en la venta`);
@@ -450,14 +455,15 @@ ${venta.pagos?.map((p:any)=>`<div>${e(p.metodoPago)}: $${Number(p.monto).toFixed
           iva += ivaLinea;
           dets.push({
             ventaDetalleId: d.id, productoId: d.productoId, cantidad: cant,
-            precioUnitario: d.precioUnitario, subtotal: sub, iva: ivaLinea, total: sub + ivaLinea,
+            precioUnitario: d.precioUnitario, subtotal: sub, iva: ivaLinea, total: sub + ivaLinea, condicion,
           });
 
-          await regresarDetalle(tx, {
+          const regresos = await regresarDetalle(tx, {
             detalle: d, cantidad: cant, almacenId: almacenDeVenta(venta), userId,
             referenciaTipo: 'DEVOLUCION', referenciaId: venta.id,
             observaciones: `Devolución ${folio} de la venta ${venta.folio}`,
           });
+          if (condicion === 'MERMA') bajas.push({ indice: dets.length - 1, regresos, motivoMermaId: Number(item.motivoMermaId) });
         }
       }
 
@@ -470,6 +476,15 @@ ${venta.pagos?.map((p:any)=>`<div>${e(p.metodoPago)}: $${Number(p.monto).toFixed
         },
         include: { detalles: true },
       });
+      if (bajas.length) {
+        const creados = await tx.devolucionDetalle.findMany({ where: { devolucionId: dev.id }, orderBy: { id: 'asc' } });
+        for (const b of bajas) {
+          await darDeBajaLoDevuelto(tx, this.lotes, {
+            regresos: b.regresos, almacenId: almacenDeVenta(venta), motivoMermaId: b.motivoMermaId, usuarioId: userId,
+            devolucionDetalleId: creados[b.indice].id, nota: `Devolución ${folio} de la venta ${venta.folio}, no se puede revender`,
+          });
+        }
+      }
 
       const todoDevuelto = venta.detalles.every((d) => (devuelto.get(d.id) ?? 0) >= Number(d.cantidad) - 0.00001);
       if (todoDevuelto) {

@@ -17,6 +17,55 @@ function rango(desde?: string, hasta?: string): Prisma.DateTimeFilter | undefine
   return f;
 }
 
+type Tx = Prisma.TransactionClient;
+
+/** Una merma que nace de otra operación (devolución, lote caducado, faltante). */
+export interface NuevaMerma {
+  productoId: number;
+  almacenId: number;
+  cantidad: number;
+  motivoId: number;
+  notas?: string | null;
+  usuarioId: number;
+  /** Sacar de estos lotes y a este costo, en vez de PEPS. */
+  deLotes?: { loteId: number | null; cantidad: number; costo: number }[];
+  origenTipo?: 'DEVOLUCION' | 'LOTE' | 'TRASPASO' | 'RUTA' | null;
+  origenId?: number | null;
+}
+
+/**
+ * Registra una merma dentro de la transacción de quien llama: folio, salida del
+ * inventario (PEPS o de los lotes indicados) y su costo. La usan la pantalla de
+ * mermas, las devoluciones no revendibles y la baja de lotes (Fase 5, ADR-015).
+ */
+export async function registrarMerma(tx: Tx, lotes: InventarioLotesService, m: NuevaMerma) {
+  const almacen = await tx.almacen.findUnique({ where: { id: m.almacenId } });
+  if (!almacen?.activo) throw new BadRequestException('Almacén no válido');
+  const motivo = await resolverMotivo(tx, 'MERMA', m.motivoId, m.notas);
+
+  const merma = await tx.merma.create({
+    data: {
+      folio: await siguienteFolio(tx.merma, 'MR'),
+      productoId: m.productoId,
+      almacenId: m.almacenId,
+      cantidad: m.cantidad,
+      motivoId: motivo.id!,
+      notas: m.notas?.trim() || null,
+      usuarioId: m.usuarioId,
+      origenTipo: m.origenTipo ?? null,
+      origenId: m.origenId ?? null,
+    },
+  });
+  const porciones = await lotes.salida(tx, {
+    productoId: m.productoId, almacenId: m.almacenId, cantidad: m.cantidad, tipo: 'MERMA',
+    referenciaTipo: 'MERMA', referenciaId: merma.id, usuarioId: m.usuarioId,
+    observaciones: `Merma ${merma.folio}: ${motivo.texto}`,
+    deLotes: m.deLotes,
+  });
+  const costo = r2(porciones.reduce((s, p) => s + p.costo * p.cantidad, 0));
+  return tx.merma.update({ where: { id: merma.id }, data: { costoTotal: costo } });
+}
+
 /**
  * Mermas con motivo y costo (Fase 2, del CRM Abarrotera).
  *
@@ -63,30 +112,7 @@ export class MermasService {
 
   async create(dto: CreateMermaDto, userId: number, tenantId?: number | null) {
     await this.asegurarAlcance(dto.almacenId, tenantId);
-    return this.prisma.$transaction(async (tx) => {
-      const almacen = await tx.almacen.findUnique({ where: { id: dto.almacenId } });
-      if (!almacen?.activo) throw new BadRequestException('Almacén no válido');
-      const motivo = await resolverMotivo(tx, 'MERMA', dto.motivoId, dto.notas);
-
-      const merma = await tx.merma.create({
-        data: {
-          folio: await siguienteFolio(tx.merma, 'MR'),
-          productoId: dto.productoId,
-          almacenId: dto.almacenId,
-          cantidad: dto.cantidad,
-          motivoId: motivo.id!,
-          notas: dto.notas?.trim() || null,
-          usuarioId: userId,
-        },
-      });
-      const porciones = await this.lotes.salida(tx, {
-        productoId: dto.productoId, almacenId: dto.almacenId, cantidad: dto.cantidad, tipo: 'MERMA',
-        referenciaTipo: 'MERMA', referenciaId: merma.id, usuarioId: userId,
-        observaciones: `Merma ${merma.folio}: ${motivo.texto}`,
-      });
-      const costo = r2(porciones.reduce((s, p) => s + p.costo * p.cantidad, 0));
-      return tx.merma.update({ where: { id: merma.id }, data: { costoTotal: costo } });
-    }, { timeout: 30000 });
+    return this.prisma.$transaction((tx) => registrarMerma(tx, this.lotes, { ...dto, usuarioId: userId }), { timeout: 30000 });
   }
 
   /** Regresa la mercancía a los lotes de donde salió; solo se puede una vez. */

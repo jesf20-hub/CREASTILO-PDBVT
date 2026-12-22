@@ -10,6 +10,14 @@ export interface DetalleARegresar {
   costoUnitario: Prisma.Decimal | number | null;
 }
 
+/** Lo que regresó al inventario: producto (o componente del paquete), lote, cantidad y costo. */
+export interface Regreso {
+  productoId: number;
+  loteId: number | null;
+  cantidad: number;
+  costo: number;
+}
+
 /** Almacén del que salió la venta: el guardado o, en ventas viejas, el de la sucursal. */
 export function almacenDeVenta(venta: { almacenId?: number | null; sucursalId: number }): number {
   return venta.almacenId ?? venta.sucursalId;
@@ -32,9 +40,10 @@ export async function regresarDetalle(
     referenciaId: number;
     observaciones: string;
   },
-): Promise<void> {
+): Promise<Regreso[]> {
   const { detalle, cantidad, almacenId } = args;
-  if (cantidad <= 0) return;
+  const hechos: Regreso[] = [];
+  if (cantidad <= 0) return hechos;
   const vendida = Number(detalle.cantidad);
 
   const componentes = await tx.ventaDetalleComponente.findMany({ where: { ventaDetalleId: detalle.id } });
@@ -89,5 +98,7 @@ export async function regresarDetalle(
         observaciones: args.observaciones,
       },
     });
+    hechos.push({ productoId: r.productoId, loteId: r.loteId, cantidad: cant, costo: r.costo });
   }
+  return hechos;
 }

@@ -39,7 +39,7 @@ describe('PospdvService — caja', () => {
     };
     supervisor = { aprobador: jest.fn().mockResolvedValue(9), registrar: jest.fn() };
     const tenantScope: any = { getSucursalIdsForTenant: jest.fn().mockResolvedValue(null) };
-    service = new PospdvService(prisma, tenantScope, {} as any, supervisor);
+    service = new PospdvService(prisma, tenantScope, {} as any, supervisor, {} as any);
   });
 
   it('el cierre resta retiros, suma entradas y no cuenta el cambio como efectivo', async () => {

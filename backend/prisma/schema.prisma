@@ -1541,6 +1541,9 @@ model DevolucionDetalle {
   subtotal       Decimal @default(0) @db.Decimal(18, 2)
   iva            Decimal @default(0) @db.Decimal(18, 2)
   total          Decimal @default(0) @db.Decimal(18, 2)
+  // REVENDIBLE: regresa al inventario. MERMA: regresa y en el mismo acto se da de baja
+  // como merma, de los mismos lotes y al mismo costo (Fase 5, ADR-015).
+  condicion      String  @default("REVENDIBLE") @db.VarChar(20)
 
   devolucion   Devolucion   @relation(fields: [devolucionId], references: [id], onDelete: Cascade)
   ventaDetalle VentaDetalle @relation(fields: [ventaDetalleId], references: [id])
@@ -2316,6 +2319,10 @@ model Merma {
   canceladaPorId    Int?      @map("cancelada_por_id")
   canceladaAt       DateTime? @map("cancelada_at") @db.Timestamptz()
   motivoCancelacion String?   @map("motivo_cancelacion") @db.Text
+  // De dónde salió la merma cuando no se capturó a mano (Fase 5, ADR-015):
+  // DEVOLUCION (renglón no revendible), LOTE (baja de lote caducado), TRASPASO (faltante).
+  origenTipo        String?   @map("origen_tipo") @db.VarChar(20)
+  origenId          Int?      @map("origen_id")
 
   producto Producto @relation(fields: [productoId], references: [id])
   almacen  Almacen  @relation(fields: [almacenId], references: [id])
@@ -2323,6 +2330,7 @@ model Merma {
 
   @@index([fecha])
   @@index([estatus])
+  @@index([origenTipo, origenId])
   @@map("mermas")
 }
 

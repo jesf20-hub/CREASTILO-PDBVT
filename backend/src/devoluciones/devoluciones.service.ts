@@ -3,12 +3,15 @@ import { PrismaService } from '../prisma/prisma.service';
 import { almacenDeVenta, regresarDetalle } from '../sales/inventario-venta';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { aColumna, c, hoy, p } from '../common/utils/fechas';
+import { InventarioLotesService } from '../common/services/inventario-lotes.service';
+import { condicionDe, darDeBajaLoDevuelto } from './merma-devolucion';
 
 @Injectable()
 export class DevolucionesService {
   constructor(
     private prisma: PrismaService,
     private tenantScope: TenantScopeService,
+    private lotes: InventarioLotesService,
   ) {}
 
   // Devolucion no tiene sucursalId propio — se filtra vía venta.sucursalId (siempre
@@ -57,33 +60,56 @@ export class DevolucionesService {
     return d;
   }
 
-  async create(dto: any, userId: number) {
+  async create(dto: any, userId: number, tenantId?: number | null) {
     const venta = await this.prisma.venta.findUnique({ where: { id: dto.ventaId }, include: { detalles: true } });
     if (!venta) throw new NotFoundException('Venta no encontrada');
+    const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
+    if (sucursalIds !== null && !sucursalIds.includes(venta.sucursalId)) throw new NotFoundException('Venta no encontrada');
     if (venta.estatus === 'CANCELADA') throw new BadRequestException('No se puede devolver una venta cancelada');
+    if (!dto.items?.length) throw new BadRequestException('Indica qué productos se devuelven');
+
+    // Lo ya devuelto de cada renglón: antes se podía devolver más de lo vendido.
+    const previas = await this.prisma.devolucionDetalle.findMany({
+      where: { ventaDetalle: { ventaId: venta.id }, devolucion: { estatus: { not: 'CANCELADA' } } },
+      select: { ventaDetalleId: true, cantidad: true },
+    });
+    const devuelto = new Map<number, number>();
+    for (const p of previas) devuelto.set(p.ventaDetalleId, (devuelto.get(p.ventaDetalleId) ?? 0) + Number(p.cantidad));
 
     const folio = await this.generateFolio();
     let subtotal = 0, ivaTotal = 0;
 
-    const detallesData = (dto.items || []).map((item: any) => {
+    const detallesData = (dto.items || []).filter((item: any) => Number(item.cantidad) > 0).map((item: any) => {
       const detalleVenta = venta.detalles.find((d) => d.id === item.ventaDetalleId);
       if (!detalleVenta) throw new NotFoundException(`Detalle de venta ${item.ventaDetalleId} no encontrado`);
+      const cantidad = Number(item.cantidad);
+      const libre = Number(detalleVenta.cantidad) - (devuelto.get(detalleVenta.id) ?? 0);
+      if (cantidad > libre + 0.00001) throw new BadRequestException(`Solo se pueden devolver ${libre} del renglón ${detalleVenta.id}`);
+      devuelto.set(detalleVenta.id, (devuelto.get(detalleVenta.id) ?? 0) + cantidad);
+      const condicion = condicionDe(item);
 
-      const itemSubtotal = item.cantidad * Number(detalleVenta.precioUnitario);
+      const itemSubtotal = cantidad * Number(detalleVenta.precioUnitario);
       const itemIva = itemSubtotal * (Number(detalleVenta.iva) / 100);
       subtotal += itemSubtotal;
       ivaTotal += itemIva;
 
       return {
-        ventaDetalleId: item.ventaDetalleId,
-        productoId: detalleVenta.productoId,
-        cantidad: item.cantidad,
-        precioUnitario: detalleVenta.precioUnitario,
-        subtotal: itemSubtotal,
-        iva: Number(detalleVenta.iva),
-        total: itemSubtotal + itemIva,
+        detalleVenta,
+        condicion,
+        motivoMermaId: condicion === 'MERMA' ? Number(item.motivoMermaId) : null,
+        data: {
+          ventaDetalleId: item.ventaDetalleId,
+          productoId: detalleVenta.productoId,
+          cantidad,
+          precioUnitario: detalleVenta.precioUnitario,
+          subtotal: itemSubtotal,
+          iva: Number(detalleVenta.iva),
+          total: itemSubtotal + itemIva,
+          condicion,
+        },
       };
     });
+    if (!detallesData.length) throw new BadRequestException('Indica qué productos se devuelven');
 
     return this.prisma.$transaction(async (tx) => {
       const dev = await tx.devolucion.create({
@@ -97,20 +123,26 @@ export class DevolucionesService {
           subtotal: Math.round(subtotal * 100) / 100,
           iva: Math.round(ivaTotal * 100) / 100,
           total: Math.round((subtotal + ivaTotal) * 100) / 100,
-          detalles: { create: detallesData },
         },
-        include: { detalles: true },
       });
 
       // Antes se sumaba a la sucursal sin movimiento ni lote; ahora regresa al almacén de la
-      // venta, a su lote, y un paquete regresa sus componentes (ADR-014).
+      // venta, a su lote, y un paquete regresa sus componentes (ADR-014). Lo que no se puede
+      // revender se da de baja como merma en el mismo acto (Fase 5, ADR-015).
+      const almacenId = almacenDeVenta(venta);
       for (const item of detallesData) {
-        const detalle = venta.detalles.find((d) => d.id === item.ventaDetalleId)!;
-        await regresarDetalle(tx, {
-          detalle, cantidad: Number(item.cantidad), almacenId: almacenDeVenta(venta), userId,
-          referenciaTipo: 'DEVOLUCION', referenciaId: dev.id,
-          observaciones: `Devolución ${dev.folio} de la venta ${venta.folio}`,
+        const det = await tx.devolucionDetalle.create({ data: { ...item.data, devolucionId: dev.id } });
+        const nota = `Devolución ${dev.folio} de la venta ${venta.folio}`;
+        const regresos = await regresarDetalle(tx, {
+          detalle: item.detalleVenta, cantidad: Number(item.data.cantidad), almacenId, userId,
+          referenciaTipo: 'DEVOLUCION', referenciaId: dev.id, observaciones: nota,
         });
+        if (item.condicion === 'MERMA') {
+          await darDeBajaLoDevuelto(tx, this.lotes, {
+            regresos, almacenId, motivoMermaId: item.motivoMermaId!, usuarioId: userId,
+            devolucionDetalleId: det.id, nota: `${nota}, no se puede revender`,
+          });
+        }
       }
 
       // Venta a crédito: la devolución baja primero lo que el cliente todavía debe de esa
