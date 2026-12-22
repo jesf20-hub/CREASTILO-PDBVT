@@ -226,7 +226,12 @@ export const cortesApi = {
 
 export const pospdvApi = {
   createSale: (data: any) => api.post('/pospdv/sale', data),
-  getTicket: (id: number, format?: string) => api.get(`/pospdv/sale/${id}/ticket`, { params: format ? { format } : undefined }),
+  getTicket: (id: number, format?: string, ancho?: 58 | 80) => api.get(`/pospdv/sale/${id}/ticket`, { params: { ...(format ? { format } : {}), ...(ancho ? { ancho } : {}) } }),
+  // Equipo de la caja (ADR-014)
+  equipoConfig: () => api.get('/pospdv/equipo/config'),
+  guardarEquipoConfig: (data: { etiquetaBasculaModo?: string; etiquetaBasculaPlu?: number; abrirCajonEfectivo?: boolean }) => api.put('/pospdv/equipo/config', data),
+  leerCodigo: (codigo: string, params?: { clienteId?: number; modo?: string; plu?: number }) => api.get(`/pospdv/equipo/codigo/${encodeURIComponent(codigo)}`, { params }),
+  abrirCajon: (data: { pinSupervisor?: string; motivo?: string; sucursalId?: number }) => api.post('/pospdv/equipo/cajon', data),
   searchProducts: (q: string) => api.get('/pospdv/products/search', { params: { q } }),
   searchClients: (q: string) => api.get('/pospdv/clients/search', { params: { q } }),
   fastProducts: () => api.get('/pospdv/products/fast'),

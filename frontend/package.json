@@ -47,6 +47,9 @@
       "electron/**/*",
       "package.json"
     ],
+    "asarUnpack": [
+      "electron/hardware/*.ps1"
+    ],
     "extraResources": [
       {
         "from": "../backend",

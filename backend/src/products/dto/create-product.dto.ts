@@ -95,6 +95,11 @@ export class CreateProductDto {
   @IsBoolean()
   aplicaLote?: boolean;
 
+  @ApiPropertyOptional({ description: 'Se vende por peso: la caja pide la báscula' })
+  @IsOptional()
+  @IsBoolean()
+  ventaPorPeso?: boolean;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()
@@ -223,6 +228,11 @@ export class UpdateProductDto {
   @IsOptional()
   @IsBoolean()
   aplicaLote?: boolean;
+
+  @ApiPropertyOptional({ description: 'Se vende por peso: la caja pide la báscula' })
+  @IsOptional()
+  @IsBoolean()
+  ventaPorPeso?: boolean;
 
   @ApiPropertyOptional()
   @IsOptional()

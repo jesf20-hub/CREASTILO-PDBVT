@@ -316,6 +316,8 @@ model Producto {
   paqueteHasta               DateTime?      @map("paquete_hasta") @db.Date
   paqueteMaxPorVenta         Decimal?       @map("paquete_max_por_venta") @db.Decimal(18, 3)
   aplicaLote                 Boolean        @default(false) @map("aplica_lote")
+  // Se vende por peso: la caja pide la báscula al agregarlo (ADR-014).
+  ventaPorPeso               Boolean        @default(false) @map("venta_por_peso")
   aplicaCaducidad            Boolean        @default(false) @map("aplica_caducidad")
   estatus                    EstatusGeneral @default(ACTIVO)
   createdAt                  DateTime       @default(now()) @map("created_at")
@@ -1441,6 +1443,12 @@ model ConfiguracionGeneral {
   margenMinimo       Decimal  @default(0) @map("margen_minimo") @db.Decimal(5, 2)
   // Efectivo máximo en caja antes de avisar que hay que hacer un retiro. Null = sin límite.
   limiteEfectivoCaja Decimal? @map("limite_efectivo_caja") @db.Decimal(18, 2)
+  // Equipo de la caja (Fase 4, ADR-014). Etiquetas de báscula EAN-13 20–29: NO, PESO (gramos) o PRECIO (centavos).
+  etiquetaBasculaModo String @default("NO") @map("etiqueta_bascula_modo") @db.VarChar(10)
+  // Dígitos del PLU en la etiqueta: 4, 5 o 6 (el valor ocupa los demás).
+  etiquetaBasculaPlu  Int     @default(5) @map("etiqueta_bascula_plu")
+  // Abrir el cajón al cobrar con efectivo (en la app de escritorio).
+  abrirCajonEfectivo  Boolean @default(false) @map("abrir_cajon_efectivo")
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
 

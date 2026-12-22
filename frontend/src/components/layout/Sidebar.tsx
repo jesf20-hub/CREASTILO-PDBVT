@@ -8,7 +8,7 @@ import {
   Globe,   PieChart, XCircle, Moon, Sun, UserCircle, ArrowRightLeft, Brain,
   GitBranch, Mail, Scan, Map, ListChecks, ShieldCheck, CalendarCheck, Trash2,
   Landmark, Contact, FileCode2,
-  Shuffle,
+  Shuffle, Printer, ScanBarcode,
 } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { useAuthStore } from '@/stores/authStore';
@@ -39,6 +39,7 @@ const sections: Section[] = [
     icon: Receipt,
     items: [
       { to: '/sales/history', icon: Receipt, label: 'Historial Ventas', permiso: 'sales.read' },
+      { to: '/cajas/equipo', icon: Printer, label: 'Equipo de la caja', permiso: 'sales.create' },
       { to: '/pedidos', icon: ClipboardList, label: 'Pedidos (Pre-Venta)', permiso: 'sales.read' },
       { to: '/reparto', icon: Truck, label: 'Rutas de reparto', permiso: 'rutas.read' },
       { to: '/visitas', icon: CalendarCheck, label: 'Visitas', permiso: 'visitas.read' },
@@ -83,6 +84,7 @@ const sections: Section[] = [
         children: [
           { to: '/products', icon: ClipboardList, label: 'Catálogo', permiso: 'products.read' },
           { to: '/products/prices', icon: DollarSign, label: 'Precios Masivos', permiso: 'products.update' },
+          { to: '/products/etiquetas', icon: ScanBarcode, label: 'Etiquetas de anaquel', permiso: 'products.read' },
           { to: '/products/categories', icon: Store, label: 'Categorías', permiso: 'products.categories' },
         ],
       },

@@ -38,7 +38,7 @@ export class PospdvService {
       },
       select: {
         id: true, codigoInterno: true, codigoBarras: true, descripcionCorta: true,
-        precioMenudeo: true, precioMayoreo: true, iva: true, esCompuesto: true,
+        precioMenudeo: true, precioMayoreo: true, iva: true, esCompuesto: true, ventaPorPeso: true,
         inventario: { select: { existenciaActual: true }, where: { almacenId: 1 } },
       },
       take: 20,
@@ -61,7 +61,8 @@ export class PospdvService {
 
   // ==================== TICKET ====================
 
-  async generarTicket(ventaId: number, formato: 'thermal' | 'html' = 'html') {
+  /** Ticket de 80 mm (42 columnas) o 58 mm (32), el ancho del rollo de cada caja (ADR-014). */
+  async generarTicket(ventaId: number, formato: 'thermal' | 'html' = 'html', ancho: 58 | 80 = 80) {
     const venta = await this.prisma.venta.findUnique({
       where: { id: ventaId },
       include: {
@@ -76,49 +77,61 @@ export class PospdvService {
     const empresa = config?.empresaNombre || 'ERP Abarrotes';
 
     if (formato === 'thermal') {
-      return this.ticketThermal(venta, empresa);
+      return this.ticketThermal(venta, empresa, ancho);
     }
-    return this.ticketHtml(venta, empresa, config);
+    return this.ticketHtml(venta, empresa, config, ancho);
   }
 
-  private ticketThermal(venta: any, empresa: string) {
-    const w = 42;
-    const c = (t: string) => t.padStart(Math.floor((w + t.length) / 2)).padEnd(w);
+  private ticketThermal(venta: any, empresa: string, ancho: 58 | 80 = 80) {
+    const w = ancho === 58 ? 32 : 42;
+    const nom = w - 24;
+    const corta = (t: string) => String(t ?? '').substring(0, w);
+    const c = (t: string) => { const x = corta(t); return x.padStart(Math.floor((w + x.length) / 2)).padEnd(w); };
     const l: string[] = [];
     l.push(c(empresa));
     l.push(c(venta.sucursal?.nombre || ''));
     l.push('='.repeat(w));
-    l.push(`Folio: ${venta.folio}  Fecha: ${new Date(venta.createdAt).toLocaleDateString('es-MX')}`);
-    l.push(`Cliente: ${venta.cliente?.razonSocial || 'PUBLICO EN GENERAL'}`);
+    const fecha = new Date(venta.createdAt).toLocaleDateString('es-MX');
+    const folio = `Folio: ${venta.folio}`;
+    // En 58 mm no caben folio y fecha en un renglón.
+    if (folio.length + fecha.length + 9 <= w) l.push(`${folio}  Fecha: ${fecha}`);
+    else { l.push(corta(folio)); l.push(corta(`Fecha: ${fecha}`)); }
+    l.push(corta(`Cliente: ${venta.cliente?.razonSocial || 'PUBLICO EN GENERAL'}`));
     l.push('-'.repeat(w));
-    l.push('PRODUCTO            CANT   PRECIO   TOTAL');
+    l.push('PRODUCTO'.padEnd(nom) + '  CANT' + '   PRECIO' + '    TOTAL');
     for (const d of venta.detalles) {
-      const n = (d.producto?.descripcionCorta || '').substring(0, 18).padEnd(18);
-      l.push(`${n} ${String(Number(d.cantidad)).padStart(4)} ${Number(d.precioUnitario).toFixed(2).padStart(7)} ${Number(d.total).toFixed(2).padStart(7)}`);
+      const n = (d.producto?.descripcionCorta || '').substring(0, nom).padEnd(nom);
+      const cant = Number(d.cantidad) % 1 ? Number(d.cantidad).toFixed(3) : String(Number(d.cantidad));
+      l.push(`${n}${cant.padStart(6)}${Number(d.precioUnitario).toFixed(2).padStart(9)}${Number(d.total).toFixed(2).padStart(9)}`.slice(0, w));
     }
     l.push('='.repeat(w));
-    l.push(`TOTAL: $${Number(venta.total).toFixed(2).padStart(w - 8)}`);
+    l.push(corta(`TOTAL: $${Number(venta.total).toFixed(2).padStart(w - 8)}`));
     l.push('');
     l.push(c('GRACIAS POR SU COMPRA'));
     l.push('');
     return l.join('\n');
   }
 
-  private ticketHtml(venta: any, empresa: string, config: any) {
+  private ticketHtml(venta: any, empresaTxt: string, config: any, ancho: 58 | 80 = 80) {
+    // Se imprime en una ventana: el texto va escapado.
+    const e = (t: unknown) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
+    const empresa = e(empresaTxt);
+    const cant = (n: unknown) => (Number(n) % 1 ? Number(n).toFixed(3) : String(Number(n)));
     return `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
-body{font-family:monospace;font-size:11px;width:300px;margin:0 auto;padding:10px}
+@page{size:${ancho}mm auto;margin:0}
+body{font-family:monospace;font-size:${ancho === 58 ? 10 : 11}px;width:${ancho === 58 ? 48 : 72}mm;margin:0 auto;padding:2mm}
 .c{text-align:center}.l{border-top:1px dashed #000;margin:3px 0}
 .t{font-size:14px;font-weight:bold}
 @media print{body{width:100%}}</style></head><body>
-<div class="c"><b>${empresa}</b></div><div class="c">${venta.sucursal?.nombre||''}</div>
+<div class="c"><b>${empresa}</b></div><div class="c">${e(venta.sucursal?.nombre)}</div>
 <div class="l"></div>
-<div>Folio: ${venta.folio}</div>
+<div>Folio: ${e(venta.folio)}</div>
 <div>Fecha: ${new Date(venta.createdAt).toLocaleString('es-MX')}</div>
-<div>Cliente: ${venta.cliente?.razonSocial||'PUBLICO EN GENERAL'}</div>
+<div>Cliente: ${e(venta.cliente?.razonSocial||'PUBLICO EN GENERAL')}</div>
 <div class="l"></div>
-${venta.detalles.map((d:any)=>`<div>${d.producto?.descripcionCorta} x${d.cantidad} $${d.total}</div>`).join('')}
+${venta.detalles.map((d:any)=>`<div>${e(d.producto?.descripcionCorta)} x${cant(d.cantidad)} $${Number(d.total).toFixed(2)}</div>`).join('')}
 <div class="l"></div>
-${venta.pagos?.map((p:any)=>`<div>${p.metodoPago}: $${p.monto}</div>`).join('')||''}
+${venta.pagos?.map((p:any)=>`<div>${e(p.metodoPago)}: $${Number(p.monto).toFixed(2)}</div>`).join('')||''}
 <div class="l"></div><div class="t">TOTAL: $${Number(venta.total).toFixed(2)}</div>
 <div class="c">GRACIAS POR SU COMPRA</div></body></html>`;
   }
@@ -324,7 +337,7 @@ ${venta.pagos?.map((p:any)=>`<div>${p.metodoPago}: $${p.monto}</div>`).join('')|
     const ids = top.map((t) => t.productoId);
     return this.prisma.producto.findMany({
       where: { id: { in: ids }, estatus: 'ACTIVO' },
-      select: { id: true, codigoInterno: true, descripcionCorta: true, precioMenudeo: true, precioMayoreo: true, iva: true },
+      select: { id: true, codigoInterno: true, descripcionCorta: true, precioMenudeo: true, precioMayoreo: true, iva: true, ventaPorPeso: true },
     });
   }
 

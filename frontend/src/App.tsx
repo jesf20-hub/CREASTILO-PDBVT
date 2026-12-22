@@ -59,6 +59,8 @@ const OrdenesEcommercePage = React.lazy(() => import('@/pages/Ecommerce/OrdenesE
 const ExecutiveDashboard = React.lazy(() => import('@/pages/dashboard/ExecutiveDashboard'));
 const CartaPortePage = React.lazy(() => import('@/pages/CartaPorte/CartaPortePage'));
 const CajasPage = React.lazy(() => import('@/pages/cajas/CajasPage'));
+const EquipoCajaPage = React.lazy(() => import('@/pages/cajas/EquipoCajaPage'));
+const EtiquetasAnaquelPage = React.lazy(() => import('@/pages/products/EtiquetasAnaquelPage'));
 const SeguridadPage = React.lazy(() => import('@/pages/seguridad/SeguridadPage'));
 const CuentasPage = React.lazy(() => import('@/pages/Contable/CuentasPage'));
 const PolizasPage = React.lazy(() => import('@/pages/Contable/PolizasPage'));
@@ -153,6 +155,8 @@ export default function App() {
         <Route path="/dashboard/executive" element={<ExecutiveDashboard />} />
         <Route path="/carta-porte" element={<CartaPortePage />} />
         <Route path="/cajas" element={<CajasPage />} />
+        <Route path="/cajas/equipo" element={<EquipoCajaPage />} />
+        <Route path="/products/etiquetas" element={<EtiquetasAnaquelPage />} />
         <Route path="/seguridad" element={<SeguridadPage />} />
         <Route path="/contable/cuentas" element={<CuentasPage />} />
         <Route path="/contable/polizas" element={<PolizasPage />} />

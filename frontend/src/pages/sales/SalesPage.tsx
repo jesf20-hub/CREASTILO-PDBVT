@@ -4,7 +4,9 @@ import { salesApi, pospdvApi, motivosApi } from '@/services/api';
 import { usePinAutorizacion } from '@/components/ui/PinAutorizacion';
 import { useAuthStore } from '@/stores/authStore';
 import { useLocation } from 'react-router-dom';
-import { Search, Plus, Trash2, X, ShoppingCart, Printer, XCircle, Pause, Play, ArrowDownCircle, ArrowUpCircle, ClipboardList, BarChart3, RotateCcw, HelpCircle, AlertTriangle } from 'lucide-react';
+import { Search, Plus, Trash2, X, ShoppingCart, Printer, XCircle, Pause, Play, ArrowDownCircle, ArrowUpCircle, ClipboardList, BarChart3, RotateCcw, HelpCircle, AlertTriangle, Inbox, Scale } from 'lucide-react';
+import { abrirCajon as pulsoCajon, esEscritorio, escucharBascula, imprimir, leerEquipo, type EstadoBascula } from '@/lib/hardware';
+import type { Lectura } from '@/lib/bascula';
 import ExportButton from '@/components/ui/ExportButton';
 import toast from 'react-hot-toast';
 import { exportToPdf } from '@/services/pdf';
@@ -41,6 +43,16 @@ export default function SalesPage() {
   const sucursalId = user?.sucursalId || 1;
   const pin = usePinAutorizacion();
   const [cancelando, setCancelando] = useState<any>(null);
+  // Producto por peso esperando sus kilos (báscula o a mano).
+  const [pesando, setPesando] = useState<any>(null);
+
+  // Etiquetas de báscula y cajón al cobrar: lo decide la empresa (ADR-014).
+  const { data: equipoCfg } = useQuery({
+    queryKey: ['equipo-config'],
+    queryFn: () => pospdvApi.equipoConfig().then((r) => r.data),
+    enabled: view === 'pos',
+    staleTime: 5 * 60_000,
+  });
 
   // Corte abierto y efectivo en caja contra el límite (aviso de retiro).
   const { data: efectivo } = useQuery({
@@ -61,7 +73,8 @@ export default function SalesPage() {
   });
 
   useEffect(() => { searchRef.current?.focus(); }, []);
-  useBarcodeScanner({ onScan: (barcode) => { setSearchTerm(barcode); } });
+  const leerCodigoRef = useRef<(c: string) => void>(() => {});
+  useBarcodeScanner({ onScan: (barcode) => leerCodigoRef.current(barcode) });
 
   const handleCheckoutRef = useRef<() => void>(() => {});
   const handleHoldRef = useRef<() => void>(() => {});
@@ -112,9 +125,15 @@ export default function SalesPage() {
 
   const saleMutation = useMutation({
     mutationFn: (data: any) => pospdvApi.createSale(data),
-    onSuccess: (res) => {
+    onSuccess: (res, vars: any) => {
       toast.success('Venta registrada');
       setLastTicket(res.data);
+      const equipo = leerEquipo();
+      if (equipo.impresionAuto && res.data?.id) imprimirTicket(res.data.id);
+      const efectivoCobrado = (vars?.pagos || []).some((p: any) => p.metodoPago === 'EFECTIVO' && p.monto > 0);
+      if (equipoCfg?.abrirCajonEfectivo && efectivoCobrado && esEscritorio()) {
+        pulsoCajon().catch((e) => toast.error('No abrió el cajón: ' + (e?.message || e)));
+      }
       setItems([]); setClienteId(null); setClienteNombre('');
       setPayments([{ metodoPago: 'EFECTIVO', monto: 0 }]);
       queryClient.invalidateQueries({ queryKey: ['sales'] });
@@ -220,14 +239,59 @@ export default function SalesPage() {
   const cambio = Math.max(0, cashTotal - remainingAfterNonCash);
   const remaining = Math.max(0, total - paidTotal);
 
-  const addItem = (product: any) => {
-    const existing = items.find((i) => i.productoId === product.id);
-    if (existing) {
-      setItems(items.map((i) => i.productoId === product.id ? { ...i, cantidad: i.cantidad + 1 } : i));
-    } else {
-      setItems([...items, { productoId: product.id, descripcion: product.descripcionCorta, cantidad: 1, precioUnitario: Number(product.precioMenudeo), descuento: 0 }]);
-    }
+  // Sin cantidad, un producto por peso pide sus kilos; con cantidad (etiqueta de báscula) entra directo.
+  const addItem = (product: any, cantidad?: number) => {
+    if (cantidad == null && product.ventaPorPeso) { setPesando(product); setSearchTerm(''); return; }
+    const n = cantidad ?? 1;
+    setItems((prev) => {
+      const existing = prev.find((i) => i.productoId === product.id);
+      if (existing) return prev.map((i) => i.productoId === product.id ? { ...i, cantidad: Math.round((i.cantidad + n) * 1000) / 1000 } : i);
+      return [...prev, { productoId: product.id, descripcion: product.descripcionCorta, cantidad: n, precioUnitario: Number(product.precioMenudeo), descuento: 0 }];
+    });
     setSearchTerm(''); searchRef.current?.focus();
+  };
+
+  // Código escaneado o tecleado: etiqueta de báscula (producto + kilos) o código de producto.
+  // Si el servidor no lo reconoce, se queda como búsqueda por nombre.
+  const leerCodigo = async (codigo: string, siNo?: () => void) => {
+    const c = codigo.trim();
+    if (!c) return;
+    try {
+      const r = await pospdvApi.leerCodigo(c, { clienteId: clienteId ?? undefined });
+      const { producto, cantidad } = r.data;
+      if (cantidad != null && !(cantidad > 0)) return toast.error('La etiqueta no trae peso');
+      addItem(producto, cantidad ?? undefined);
+    } catch (err: any) {
+      if (err?.response?.status === 404 && siNo) return siNo();
+      if (err?.response?.status === 404) { setSearchTerm(c); return; }
+      toast.error(err?.response?.data?.message || 'No se pudo leer el código');
+    }
+  };
+  leerCodigoRef.current = (c) => leerCodigo(c);
+
+  const imprimirTicket = async (ventaId: number) => {
+    const { anchoMm } = leerEquipo();
+    try {
+      const r = await pospdvApi.getTicket(ventaId, 'html', anchoMm);
+      await imprimir(typeof r.data === 'string' ? r.data : String(r.data));
+    } catch (e: any) {
+      toast.error('No se imprimió el ticket: ' + (e?.response?.data?.message || e?.message || 'error'));
+    }
+  };
+
+  // Abrir el cajón sin venta: el servidor autoriza (PIN de supervisor) y lo anota.
+  const cajonMutation = useMutation({
+    mutationFn: (data: { pinSupervisor?: string }) => pospdvApi.abrirCajon({ ...data, sucursalId, motivo: 'Abrir cajón sin venta (POS)' }),
+    onSuccess: async () => {
+      try { await pulsoCajon(); toast.success('Cajón abierto'); } catch (e: any) { toast.error(e?.message || 'No abrió el cajón'); }
+    },
+    onError: (err: any, vars) => {
+      if (!pin.solicitar(err, (p) => cajonMutation.mutate({ ...vars, pinSupervisor: p }))) toast.error(err.response?.data?.message || 'Error');
+    },
+  });
+  const pedirCajon = () => {
+    if (!esEscritorio()) return toast.error('El cajón sólo se abre desde la app de escritorio de la caja');
+    cajonMutation.mutate({});
   };
 
   const removeItem = (productoId: number) => setItems(items.filter((i) => i.productoId !== productoId));
@@ -235,7 +299,10 @@ export default function SalesPage() {
     setItems(items.map((i) => i.productoId === productoId ? { ...i, [field]: value, ...(field === 'precioUnitario' ? { precioManual: true, origenPrecio: 'Precio a mano' } : {}) } : i));
   };
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && products?.data?.[0]) addItem(products.data[0]);
+    if (e.key !== 'Enter') return;
+    const primero = () => { if (products?.data?.[0]) addItem(products.data[0]); };
+    // Lo que parece código (sin espacios) se lee primero como código o etiqueta de báscula.
+    if (/^\S{4,}$/.test(searchTerm.trim())) { e.preventDefault(); leerCodigo(searchTerm, primero); } else primero();
   };
   const addPayment = () => {
     const rm = PAYMENT_METHODS.filter((m) => !payments.find((p) => p.metodoPago === m));
@@ -362,6 +429,7 @@ export default function SalesPage() {
               <button onClick={() => setShowEntrada(true)} className="btn-secondary text-xs flex items-center gap-1 text-green-600" title="F10"><ArrowDownCircle className="w-3 h-3" /> Entrada</button>
               <button onClick={() => notaMutation.mutate({ items, clienteId, sucursalId: user?.sucursalId || 1 })} className="btn-secondary text-xs flex items-center gap-1" title="Nota de Venta"><ClipboardList className="w-3 h-3" /> Nota</button>
               <button onClick={loadReporteX} className="btn-secondary text-xs flex items-center gap-1" title="F11"><BarChart3 className="w-3 h-3" /> Reporte X</button>
+              <button onClick={pedirCajon} className="btn-secondary text-xs flex items-center gap-1" title="Abrir el cajón sin venta (PIN de supervisor)" disabled={cajonMutation.isPending}><Inbox className="w-3 h-3" /> Cajón</button>
             </div>
 
             {/* Cart */}
@@ -562,6 +630,8 @@ export default function SalesPage() {
 
       {pin.modal}
 
+      {pesando && <ModalPeso producto={pesando} onCancelar={() => { setPesando(null); searchRef.current?.focus(); }} onPeso={(kg) => { const p = pesando; setPesando(null); addItem(p, kg); }} />}
+
       {lastTicket && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setLastTicket(null)}>
           <div className="bg-white rounded-xl p-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
@@ -569,11 +639,52 @@ export default function SalesPage() {
             <div className="text-xs text-gray-500 mb-3 border-b pb-2"><p>Folio: <span className="font-mono font-medium text-gray-800">{lastTicket.folio}</span></p><p>Fecha: {new Date(lastTicket.createdAt).toLocaleString()}</p><p>Cliente: {lastTicket.cliente?.razonSocial || 'Mostrador'}</p></div>
             <div className="space-y-1 text-sm mb-3">{lastTicket.detalles?.map((d: any, i: number) => (<div key={i} className="flex justify-between"><span className="flex-1">{d.cantidad}x {d.producto?.descripcionCorta}</span><span className="font-mono">${Number(d.subtotal || d.precioUnitario * d.cantidad).toFixed(2)}</span></div>))}</div>
             <div className="border-t pt-2 space-y-1 text-sm font-medium"><div className="flex justify-between"><span>Subtotal</span><span>${Number(lastTicket.subtotal).toFixed(2)}</span></div><div className="flex justify-between"><span>IVA</span><span>${Number(lastTicket.iva).toFixed(2)}</span></div><div className="flex justify-between text-lg font-bold"><span>Total</span><span>${Number(lastTicket.total).toFixed(2)}</span></div></div>
-            <button onClick={() => exportToPdf(`Ticket ${lastTicket.folio}`, generateTicketHtml(lastTicket))} className="btn-secondary flex items-center gap-2 w-full mb-2"><Printer className="w-4 h-4" /> Imprimir</button>
+            <button onClick={() => imprimirTicket(lastTicket.id)} className="btn-secondary flex items-center gap-2 w-full mb-2"><Printer className="w-4 h-4" /> Imprimir ticket</button>
+            <button onClick={() => exportToPdf(`Ticket ${lastTicket.folio}`, generateTicketHtml(lastTicket))} className="btn-secondary flex items-center gap-2 w-full mb-2 text-xs">PDF carta</button>
             <button onClick={() => setLastTicket(null)} className="btn-primary w-full mt-4">Cerrar Ticket</button>
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Kilos de un producto por peso: la báscula en vivo o escritos a mano. */
+function ModalPeso({ producto, onPeso, onCancelar }: { producto: any; onPeso: (kg: number) => void; onCancelar: () => void }) {
+  const [lectura, setLectura] = useState<Lectura | null>(null);
+  const [estado, setEstado] = useState<EstadoBascula>('apagada');
+  const [manual, setManual] = useState('');
+  useEffect(() => escucharBascula(setLectura, (s) => setEstado(s), 0.75), []);
+  const precio = Number(producto.precioMenudeo) || 0;
+  const conBascula = estado !== 'apagada';
+  const kgManual = Number(manual.replace(',', '.'));
+  const usar = (kg: number) => { if (kg > 0) onPeso(Math.round(kg * 1000) / 1000); };
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={onCancelar}>
+      <div className="bg-white dark:bg-gray-900 rounded-xl p-6 w-full max-w-sm space-y-4" role="dialog" aria-modal="true" aria-labelledby="t-peso" onClick={(e) => e.stopPropagation()}>
+        <div>
+          <h3 id="t-peso" className="font-semibold flex items-center gap-2"><Scale className="w-4 h-4" /> {producto.descripcionCorta}</h3>
+          <p className="text-xs text-gray-500 dark:text-gray-400">${precio.toFixed(2)} por kilo</p>
+        </div>
+        {conBascula && (
+          <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-4 py-3 text-center">
+            <div className="font-mono text-4xl tabular-nums" aria-live="polite">{lectura ? lectura.kilos.toFixed(3) : '0.000'} kg</div>
+            <div className="text-xs text-gray-500 dark:text-gray-400">{estado === 'conectando' ? 'Conectando con la báscula…' : estado === 'desconectada' ? 'Báscula desconectada' : lectura?.estable ? 'Estable · $' + (lectura.kilos * precio).toFixed(2) : 'Esperando peso estable…'}</div>
+            <button type="button" className="btn-primary w-full mt-3" autoFocus disabled={!lectura?.estable || !(lectura.kilos > 0)} onClick={() => lectura && usar(lectura.kilos)}>Usar este peso</button>
+          </div>
+        )}
+        <form onSubmit={(e) => { e.preventDefault(); usar(kgManual); }} className="space-y-2">
+          <label className="block text-sm">
+            <span className="mb-1 block text-gray-600 dark:text-gray-300">{conBascula ? 'O escribe los kilos' : 'Kilos'}</span>
+            <input className="input-field text-right font-mono" inputMode="decimal" autoFocus={!conBascula} value={manual} onChange={(e) => setManual(e.target.value)} placeholder="0.000" />
+          </label>
+          {kgManual > 0 && <p className="text-xs text-right text-gray-500 dark:text-gray-400">Importe ${(kgManual * precio).toFixed(2)}</p>}
+          <div className="flex gap-2">
+            <button type="button" onClick={onCancelar} className="btn-secondary flex-1">Cancelar</button>
+            <button type="submit" className="btn-primary flex-1" disabled={!(kgManual > 0)}>Agregar</button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

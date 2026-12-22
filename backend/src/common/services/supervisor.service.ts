@@ -5,7 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 /** Permiso que deja autorizar operaciones (y tener PIN de supervisor). */
 export const PERMISO_AUTORIZAR = 'autorizaciones.approve';
 
-export type AccionAutorizable = 'CANCELAR_VENTA' | 'BAJO_MARGEN' | 'CREDITO_EXCEDIDO' | 'RETIRO_CAJA';
+export type AccionAutorizable = 'CANCELAR_VENTA' | 'BAJO_MARGEN' | 'CREDITO_EXCEDIDO' | 'RETIRO_CAJA' | 'ABRIR_CAJON';
 
 /**
  * La operación necesita el PIN de un supervisor. El frontend reconoce

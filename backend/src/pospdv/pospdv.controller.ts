@@ -27,8 +27,8 @@ export class PospdvController {
   @Get('sale/:id/ticket')
   @Permissions('sales.read')
   @ApiOperation({ summary: 'Ticket de venta (thermal o html)' })
-  async ticket(@Param('id') id: string, @Query('format') format: string, @Res() res: any) {
-    const ticket = await this.service.generarTicket(+id, (format as any) || 'html');
+  async ticket(@Param('id') id: string, @Query('format') format: string, @Query('ancho') ancho: string, @Res() res: any) {
+    const ticket = await this.service.generarTicket(+id, (format as any) || 'html', ancho === '58' ? 58 : 80);
     res.setHeader('Content-Type', format === 'thermal' ? 'text/plain; charset=utf-8' : 'text/html');
     return res.send(ticket);
   }

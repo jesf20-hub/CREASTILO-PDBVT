@@ -1,6 +1,7 @@
 const { app, BrowserWindow, dialog, Menu } = require('electron');
 const path = require('path');
 const { spawn } = require('child_process');
+const hardware = require('./hardware');
 
 let mainWindow;
 let backendProcess;
@@ -113,6 +114,7 @@ app.whenReady().then(async () => {
     return;
   }
 
+  hardware.registrar(() => mainWindow);
   createWindow();
 
   app.on('activate', () => {
@@ -129,6 +131,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  hardware.detenerBascula();
   if (backendProcess) {
     backendProcess.kill();
     backendProcess = null;

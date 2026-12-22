@@ -27,6 +27,7 @@ interface ProductForm {
   aplicaIVA: boolean;
   claveProdServ: string;
   aplicaLote: boolean;
+  ventaPorPeso: boolean;
   margenMinimo: string; // '' = usa el margen general
 }
 
@@ -37,7 +38,7 @@ const defaultForm: ProductForm = {
   ivaTasa: 16, iepsTasa: 0, estatus: 'ACTIVO',
   esPerecedero: false, esFraccion: false, aplicaIVA: true,
   claveProdServ: '',
-  aplicaLote: false, margenMinimo: '',
+  aplicaLote: false, ventaPorPeso: false, margenMinimo: '',
 };
 
 export default function ProductsPage() {
@@ -137,6 +138,7 @@ export default function ProductsPage() {
         aplicaIVA: Number(productDetail.iva ?? 16) > 0,
         claveProdServ: productDetail.claveProdServ || '',
         aplicaLote: productDetail.aplicaLote || false,
+        ventaPorPeso: productDetail.ventaPorPeso || false,
         margenMinimo: productDetail.margenMinimo != null ? String(Number(productDetail.margenMinimo)) : '',
       });
     }
@@ -160,6 +162,7 @@ export default function ProductsPage() {
       aplicaCaducidad: form.esPerecedero,
       fraccion: form.esFraccion,
       aplicaLote: form.aplicaLote,
+      ventaPorPeso: form.ventaPorPeso,
       // La clave SAT vacía no pasa la validación de 8 dígitos: si no hay, no se manda.
       claveProdServ: form.claveProdServ || undefined,
       margenMinimo: form.margenMinimo === '' ? null : Number(form.margenMinimo),
@@ -387,6 +390,10 @@ export default function ProductsPage() {
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={form.aplicaLote} onChange={(e) => setForm({ ...form, aplicaLote: e.target.checked })} className="rounded border-gray-300" />
                   Maneja lotes (sale primero el más viejo)
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={form.ventaPorPeso} onChange={(e) => setForm({ ...form, ventaPorPeso: e.target.checked })} className="rounded border-gray-300" />
+                  Se vende por peso (la caja pide los kilos)
                 </label>
               </div>
               <div className="flex justify-end gap-3 pt-2 border-t">
