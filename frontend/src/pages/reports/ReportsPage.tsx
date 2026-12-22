@@ -1,16 +1,148 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { reportsApi } from '@/services/api';
-import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
-import { Download, BarChart3 } from 'lucide-react';
+import { BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
+import { Download } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { aplicar, diaTienda, opcionesDe, type Campo, type Filtros, type TipoCampo } from '@/lib/condiciones';
+import FiltroAvanzado from './FiltroAvanzado';
+
+/**
+ * Reportes con filtro avanzado y "Mis filtros" (Fase 4, ADR-014). Cada reporte convierte
+ * lo que trae el servidor en filas planas con columnas tipadas; el filtro, la tabla, los
+ * totales, la gráfica y el CSV usan las mismas filas filtradas.
+ */
 
 const COLORS = ['#2563eb', '#16a34a', '#dc2626', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#f97316', '#6366f1', '#14b8a6', '#e11d48', '#84cc16'];
+const money = (n: unknown) => '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const num = (n: unknown) => Number(n || 0).toLocaleString('es-MX', { maximumFractionDigits: 3 });
+const hoyTienda = () => diaTienda(new Date().toISOString());
 
-function exportCSV(data: any[], filename: string) {
-  if (!data?.length) return toast.error('No hay datos para exportar');
-  const headers = Object.keys(data[0]);
-  const csv = [headers.join(','), ...data.map((row) => headers.map((h) => `"${row[h] ?? ''}"`).join(','))].join('\n');
+type Fila = Record<string, any>;
+interface Columna { key: string; label: string; tipo: TipoCampo; dinero?: boolean; total?: boolean }
+interface Reporte {
+  nombre: string;
+  usaFechas: boolean;
+  cargar: (p: { fechaInicio: string; fechaFin: string }) => Promise<any>;
+  filas: (data: any) => Fila[];
+  columnas: Columna[];
+  grafica?: 'barras' | 'pastel';
+  /** Para la gráfica: etiqueta y valor. */
+  eje?: { nombre: string; valor: string; etiquetaValor: string };
+}
+
+const REPORTES: Record<string, Reporte> = {
+  'top-products': {
+    nombre: 'Productos más vendidos', usaFechas: true, grafica: 'barras',
+    cargar: (p) => reportsApi.topProducts({ ...p, limit: 50 }).then((r) => r.data),
+    filas: (d) => (d ?? []).map((x: any) => ({
+      codigo: x.codigoInterno, producto: x.descripcionCorta, cantidad: Number(x.cantidadVendida ?? 0),
+      total: Number(x.totalVentas ?? 0), utilidad: Number(x.utilidad ?? 0),
+    })),
+    columnas: [
+      { key: 'codigo', label: 'Código', tipo: 'texto' }, { key: 'producto', label: 'Producto', tipo: 'texto' },
+      { key: 'cantidad', label: 'Cantidad', tipo: 'numero', total: true }, { key: 'total', label: 'Vendido', tipo: 'numero', dinero: true, total: true },
+      { key: 'utilidad', label: 'Utilidad', tipo: 'numero', dinero: true, total: true },
+    ],
+    eje: { nombre: 'producto', valor: 'cantidad', etiquetaValor: 'Cantidad' },
+  },
+  sales: {
+    nombre: 'Ventas', usaFechas: true,
+    cargar: (p) => reportsApi.sales(p).then((r) => r.data),
+    filas: (d) => (d?.ventas ?? []).map((v: any) => ({
+      folio: v.folio, cliente: v.cliente?.razonSocial || 'Mostrador',
+      vendedor: [v.vendedor?.nombre, v.vendedor?.apellidos].filter(Boolean).join(' '),
+      tipoVenta: v.tipoVenta, metodoPago: v.metodoPago, total: Number(v.total),
+      utilidad: (v.detalles ?? []).reduce((s: number, x: any) => s + Number(x.utilidad || 0), 0), fecha: v.createdAt,
+    })),
+    columnas: [
+      { key: 'folio', label: 'Folio', tipo: 'texto' }, { key: 'cliente', label: 'Cliente', tipo: 'texto' },
+      { key: 'vendedor', label: 'Vendedor', tipo: 'lista' }, { key: 'tipoVenta', label: 'Tipo', tipo: 'lista' },
+      { key: 'metodoPago', label: 'Pago', tipo: 'lista' },
+      { key: 'total', label: 'Total', tipo: 'numero', dinero: true, total: true },
+      { key: 'utilidad', label: 'Utilidad', tipo: 'numero', dinero: true, total: true }, { key: 'fecha', label: 'Fecha', tipo: 'fecha' },
+    ],
+  },
+  'sales-by-category': {
+    nombre: 'Ventas por categoría', usaFechas: true, grafica: 'pastel',
+    cargar: (p) => reportsApi.salesByCategory(p).then((r) => r.data),
+    filas: (d) => (d ?? []).map((x: any) => ({ categoria: x.categoria, cantidad: x.cantidad, total: x.total, utilidad: x.utilidad })),
+    columnas: [
+      { key: 'categoria', label: 'Categoría', tipo: 'lista' }, { key: 'cantidad', label: 'Cantidad', tipo: 'numero', total: true },
+      { key: 'total', label: 'Vendido', tipo: 'numero', dinero: true, total: true }, { key: 'utilidad', label: 'Utilidad', tipo: 'numero', dinero: true, total: true },
+    ],
+    eje: { nombre: 'categoria', valor: 'total', etiquetaValor: 'Vendido' },
+  },
+  'client-profitability': {
+    nombre: 'Rentabilidad por cliente', usaFechas: false,
+    cargar: () => reportsApi.clientProfitability().then((r) => r.data),
+    filas: (d) => (d ?? []).map((x: any) => ({
+      cliente: x.cliente, ventas: x.ventas, total: x.total, utilidad: x.utilidad,
+      margen: x.total > 0 ? Math.round((x.utilidad / x.total) * 1000) / 10 : 0,
+    })),
+    columnas: [
+      { key: 'cliente', label: 'Cliente', tipo: 'texto' }, { key: 'ventas', label: 'Ventas', tipo: 'numero', total: true },
+      { key: 'total', label: 'Vendido', tipo: 'numero', dinero: true, total: true }, { key: 'utilidad', label: 'Utilidad', tipo: 'numero', dinero: true, total: true },
+      { key: 'margen', label: 'Margen %', tipo: 'numero' },
+    ],
+  },
+  inventory: {
+    nombre: 'Inventario valorizado', usaFechas: false, grafica: 'pastel',
+    cargar: () => reportsApi.inventory({}).then((r) => r.data),
+    filas: (d) => (Array.isArray(d) ? d : d?.data ?? []).map((i: any) => {
+      const costo = Number(i.costoPromedio || i.ultimoCosto || i.producto?.precioCompra || 0);
+      return {
+        producto: i.producto?.descripcionCorta, categoria: i.producto?.categoria?.nombre || 'Sin categoría',
+        marca: i.producto?.marca?.nombre || '', almacen: i.almacen?.nombre, existencia: Number(i.existenciaActual),
+        minimo: Number(i.existenciaMinima ?? 0), costo, valor: Math.round(Number(i.existenciaActual) * costo * 100) / 100,
+      };
+    }),
+    columnas: [
+      { key: 'producto', label: 'Producto', tipo: 'texto' }, { key: 'categoria', label: 'Categoría', tipo: 'lista' },
+      { key: 'marca', label: 'Marca', tipo: 'lista' }, { key: 'almacen', label: 'Almacén', tipo: 'lista' },
+      { key: 'existencia', label: 'Existencia', tipo: 'numero', total: true }, { key: 'minimo', label: 'Mínimo', tipo: 'numero' },
+      { key: 'costo', label: 'Costo', tipo: 'numero', dinero: true }, { key: 'valor', label: 'Valor', tipo: 'numero', dinero: true, total: true },
+    ],
+    eje: { nombre: 'categoria', valor: 'valor', etiquetaValor: 'Valor' },
+  },
+  'inventory-rotation': {
+    nombre: 'Rotación de inventario', usaFechas: false,
+    cargar: () => reportsApi.inventoryRotation().then((r) => r.data),
+    filas: (d) => (d ?? []).map((x: any) => ({ ...x, categoria: x.categoria || 'Sin categoría' })),
+    columnas: [
+      { key: 'producto', label: 'Producto', tipo: 'texto' }, { key: 'categoria', label: 'Categoría', tipo: 'lista' },
+      { key: 'existencia', label: 'Existencia', tipo: 'numero', total: true }, { key: 'vendido90dias', label: 'Vendido 90 días', tipo: 'numero', total: true },
+      { key: 'promedioDiario', label: 'Promedio diario', tipo: 'numero' }, { key: 'diasInventario', label: 'Días de inventario', tipo: 'numero' },
+    ],
+  },
+  purchases: {
+    nombre: 'Compras', usaFechas: true,
+    cargar: (p) => reportsApi.purchases(p).then((r) => r.data),
+    filas: (d) => (d?.ordenes ?? d?.data ?? []).map((o: any) => ({
+      folio: o.folio, proveedor: o.proveedor?.razonSocial, estatus: String(o.estatus ?? '').replace(/_/g, ' '),
+      total: Number(o.total), fecha: o.createdAt,
+    })),
+    columnas: [
+      { key: 'folio', label: 'Folio', tipo: 'texto' }, { key: 'proveedor', label: 'Proveedor', tipo: 'texto' },
+      { key: 'estatus', label: 'Estatus', tipo: 'lista' }, { key: 'total', label: 'Total', tipo: 'numero', dinero: true, total: true },
+      { key: 'fecha', label: 'Fecha', tipo: 'fecha' },
+    ],
+  },
+};
+
+function celda(v: any, c: Columna) {
+  if (c.tipo === 'numero') return c.dinero ? money(v) : num(v);
+  if (c.tipo === 'fecha') return v ? new Date(v).toLocaleDateString('es-MX', { timeZone: 'America/Chihuahua' }) : '';
+  return v ?? '';
+}
+
+function exportCSV(filas: Fila[], columnas: Columna[], filename: string) {
+  if (!filas.length) return toast.error('No hay datos para exportar');
+  const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = [
+    columnas.map((c) => esc(c.label)).join(','),
+    ...filas.map((f) => columnas.map((c) => esc(c.tipo === 'fecha' ? diaTienda(f[c.key]) : f[c.key])).join(',')),
+  ].join('\n');
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -19,145 +151,124 @@ function exportCSV(data: any[], filename: string) {
   toast.success('Archivo exportado');
 }
 
+const SIN_FILTRO: Filtros = { condiciones: [], coincidir: 'todas' };
+
 export default function ReportsPage() {
   const [reportType, setReportType] = useState('top-products');
-  const [fechaInicio, setFechaInicio] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
-  const [fechaFin, setFechaFin] = useState(new Date().toISOString().split('T')[0]);
+  const [fechaInicio, setFechaInicio] = useState(() => hoyTienda().slice(0, 8) + '01');
+  const [fechaFin, setFechaFin] = useState(hoyTienda);
+  const [filtros, setFiltros] = useState<Filtros>(SIN_FILTRO);
+  const rep = REPORTES[reportType];
 
   const { data, isLoading } = useQuery({
-    queryKey: ['reports', reportType, fechaInicio, fechaFin],
-    queryFn: () => {
-      if (reportType === 'top-products') return reportsApi.topProducts({ fechaInicio, fechaFin, limit: 15 }).then((r) => r.data);
-      if (reportType === 'sales') return reportsApi.sales({ fechaInicio, fechaFin }).then((r) => r.data);
-      if (reportType === 'inventory') return reportsApi.inventory({}).then((r) => r.data);
-      if (reportType === 'purchases') return reportsApi.purchases({ fechaInicio, fechaFin }).then((r) => r.data);
-      return [];
-    },
+    queryKey: ['reports', reportType, rep.usaFechas ? fechaInicio : '', rep.usaFechas ? fechaFin : ''],
+    queryFn: () => rep.cargar({ fechaInicio, fechaFin }),
   });
 
-  const handleExport = () => {
-    if (!data) return;
-    if (reportType === 'top-products') exportCSV(data, 'top-productos.csv');
-    else if (reportType === 'sales') exportCSV(data?.ventas || [], 'ventas.csv');
-    else if (reportType === 'inventory') exportCSV(data?.data || [], 'inventario.csv');
-    else if (reportType === 'purchases') exportCSV(data?.data || [], 'compras.csv');
-  };
+  const filas = useMemo(() => (data ? rep.filas(data) : []), [data, rep]);
+  const campos = useMemo(() => {
+    const out: Record<string, Campo> = {};
+    for (const c of rep.columnas) {
+      out[c.key] = { label: c.label, tipo: c.tipo, dinero: c.dinero, ...(c.tipo === 'lista' ? { opciones: opcionesDe(filas, c.key) } : {}) };
+    }
+    return out;
+  }, [rep, filas]);
+  const visibles = useMemo(() => aplicar(filas, filtros, campos), [filas, filtros, campos]);
 
-  const inventoryByCategory = (data?.data || []).reduce((acc: any, item: any) => {
-    const cat = item.producto?.categoria?.nombre || 'Sin categoría';
-    acc[cat] = (acc[cat] || 0) + Number(item.existenciaActual || 0);
-    return acc;
-  }, {});
-  const pieData = Object.entries(inventoryByCategory).map(([name, value]) => ({ name, value }));
+  const cambiarReporte = (r: string) => { setReportType(r); setFiltros(SIN_FILTRO); };
+
+  const grafica = rep.eje && visibles.length > 0 && (
+    <div className="card">
+      <h3 className="font-semibold mb-4">{rep.nombre}</h3>
+      <ResponsiveContainer width="100%" height={rep.grafica === 'barras' ? 400 : 300}>
+        {rep.grafica === 'barras' ? (
+          <BarChart data={visibles.slice(0, 15)} layout="vertical" margin={{ left: 150 }}>
+            <CartesianGrid strokeDasharray="3 3" />
+            <XAxis type="number" />
+            <YAxis type="category" dataKey={rep.eje.nombre} tick={{ fontSize: 11 }} width={140} />
+            <Tooltip />
+            <Bar dataKey={rep.eje.valor} fill="#2563eb" radius={[0, 4, 4, 0]} name={rep.eje.etiquetaValor} />
+          </BarChart>
+        ) : (
+          <PieChart>
+            <Pie
+              data={Object.entries(visibles.reduce((acc: Record<string, number>, f) => { acc[f[rep.eje!.nombre]] = (acc[f[rep.eje!.nombre]] || 0) + Number(f[rep.eje!.valor] || 0); return acc; }, {}))
+                .map(([name, value]) => ({ name, value }))}
+              dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90}
+              label={({ percent }) => `${(percent * 100).toFixed(0)}%`}>
+              {visibles.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
+            </Pie>
+            <Tooltip formatter={(v: any) => (rep.columnas.find((c) => c.key === rep.eje!.valor)?.dinero ? money(v) : num(v))} />
+            <Legend />
+          </PieChart>
+        )}
+      </ResponsiveContainer>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <h1 className="page-title">Reportes</h1>
       </div>
-      <div className="flex gap-4 flex-wrap">
-        <select value={reportType} onChange={(e) => setReportType(e.target.value)} className="input-field w-48">
-          <option value="top-products">Top Productos</option>
-          <option value="sales">Ventas</option>
-          <option value="inventory">Inventario</option>
-          <option value="purchases">Compras</option>
+      <div className="flex gap-4 flex-wrap items-center">
+        <select aria-label="Reporte" value={reportType} onChange={(e) => cambiarReporte(e.target.value)} className="input-field w-60">
+          {Object.entries(REPORTES).map(([k, r]) => <option key={k} value={k}>{r.nombre}</option>)}
         </select>
-        <input type="date" value={fechaInicio} onChange={(e) => setFechaInicio(e.target.value)} className="input-field w-40" />
-        <input type="date" value={fechaFin} onChange={(e) => setFechaFin(e.target.value)} className="input-field w-40" />
-        <button onClick={handleExport} className="btn-secondary flex items-center gap-2"><Download className="w-4 h-4" /> Exportar CSV</button>
+        {rep.usaFechas && (
+          <>
+            <input type="date" aria-label="Desde" value={fechaInicio} onChange={(e) => setFechaInicio(e.target.value)} className="input-field w-40" />
+            <input type="date" aria-label="Hasta" value={fechaFin} onChange={(e) => setFechaFin(e.target.value)} className="input-field w-40" />
+          </>
+        )}
+        <button onClick={() => exportCSV(visibles, rep.columnas, `${reportType}-${fechaFin}.csv`)} className="btn-secondary flex items-center gap-2">
+          <Download className="w-4 h-4" /> Exportar CSV
+        </button>
       </div>
 
-      {reportType === 'top-products' && (
-        <div className="card">
-          <h3 className="font-semibold mb-4">Top Productos Vendidos</h3>
-          {isLoading ? <div className="text-center py-8">Cargando...</div> : data?.length > 0 ? (
-            <ResponsiveContainer width="100%" height={400}>
-              <BarChart data={data} layout="vertical" margin={{ left: 150 }}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis type="number" />
-                <YAxis type="category" dataKey="descripcionCorta" tick={{ fontSize: 11 }} width={140} />
-                <Tooltip />
-                <Bar dataKey="cantidadVendida" fill="#2563eb" radius={[0, 4, 4, 0]} name="Cantidad" />
-              </BarChart>
-            </ResponsiveContainer>
-          ) : <p className="text-gray-400 text-center py-8">Sin datos</p>}
-        </div>
-      )}
+      <FiltroAvanzado reporte={reportType} campos={campos} filtros={filtros} onCambiar={setFiltros} />
 
-      {reportType === 'sales' && data?.ventas && (
-        <div className="card p-0 overflow-hidden">
+      {grafica}
+
+      <div className="card p-0 overflow-hidden">
+        <div className="px-4 py-2 text-sm text-gray-500 border-b">
+          {isLoading ? 'Cargando…' : visibles.length === filas.length ? `${filas.length} filas` : `${visibles.length} de ${filas.length} filas`}
+        </div>
+        <div className="overflow-x-auto">
           <table className="w-full">
-            <thead className="bg-gray-50"><tr><th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Folio</th><th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Cliente</th><th className="text-right px-4 py-3 text-sm font-medium text-gray-500">Total</th><th className="text-right px-4 py-3 text-sm font-medium text-gray-500">Utilidad</th><th className="text-right px-4 py-3 text-sm font-medium text-gray-500">Fecha</th></tr></thead>
-            <tbody className="divide-y">
-              {data.ventas.map((v: any) => (
-                <tr key={v.id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 text-sm font-mono">{v.folio}</td>
-                  <td className="px-4 py-3 text-sm">{v.cliente?.razonSocial || 'Mostrador'}</td>
-                  <td className="px-4 py-3 text-sm text-right font-medium">${Number(v.total).toFixed(2)}</td>
-                  <td className="px-4 py-3 text-sm text-right">${Number(v.detalles?.reduce((s: number, d: any) => s + Number(d.utilidad || 0), 0)).toFixed(2)}</td>
-                  <td className="px-4 py-3 text-sm text-right text-gray-500">{new Date(v.createdAt).toLocaleDateString()}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot className="bg-gray-50 font-bold"><tr><td colSpan={2} className="px-4 py-3 text-sm">Totales</td><td className="px-4 py-3 text-sm text-right">${(data.totalVentas || 0).toFixed(2)}</td><td className="px-4 py-3 text-sm text-right">${(data.totalUtilidad || 0).toFixed(2)}</td><td></td></tr></tfoot>
-          </table>
-        </div>
-      )}
-
-      {reportType === 'inventory' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 card p-0 overflow-hidden">
-            <h3 className="font-semibold p-4 pb-0">Inventario Valorizado</h3>
-            <table className="w-full">
-              <thead className="bg-gray-50"><tr><th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Producto</th><th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Categoría</th><th className="text-right px-4 py-3 text-sm font-medium text-gray-500">Existencia</th><th className="text-right px-4 py-3 text-sm font-medium text-gray-500">Costo</th><th className="text-right px-4 py-3 text-sm font-medium text-gray-500">Valor Total</th></tr></thead>
-              <tbody className="divide-y">
-                {data?.data?.map((item: any) => (
-                  <tr key={item.id} className="hover:bg-gray-50 text-sm">
-                    <td className="px-4 py-2">{item.producto?.descripcionCorta}</td>
-                    <td className="px-4 py-2 text-gray-500">{item.producto?.categoria?.nombre || '-'}</td>
-                    <td className="px-4 py-2 text-right">{Number(item.existenciaActual).toFixed(0)}</td>
-                    <td className="px-4 py-2 text-right">${Number(item.producto?.precioCompra || 0).toFixed(2)}</td>
-                    <td className="px-4 py-2 text-right font-medium">${(Number(item.existenciaActual) * Number(item.producto?.precioCompra || 0)).toFixed(2)}</td>
-                  </tr>
+            <thead className="bg-gray-50 dark:bg-gray-700">
+              <tr>
+                {rep.columnas.map((c) => (
+                  <th key={c.key} className={`px-4 py-3 text-sm font-medium text-gray-500 ${c.tipo === 'numero' ? 'text-right' : 'text-left'}`}>{c.label}</th>
                 ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="card">
-            <h3 className="font-semibold mb-4">Distribución por Categoría</h3>
-            {pieData.length > 0 ? (
-              <ResponsiveContainer width="100%" height={300}>
-                <PieChart>
-                  <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label={({ name, percent }) => `${(percent * 100).toFixed(0)}%`}>
-                    {pieData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                  </Pie>
-                  <Tooltip />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : <p className="text-gray-400 text-center py-10">Sin datos</p>}
-          </div>
-        </div>
-      )}
-
-      {reportType === 'purchases' && (
-        <div className="card p-0 overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-gray-50"><tr><th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Folio</th><th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Proveedor</th><th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Estatus</th><th className="text-right px-4 py-3 text-sm font-medium text-gray-500">Total</th><th className="text-right px-4 py-3 text-sm font-medium text-gray-500">Fecha</th></tr></thead>
+              </tr>
+            </thead>
             <tbody className="divide-y">
-              {data?.data?.map((o: any) => (
-                <tr key={o.id} className="hover:bg-gray-50 text-sm">
-                  <td className="px-4 py-3 font-mono">{o.folio}</td>
-                  <td className="px-4 py-3">{o.proveedor?.razonSocial}</td>
-                  <td className="px-4 py-3 text-center"><span className="badge-gray">{o.estatus?.replace(/_/g, ' ')}</span></td>
-                  <td className="px-4 py-3 text-right font-medium">${Number(o.total).toFixed(2)}</td>
-                  <td className="px-4 py-3 text-right text-gray-500">{new Date(o.createdAt).toLocaleDateString()}</td>
+              {!isLoading && !visibles.length && (
+                <tr><td colSpan={rep.columnas.length} className="text-center py-8 text-gray-400">{filas.length ? 'Ninguna fila cumple el filtro' : 'Sin datos'}</td></tr>
+              )}
+              {visibles.map((f, i) => (
+                <tr key={i} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 text-sm">
+                  {rep.columnas.map((c) => (
+                    <td key={c.key} className={`px-4 py-2 ${c.tipo === 'numero' ? 'text-right' : ''} ${c.key === 'folio' || c.key === 'codigo' ? 'font-mono' : ''}`}>{celda(f[c.key], c)}</td>
+                  ))}
                 </tr>
               ))}
             </tbody>
+            {visibles.length > 0 && rep.columnas.some((c) => c.total) && (
+              <tfoot className="bg-gray-50 dark:bg-gray-700 font-bold text-sm">
+                <tr>
+                  {rep.columnas.map((c, i) => (
+                    <td key={c.key} className={`px-4 py-3 ${c.tipo === 'numero' ? 'text-right' : ''}`}>
+                      {c.total ? celda(visibles.reduce((s, f) => s + Number(f[c.key] || 0), 0), c) : i === 0 ? 'Totales' : ''}
+                    </td>
+                  ))}
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
-      )}
+      </div>
     </div>
   );
 }

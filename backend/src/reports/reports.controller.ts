@@ -1,4 +1,4 @@
-import { Controller, Get, Query, Param, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, ParseIntPipe, Put, Query, Param, Res, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ReportsService } from './reports.service';
 import { ExportService } from '../common/export.service';
@@ -7,6 +7,8 @@ import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
 import { Audit } from '../common/decorators/audit.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { FiltrosReporteService } from './filtros-reporte.service';
+import { GuardarFiltroDto } from './filtros-reporte.dto';
 
 @ApiTags('Reportes')
 @ApiBearerAuth()
@@ -16,7 +18,30 @@ export class ReportsController {
   constructor(
     private readonly reportsService: ReportsService,
     private readonly exportService: ExportService,
+    private readonly filtros: FiltrosReporteService,
   ) {}
+
+  // ---- Mis filtros (ADR-014): cada quien los suyos ----
+
+  @Get('filtros')
+  @Permissions('reports.read')
+  @ApiOperation({ summary: 'Mis filtros guardados (de un reporte o de todos)' })
+  misFiltros(@CurrentUser('id') userId: number, @Query('reporte') reporte?: string) {
+    return this.filtros.listar(userId, reporte);
+  }
+
+  @Put('filtros')
+  @Permissions('reports.read')
+  @ApiOperation({ summary: 'Guardar un filtro con nombre (mismo nombre: lo reemplaza)' })
+  guardarFiltro(@CurrentUser('id') userId: number, @Body() dto: GuardarFiltroDto) {
+    return this.filtros.guardar(userId, dto);
+  }
+
+  @Delete('filtros/:id')
+  @Permissions('reports.read')
+  borrarFiltro(@CurrentUser('id') userId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.filtros.borrar(userId, id);
+  }
 
   @Get('inventory')
   @Permissions('reports.read')

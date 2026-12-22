@@ -191,6 +191,12 @@ export const reportsApi = {
   sales: (params?: any) => api.get('/reports/sales', { params }),
   purchases: (params?: any) => api.get('/reports/purchases', { params }),
   topProducts: (params?: any) => api.get('/reports/top-products', { params }),
+  clientProfitability: () => api.get('/reports/client-profitability'),
+  inventoryRotation: () => api.get('/reports/inventory-rotation'),
+  salesByCategory: (params?: any) => api.get('/reports/sales-by-category', { params }),
+  filtros: (reporte?: string) => api.get('/reports/filtros', { params: { reporte } }),
+  guardarFiltro: (data: { reporte: string; nombre: string; filtros: any }) => api.put('/reports/filtros', data),
+  borrarFiltro: (id: number) => api.delete(`/reports/filtros/${id}`),
 };
 
 export const dashboardApi = {

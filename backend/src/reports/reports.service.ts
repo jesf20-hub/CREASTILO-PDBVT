@@ -1,6 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
+import { esDia, hoy, inicioDelDia, sumarDias } from '../common/utils/fechas';
+
+/**
+ * [desde, hasta] en días de la tienda. Antes se usaban días UTC y lo vendido en la tarde
+ * caía en el día siguiente (ADR-014). Una fecha mal escrita se ignora.
+ */
+function rangoNegocio(desde?: string, hasta?: string) {
+  const d = esDia(desde) ? desde : undefined;
+  const h = esDia(hasta) ? hasta : undefined;
+  if (!d && !h) return undefined;
+  return { ...(d ? { gte: inicioDelDia(d) } : {}), ...(h ? { lt: inicioDelDia(sumarDias(h, 1)) } : {}) };
+}
 
 @Injectable()
 export class ReportsService {
@@ -41,11 +53,8 @@ export class ReportsService {
       estatus: 'COMPLETADA',
     };
 
-    if (query.fechaInicio || query.fechaFin) {
-      where.createdAt = {};
-      if (query.fechaInicio) where.createdAt.gte = new Date(query.fechaInicio);
-      if (query.fechaFin) where.createdAt.lte = new Date(query.fechaFin + 'T23:59:59.999Z');
-    }
+    const rango = rangoNegocio(query.fechaInicio, query.fechaFin);
+    if (rango) where.createdAt = rango;
 
     if (query.clienteId) where.clienteId = query.clienteId;
     const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
@@ -81,11 +90,8 @@ export class ReportsService {
   async purchasesReport(query: { fechaInicio?: string; fechaFin?: string; proveedorId?: number }, tenantId?: number | null) {
     const where: any = {};
 
-    if (query.fechaInicio || query.fechaFin) {
-      where.createdAt = {};
-      if (query.fechaInicio) where.createdAt.gte = new Date(query.fechaInicio);
-      if (query.fechaFin) where.createdAt.lte = new Date(query.fechaFin + 'T23:59:59.999Z');
-    }
+    const rango = rangoNegocio(query.fechaInicio, query.fechaFin);
+    if (rango) where.createdAt = rango;
     if (query.proveedorId) where.proveedorId = query.proveedorId;
     const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
     this.tenantScope.applyScope(where, sucursalIds);
@@ -109,11 +115,8 @@ export class ReportsService {
       venta: { estatus: 'COMPLETADA', ...(sucursalIds !== null ? { sucursalId: { in: sucursalIds } } : {}) },
     };
 
-    if (fechaInicio || fechaFin) {
-      where.createdAt = {};
-      if (fechaInicio) where.createdAt.gte = new Date(fechaInicio);
-      if (fechaFin) where.createdAt.lte = new Date(fechaFin + 'T23:59:59.999Z');
-    }
+    const rango = rangoNegocio(fechaInicio, fechaFin);
+    if (rango) where.createdAt = rango;
 
     const detalles = await this.prisma.ventaDetalle.groupBy({
       by: ['productoId'],
@@ -368,6 +371,8 @@ export class ReportsService {
       const ventas = await this.prisma.ventaDetalle.aggregate({
         where: {
           productoId: inv.productoId,
+          // Antes sumaba todo lo vendido y lo dividía entre 90 días (ADR-014).
+          createdAt: { gte: inicioDelDia(sumarDias(hoy(), -90)) },
           venta: { estatus: 'COMPLETADA', ...(sucursalIds !== null ? { sucursalId: { in: sucursalIds } } : {}) },
         },
         _sum: { cantidad: true },
@@ -392,11 +397,8 @@ export class ReportsService {
 
   async salesByCategory(query: { fechaInicio?: string; fechaFin?: string }, tenantId?: number | null) {
     const whereVenta: any = { estatus: 'COMPLETADA' };
-    if (query.fechaInicio || query.fechaFin) {
-      whereVenta.createdAt = {};
-      if (query.fechaInicio) whereVenta.createdAt.gte = new Date(query.fechaInicio);
-      if (query.fechaFin) whereVenta.createdAt.lte = new Date(query.fechaFin + 'T23:59:59.999Z');
-    }
+    const rango = rangoNegocio(query.fechaInicio, query.fechaFin);
+    if (rango) whereVenta.createdAt = rango;
     const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
     this.tenantScope.applyScope(whereVenta, sucursalIds);
 

@@ -579,6 +579,7 @@ model Usuario {
   mermas                     Merma[]                @relation("MermaUsuario")
   cambiosPrecio              CambioPrecio[]
   transformaciones           Transformacion[]       @relation("TransformacionUsuario")
+  filtrosReporte FiltroReporte[]
 
   @@map("usuarios")
 }
@@ -2647,4 +2648,21 @@ model TransformacionRenglon {
   @@index([transformacionId])
   @@index([productoId])
   @@map("transformaciones_renglones")
+}
+
+/// "Mis filtros" (Fase 4, ADR-014): condiciones guardadas de un usuario para un reporte.
+/// No guarda el periodo, así "Clientes de mayoreo" sirve mes con mes.
+model FiltroReporte {
+  id        Int      @id @default(autoincrement())
+  usuarioId Int      @map("usuario_id")
+  reporte   String   @db.VarChar(40)
+  nombre    String   @db.VarChar(60)
+  filtros   Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@unique([usuarioId, reporte, nombre])
+  @@map("filtros_reporte")
 }
