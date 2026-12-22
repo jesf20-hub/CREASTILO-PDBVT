@@ -52,6 +52,18 @@ export class InventarioLotesService {
     return out;
   }
 
+  /** Lo que queda de las porciones después de tomar `cantidad` (la cola de `tomar`). */
+  static resto(porciones: Porcion[], cantidad: number): Porcion[] {
+    const out: Porcion[] = [];
+    let salta = cantidad;
+    for (const p of porciones) {
+      const queda = p.cantidad - Math.max(0, Math.min(salta, p.cantidad));
+      salta -= p.cantidad - queda;
+      if (queda > EPS) out.push({ ...p, cantidad: queda });
+    }
+    return out;
+  }
+
   /**
    * Saca mercancía de un almacén. Con `parcial`, saca lo que haya (puede ser 0);
    * sin él, falla si no alcanza.

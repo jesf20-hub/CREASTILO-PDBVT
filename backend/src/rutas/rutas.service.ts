@@ -6,7 +6,8 @@ import { InventarioLotesService, siguienteFolio } from '../common/services/inven
 import { VentaEngineService } from '../sales/venta-engine.service';
 import { CreateSaleDto } from '../sales/dto/sale.dto';
 import { resolverMotivo } from '../motivos/resolver-motivo';
-import { CancelarRutaDto, EntregarParadaDto, NoEntregadoDto, PlanRutaDto } from './rutas.dto';
+import { CancelarRutaDto, CerrarRutaDto, EntregarParadaDto, NoEntregadoDto, PlanRutaDto } from './rutas.dto';
+import { motivoDeFaltante, registrarMerma } from '../mermas/mermas.service';
 
 type Tx = Prisma.TransactionClient;
 
@@ -313,12 +314,32 @@ export class RutasService {
   }
 
   /** Fin del día: lo que quedó en la camioneta regresa a la bodega. */
-  async cerrar(id: number, userId: number, tenantId?: number | null) {
+  /**
+   * Cierra la ruta y regresa a la bodega lo que trae la camioneta. Lo que el chofer no
+   * regresó (`faltantes`) sale antes como merma de la camioneta, por PEPS de lo que trae y
+   * con motivo "Faltante / robo" si no se elige otro (Fase 5, ADR-015).
+   */
+  async cerrar(id: number, userId: number, tenantId?: number | null, dto: CerrarRutaDto = {}) {
     await this.prisma.$transaction(async (tx) => {
       const ruta = await this.obtener(tx, id, tenantId);
       if (ruta.estatus === 'CERRADA') throw new BadRequestException('Esta ruta ya está cerrada');
       if (ruta.estatus === 'CANCELADA') throw new BadRequestException('Esta ruta está cancelada');
       if (ruta.estatus === 'PLANEADA') throw new BadRequestException('La ruta no se ha cargado; si ya no sale, cancélala');
+      const faltantes = new Map<number, number>();
+      for (const f of dto.faltantes ?? []) faltantes.set(f.productoId, (faltantes.get(f.productoId) ?? 0) + Number(f.cantidad));
+      if (faltantes.size) {
+        const motivoId = await motivoDeFaltante(tx, dto.motivoFaltanteId);
+        for (const [productoId, cantidad] of faltantes) {
+          const inv = await tx.inventario.findUnique({ where: { productoId_almacenId: { productoId, almacenId: ruta.vehiculoAlmacenId } } });
+          const aBordo = Number(inv?.existenciaActual ?? 0);
+          if (cantidad > aBordo + 0.0005) throw new BadRequestException(`El faltante del producto ${productoId} (${cantidad}) es mayor que lo que trae la camioneta (${aBordo})`);
+          await registrarMerma(tx, this.lotes, {
+            productoId, almacenId: ruta.vehiculoAlmacenId, cantidad, motivoId,
+            notas: [`No regresó en la ruta ${ruta.folio}`, dto.notas?.trim()].filter(Boolean).join(': '),
+            usuarioId: userId, origenTipo: 'RUTA', origenId: ruta.id,
+          });
+        }
+      }
       await this.regresarTodo(tx, ruta, userId, `Regreso de ruta ${ruta.folio}`, 'La ruta se cerró sin atender esta parada');
       await tx.ruta.update({ where: { id }, data: { estatus: 'CERRADA', cerradaAt: new Date() } });
     }, TX);

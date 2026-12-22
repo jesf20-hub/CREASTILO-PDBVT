@@ -420,7 +420,7 @@ export const rutasApi = {
   entregar: (id: number, paradaId: number, data: any) => api.post(`/rutas/${id}/paradas/${paradaId}/entregar`, data),
   noEntregado: (id: number, paradaId: number, data: { motivoId?: number; motivo?: string }) =>
     api.post(`/rutas/${id}/paradas/${paradaId}/no-entregado`, data),
-  cerrar: (id: number) => api.post(`/rutas/${id}/cerrar`),
+  cerrar: (id: number, data?: { faltantes?: { productoId: number; cantidad: number }[]; motivoFaltanteId?: number; notas?: string }) => api.post(`/rutas/${id}/cerrar`, data ?? {}),
   cancelar: (id: number, motivo: string) => api.post(`/rutas/${id}/cancelar`, { motivo }),
 };
 

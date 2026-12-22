@@ -35,6 +35,17 @@ describe('InventarioLotesService', () => {
     expect(InventarioLotesService.tomar(porciones, 0)).toEqual([]);
   });
 
+  it('resto() da lo que queda después de tomar (el faltante de un traspaso, ADR-015)', () => {
+    const porciones = [
+      { numeroLote: 'L1', cantidad: 3 }, { numeroLote: 'L2', cantidad: 5 },
+    ] as Porcion[];
+    const par = (x: Porcion[]) => x.map((p) => [p.numeroLote, p.cantidad]);
+    expect(par(InventarioLotesService.resto(porciones, 4))).toEqual([['L2', 4]]);
+    expect(par(InventarioLotesService.resto(porciones, 0))).toEqual([['L1', 3], ['L2', 5]]);
+    expect(par(InventarioLotesService.resto(porciones, 1))).toEqual([['L1', 2], ['L2', 5]]);
+    expect(InventarioLotesService.resto(porciones, 8)).toEqual([]);
+  });
+
   it('salida reparte PEPS entre lotes y lo que no cubren sale sin lote', async () => {
     const tx = txFalso({
       aplicaLote: true, existencia: 10,

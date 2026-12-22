@@ -4,6 +4,19 @@ import {
 } from 'class-validator';
 import { SalePaymentDto } from '../sales/dto/sale.dto';
 
+export class FaltanteRutaDto {
+  @Type(() => Number) @IsInt() productoId: number;
+  @Type(() => Number) @IsNumber() @Min(0.001) cantidad: number;
+}
+
+/** Cierre de ruta. Sin faltantes regresa a la bodega todo lo que trae la camioneta. */
+export class CerrarRutaDto {
+  /** Lo que el sistema cree que trae la camioneta pero no regresó (ADR-015). */
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => FaltanteRutaDto) faltantes?: FaltanteRutaDto[];
+  @IsOptional() @Type(() => Number) @IsInt() motivoFaltanteId?: number;
+  @IsOptional() @IsString() @MaxLength(500) notas?: string;
+}
+
 export class PlanRutaDto {
   @IsOptional() @IsString() @MaxLength(150) nombre?: string;
   @IsDateString() fecha: string;

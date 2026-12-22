@@ -31,7 +31,8 @@ function Modal({ titulo, onClose, children, ancho = 'max-w-lg' }: { titulo: stri
 
 /**
  * Traspasos con envío y recepción (Fase 2, ADR-012): sale del origen al enviar y
- * entra al destino solo con lo que de verdad llegó; la diferencia queda como faltante.
+ * entra al destino solo con lo que de verdad llegó; la diferencia queda como faltante
+ * y como merma del destino (Fase 5, ADR-015).
  */
 export default function TraspasosPage() {
   const qc = useQueryClient();
@@ -266,13 +267,17 @@ function NuevoEnvio({ onClose, onListo }: { onClose: () => void; onListo: () => 
 function Recibir({ traspaso, onClose, onListo }: { traspaso: any; onClose: () => void; onListo: () => void }) {
   const [cant, setCant] = useState<Record<number, string>>(() => Object.fromEntries(traspaso.detalles.map((d: any) => [d.id, String(Number(d.cantidadEnviada))])));
   const [notas, setNotas] = useState('');
+  const [motivoFaltante, setMotivoFaltante] = useState<number | ''>('');
+  const hayFaltante = traspaso.detalles.some((d: any) => (Number(cant[d.id]) || 0) < Number(d.cantidadEnviada));
+  const { data: motivosMerma } = useQuery({ queryKey: ['motivos', 'MERMA'], queryFn: () => motivosApi.list('MERMA').then((r) => r.data), enabled: hayFaltante });
   const recibir = useMutation({
     mutationFn: () => traspasosApi.recibir(traspaso.id, {
       items: traspaso.detalles.map((d: any) => ({ detalleId: d.id, cantidad: Number(cant[d.id]) || 0 })),
       notas: notas || undefined,
+      ...(hayFaltante && motivoFaltante ? { motivoFaltanteId: Number(motivoFaltante) } : {}),
     }),
     onSuccess: (r) => {
-      toast.success(r.data.estatus === 'RECIBIDO' ? 'Recibido completo' : `Recibido con faltante de ${money(r.data.valorFaltante)}`);
+      toast.success(r.data.estatus === 'RECIBIDO' ? 'Recibido completo' : `Recibido con faltante de ${money(r.data.valorFaltante)}, registrado como merma`);
       onListo();
     },
     onError: (err) => toast.error(errorMsg(err, 'No se pudo recibir')),
@@ -300,6 +305,15 @@ function Recibir({ traspaso, onClose, onListo }: { traspaso: any; onClose: () =>
           <label htmlFor="rec-notas" className="block text-sm font-medium mb-1">Notas</label>
           <input id="rec-notas" className="input-field" value={notas} onChange={(e) => setNotas(e.target.value)} placeholder="Ej. llegó una caja dañada" />
         </div>
+        {hayFaltante && (
+          <div>
+            <label htmlFor="rec-motivo" className="block text-sm font-medium mb-1">Motivo del faltante (queda como merma en {traspaso.destino.nombre})</label>
+            <select id="rec-motivo" className="input-field" value={motivoFaltante} onChange={(e) => setMotivoFaltante(e.target.value ? Number(e.target.value) : '')}>
+              <option value="">Automático: Faltante / robo</option>
+              {motivosMerma?.map((m: any) => <option key={m.id} value={m.id}>{m.descripcion}</option>)}
+            </select>
+          </div>
+        )}
         <button type="submit" className="btn-primary w-full" disabled={recibir.isPending}>Recibir</button>
       </form>
     </Modal>

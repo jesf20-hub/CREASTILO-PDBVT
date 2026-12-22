@@ -35,6 +35,17 @@ export interface NuevaMerma {
 }
 
 /**
+ * Motivo de un faltante (traspaso que llegó incompleto, camioneta que regresó con menos):
+ * el elegido o, si no se eligió, "Faltante / robo" del catálogo (ADR-015).
+ */
+export async function motivoDeFaltante(db: Pick<Tx, 'motivo'>, motivoId?: number | null): Promise<number> {
+  if (motivoId) return motivoId;
+  const m = await motivoPorCodigo(db, 'MERMA', 'robo');
+  if (!m) throw new BadRequestException('Indica el motivo del faltante: el motivo "Faltante / robo" no está activo en el catálogo');
+  return m.id;
+}
+
+/**
  * Registra una merma dentro de la transacción de quien llama: folio, salida del
  * inventario (PEPS o de los lotes indicados) y su costo. La usan la pantalla de
  * mermas, las devoluciones no revendibles y la baja de lotes (Fase 5, ADR-015).

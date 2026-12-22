@@ -6,7 +6,7 @@ import { Permissions } from '../common/decorators/permissions.decorator';
 import { Audit } from '../common/decorators/audit.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RutasService } from './rutas.service';
-import { CancelarRutaDto, EntregarParadaDto, NoEntregadoDto, PlanRutaDto } from './rutas.dto';
+import { CancelarRutaDto, CerrarRutaDto, EntregarParadaDto, NoEntregadoDto, PlanRutaDto } from './rutas.dto';
 
 type Tenant = number | null;
 
@@ -91,8 +91,8 @@ export class RutasController {
   @Post(':id/cerrar')
   @Permissions('rutas.update')
   @Audit('RUTA', 'CERRAR')
-  cerrar(@Param('id', ParseIntPipe) id: number, @CurrentUser('id') userId: number, @CurrentUser('tenantId') tenantId: Tenant) {
-    return this.service.cerrar(id, userId, tenantId);
+  cerrar(@Param('id', ParseIntPipe) id: number, @Body() dto: CerrarRutaDto, @CurrentUser('id') userId: number, @CurrentUser('tenantId') tenantId: Tenant) {
+    return this.service.cerrar(id, userId, tenantId, dto);
   }
 
   @Post(':id/cancelar')

@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { InventarioLotesService, Porcion, siguienteFolio } from '../common/services/inventario-lotes.service';
 import { resolverMotivo } from '../motivos/resolver-motivo';
+import { motivoDeFaltante, registrarMerma } from '../mermas/mermas.service';
 import { CancelarTraspasoDto, EnviarTraspasoDto, RecibirTraspasoDto } from './traspasos.dto';
 
 const EPS = 0.0005;
@@ -14,8 +15,11 @@ const TX = { timeout: 30000 };
  *
  * Enviar saca la mercancía del origen por PEPS y guarda de qué lotes salió.
  * Mientras viaja no está en ningún almacén. Recibir la mete al destino con el
- * mismo lote, costo y caducidad, solo por lo que de verdad llegó; la diferencia
- * queda como faltante del envío. Cancelar (antes de recibir) la regresa al origen.
+ * mismo lote, costo y caducidad. La diferencia queda como faltante del envío y,
+ * desde la Fase 5 (ADR-015), también como merma en el destino: entra todo lo enviado
+ * y en el mismo acto sale lo que no llegó, de esos lotes y a su costo. Antes el
+ * faltante salía del origen y no entraba a ningún lado: no era merma ni costo.
+ * Cancelar (antes de recibir) la regresa al origen.
  */
 @Injectable()
 export class TraspasosService {
@@ -115,17 +119,37 @@ export class TraspasosService {
         throw new BadRequestException('Hay líneas que no son de este traspaso');
       }
       let faltante = false;
+      let motivoFaltante: number | null = null;
       for (const d of t.detalles) {
         const enviada = Number(d.cantidadEnviada);
         const llego = llegadas ? llegadas.get(d.id) ?? 0 : enviada;
         if (llego > enviada + EPS) throw new BadRequestException('No puede llegar más de lo que se envió');
-        if (llego + EPS < enviada) faltante = true;
+        const porciones = d.porciones as unknown as Porcion[];
+        const falta = llego + EPS < enviada ? InventarioLotesService.resto(porciones, llego) : [];
+        if (falta.length) faltante = true;
         await this.lotes.entrada(tx, {
           productoId: d.productoId, almacenId: t.almacenDestinoId, tipo: 'TRASPASO_ENTRADA',
-          porciones: InventarioLotesService.tomar(d.porciones as unknown as Porcion[], llego),
+          porciones: falta.length ? porciones : InventarioLotesService.tomar(porciones, llego),
           referenciaTipo: 'TRASPASO', referenciaId: t.id, usuarioId: userId,
           observaciones: `Recepción ${t.folio} desde ${t.origen.nombre}`,
         });
+        if (falta.length) {
+          motivoFaltante ??= await motivoDeFaltante(tx, dto.motivoFaltanteId);
+          // Los lotes del destino tienen otro id: se buscan por su número.
+          const deLotes = [];
+          for (const p of falta) {
+            const lote = p.numeroLote
+              ? await tx.productoLote.findUnique({ where: { productoId_almacenId_numeroLote: { productoId: d.productoId, almacenId: t.almacenDestinoId, numeroLote: p.numeroLote } } })
+              : null;
+            deLotes.push({ loteId: lote?.id ?? null, cantidad: p.cantidad, costo: p.costo });
+          }
+          await registrarMerma(tx, this.lotes, {
+            productoId: d.productoId, almacenId: t.almacenDestinoId,
+            cantidad: Math.round(deLotes.reduce((s, x) => s + x.cantidad, 0) * 10000) / 10000,
+            motivoId: motivoFaltante, notas: `Faltante en la recepción de ${t.folio} desde ${t.origen.nombre}`,
+            usuarioId: userId, deLotes, origenTipo: 'TRASPASO', origenId: t.id,
+          });
+        }
         await tx.traspasoDetalle.update({ where: { id: d.id }, data: { cantidadRecibida: llego } });
       }
       await tx.traspaso.update({

@@ -233,12 +233,74 @@ function PlanearRuta({ onClose, onCreada }: { onClose: () => void; onCreada: (id
   );
 }
 
+/**
+ * Cierre de ruta con conteo de lo que regresó (Fase 5, ADR-015). Lo que el sistema cree
+ * que trae la camioneta y no regresó se registra como merma; el resto vuelve a la bodega.
+ */
+function CerrarRuta({ ruta, onClose, onCerrada }: { ruta: any; onClose: () => void; onCerrada: () => void }) {
+  const [regreso, setRegreso] = useState<Record<number, string>>(() =>
+    Object.fromEntries(ruta.aBordo.map((i: any) => [i.productoId, String(Number(i.existenciaActual))])));
+  const [motivoId, setMotivoId] = useState<number | ''>('');
+  const [notas, setNotas] = useState('');
+  const { data: motivos } = useQuery({ queryKey: ['motivos', 'MERMA'], queryFn: () => motivosApi.list('MERMA').then((r) => r.data) });
+  const faltantes = ruta.aBordo
+    .map((i: any) => ({ productoId: i.productoId, nombre: i.producto.descripcionCorta, cantidad: Math.round((Number(i.existenciaActual) - Number(regreso[i.productoId] || 0)) * 10000) / 10000 }))
+    .filter((f: any) => f.cantidad > 0);
+  const invalido = ruta.aBordo.some((i: any) => { const v = Number(regreso[i.productoId]); return regreso[i.productoId] === '' || isNaN(v) || v < 0 || v > Number(i.existenciaActual); });
+  const cerrar = useMutation({
+    mutationFn: () => rutasApi.cerrar(ruta.id, faltantes.length
+      ? { faltantes: faltantes.map((f: any) => ({ productoId: f.productoId, cantidad: f.cantidad })), ...(motivoId ? { motivoFaltanteId: Number(motivoId) } : {}), ...(notas.trim() ? { notas: notas.trim() } : {}) }
+      : {}),
+    onSuccess: () => { toast.success(faltantes.length ? 'Ruta cerrada: el faltante quedó como merma y el resto regresó a la bodega' : 'Ruta cerrada: el sobrante regresó a la bodega'); onCerrada(); },
+    onError: (err: any) => toast.error(errorMsg(err, 'No se pudo cerrar la ruta')),
+  });
+  return (
+    <Modal titulo={`Cerrar ${ruta.folio}`} onClose={onClose} ancho="max-w-xl">
+      <div className="space-y-4">
+        <p className="text-sm text-gray-600">Las paradas sin atender quedan como no entregadas. Cuenta lo que regresó en la camioneta: lo que falte se registra como merma.</p>
+        {!ruta.aBordo.length ? <p className="text-sm text-gray-400">La camioneta regresa vacía.</p> : (
+          <table className="w-full text-sm">
+            <thead><tr className="border-b"><th className="text-left py-2">Producto</th><th className="text-right py-2">Según el sistema</th><th className="text-right py-2 w-32">Regresó</th></tr></thead>
+            <tbody>
+              {ruta.aBordo.map((i: any) => (
+                <tr key={i.id} className="border-b">
+                  <td className="py-2">{i.producto.descripcionCorta}</td>
+                  <td className="py-2 text-right">{num(i.existenciaActual)}</td>
+                  <td className="py-2 text-right">
+                    <input type="number" min={0} max={Number(i.existenciaActual)} step="any" aria-label={`Regresó de ${i.producto.descripcionCorta}`}
+                      value={regreso[i.productoId] ?? ''} onChange={(e) => setRegreso({ ...regreso, [i.productoId]: e.target.value })} className="input-field w-28 text-right" />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {faltantes.length > 0 && (
+          <div className="rounded-lg bg-red-50 dark:bg-red-900/20 p-3 space-y-3">
+            <p className="text-sm text-red-700 dark:text-red-300">Faltan: {faltantes.map((f: any) => `${num(f.cantidad)} ${f.nombre}`).join(', ')}. Se registra como merma de la camioneta.</p>
+            <select aria-label="Motivo del faltante" value={motivoId} onChange={(e) => setMotivoId(e.target.value ? Number(e.target.value) : '')} className="input-field">
+              <option value="">Automático: Faltante / robo</option>
+              {motivos?.map((m: any) => <option key={m.id} value={m.id}>{m.descripcion}</option>)}
+            </select>
+            <input aria-label="Notas del faltante" placeholder="Notas (opcional)" value={notas} onChange={(e) => setNotas(e.target.value)} className="input-field" />
+          </div>
+        )}
+        <div className="flex justify-end gap-2">
+          <button className="btn-secondary" onClick={onClose}>Volver</button>
+          <button className="btn-primary" disabled={invalido || cerrar.isPending} onClick={() => cerrar.mutate()}>{cerrar.isPending ? 'Cerrando…' : 'Cerrar ruta'}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function DetalleRuta({ id, onClose, refrescar }: { id: number; onClose: () => void; refrescar: () => void }) {
   const { data: ruta, isLoading } = useQuery({ queryKey: ['ruta', id], queryFn: () => rutasApi.get(id).then((r) => r.data) });
   const [entregando, setEntregando] = useState<any>(null);
   const [noEntrega, setNoEntrega] = useState<any>(null);
   const [cancelando, setCancelando] = useState(false);
   const [motivoCancel, setMotivoCancel] = useState('');
+  const [cerrando, setCerrando] = useState(false);
 
   const accion = (fn: () => Promise<any>, ok: string) => ({
     mutationFn: fn,
@@ -246,7 +308,6 @@ function DetalleRuta({ id, onClose, refrescar }: { id: number; onClose: () => vo
     onError: (err: any) => toast.error(errorMsg(err, 'No se pudo completar')),
   });
   const cargar = useMutation(accion(() => rutasApi.cargar(id), 'Camioneta cargada'));
-  const cerrar = useMutation(accion(() => rutasApi.cerrar(id), 'Ruta cerrada: el sobrante regresó a la bodega'));
   const cancelar = useMutation({ ...accion(() => rutasApi.cancelar(id, motivoCancel), 'Ruta cancelada'), onSettled: () => setCancelando(false) });
 
   const enCamino = ruta && ['CARGADA', 'EN_RUTA'].includes(ruta.estatus);
@@ -273,8 +334,7 @@ function DetalleRuta({ id, onClose, refrescar }: { id: number; onClose: () => vo
                 </button>
               )}
               {enCamino && (
-                <button className="btn-primary flex items-center gap-2" disabled={cerrar.isPending}
-                  onClick={() => { if (confirm('¿Cerrar la ruta? Lo que quede en la camioneta regresa a la bodega y las paradas sin atender quedan como no entregadas.')) cerrar.mutate(); }}>
+                <button className="btn-primary flex items-center gap-2" onClick={() => setCerrando(true)}>
                   <CheckCircle2 className="w-4 h-4" /> Cerrar ruta
                 </button>
               )}
@@ -339,6 +399,7 @@ function DetalleRuta({ id, onClose, refrescar }: { id: number; onClose: () => vo
 
       {entregando && <EntregarParada ruta={ruta} parada={entregando} onClose={() => setEntregando(null)} onListo={() => { setEntregando(null); refrescar(); }} />}
       {noEntrega && <NoEntregado rutaId={id} parada={noEntrega} onClose={() => setNoEntrega(null)} onListo={() => { setNoEntrega(null); refrescar(); }} />}
+      {cerrando && ruta && <CerrarRuta ruta={ruta} onClose={() => setCerrando(false)} onCerrada={() => { setCerrando(false); refrescar(); }} />}
       {cancelando && (
         <Modal titulo="Cancelar ruta" onClose={() => setCancelando(false)} ancho="max-w-sm">
           <form onSubmit={(e) => { e.preventDefault(); cancelar.mutate(); }}>
