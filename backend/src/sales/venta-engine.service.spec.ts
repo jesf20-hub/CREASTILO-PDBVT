@@ -99,7 +99,8 @@ describe('VentaEngineService', () => {
         cliente: { findUnique: jest.fn(), update: jest.fn() },
         cuentaCobrar: { create: jest.fn() },
       };
-      const prisma: any = { $transaction: (fn: any) => fn(tx) };
+      // La sucursal 1 tiene su almacén principal 1 (lo de siempre).
+      const prisma: any = { $transaction: (fn: any) => fn(tx), almacen: { findMany: jest.fn().mockResolvedValue([{ id: 1, tipo: 'PRINCIPAL' }]) } };
       supervisor = {
         aprobador: jest.fn(async () => {
           throw new AutorizacionRequeridaException('BAJO_MARGEN', 'pide PIN');
@@ -107,6 +108,17 @@ describe('VentaEngineService', () => {
         registrar: jest.fn(),
       };
       engine = new VentaEngineService(prisma, supervisor);
+    });
+
+    it('la caja vende del almacén principal de su sucursal, no del que tiene su mismo id', async () => {
+      const db: any = { almacen: { findMany: jest.fn() } };
+      db.almacen.findMany.mockResolvedValueOnce([{ id: 3, tipo: 'BODEGA' }, { id: 7, tipo: 'PRINCIPAL' }]);
+      await expect(engine.almacenDeLaCaja(db, 2)).resolves.toBe(7);
+      db.almacen.findMany.mockResolvedValueOnce([{ id: 3, tipo: 'BODEGA' }]);
+      await expect(engine.almacenDeLaCaja(db, 2)).resolves.toBe(3);
+      db.almacen.findMany.mockResolvedValueOnce([]);
+      await expect(engine.almacenDeLaCaja(db, 2)).resolves.toBe(2);
+      expect(db.almacen.findMany.mock.calls[0][0].where).toEqual({ sucursalId: 2, activo: true, tipo: { not: 'VEHICULO' } });
     });
 
     it('venta normal: cobra, da cambio y guarda movimientos con el id de la venta', async () => {

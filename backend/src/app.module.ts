@@ -55,6 +55,7 @@ import { NominaModule } from './nomina/nomina.module';
 import { PreciosModule } from './precios/precios.module';
 import { TransformacionesModule } from './transformaciones/transformaciones.module';
 import { MovilModule } from './movil/movil.module';
+import { SyncModule } from './sync/sync.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { WorkflowModule } from './workflow/workflow.module';
 import { TenantModule } from './tenant/tenant.module';
@@ -120,6 +121,7 @@ import { PedidosModule } from './pedidos/pedidos.module';
     PreciosModule,
     TransformacionesModule,
     MovilModule,
+    SyncModule,
   ],
 })
 export class AppModule {}

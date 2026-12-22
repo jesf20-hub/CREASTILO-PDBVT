@@ -46,6 +46,7 @@ const LotesPage = React.lazy(() => import('@/pages/inventory/LotesPage'));
 const TraspasosPage = React.lazy(() => import('@/pages/inventory/TraspasosPage'));
 const RolesPage = React.lazy(() => import('@/pages/roles/RolesPage'));
 const ConfiguracionPage = React.lazy(() => import('@/pages/configuracion/ConfiguracionPage'));
+const SincronizacionPage = React.lazy(() => import('@/pages/configuracion/SincronizacionPage'));
 const CotizacionesPage = React.lazy(() => import('@/pages/cotizaciones/CotizacionesPage'));
 const DevolucionesPage = React.lazy(() => import('@/pages/devoluciones/DevolucionesPage'));
 const BackupPage = React.lazy(() => import('@/pages/backup/BackupPage'));
@@ -144,6 +145,7 @@ export default function App() {
         <Route path="/inventory/transfers" element={<TraspasosPage />} />
         <Route path="/roles" element={<RolesPage />} />
         <Route path="/configuracion" element={<ConfiguracionPage />} />
+        <Route path="/configuracion/sincronizacion" element={<SincronizacionPage />} />
         <Route path="/cotizaciones" element={<CotizacionesPage />} />
         <Route path="/devoluciones" element={<DevolucionesPage />} />
         <Route path="/crm" element={<CrmPage />} />

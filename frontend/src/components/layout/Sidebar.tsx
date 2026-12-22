@@ -8,7 +8,7 @@ import {
   Globe,   PieChart, XCircle, Moon, Sun, UserCircle, ArrowRightLeft, Brain,
   GitBranch, Mail, Scan, Map, ListChecks, ShieldCheck, CalendarCheck, Trash2,
   Landmark, Contact, FileCode2,
-  Shuffle, Printer, ScanBarcode,
+  Shuffle, Printer, ScanBarcode, RefreshCw,
 } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { useAuthStore } from '@/stores/authStore';
@@ -163,7 +163,8 @@ const sections: Section[] = [
     items: [
       { to: '/users', icon: User, label: 'Usuarios', permiso: 'users.read' },
       { to: '/roles', icon: Key, label: 'Roles y Permisos', permiso: 'roles.read' },
-      { to: '/configuracion', icon: Settings, label: 'Configuración', permiso: 'configuracion.read' },
+      { to: '/configuracion', icon: Settings, label: 'Configuración', permiso: 'configuracion.read', exact: true },
+      { to: '/configuracion/sincronizacion', icon: RefreshCw, label: 'Sincronización', permiso: 'configuracion.read' },
       { to: '/seguridad', icon: Shield, label: 'Seguridad (2FA)', permiso: 'configuracion.read' },
       { to: '/profile', icon: UserCircle, label: 'Mi Perfil', permiso: undefined },
     ],

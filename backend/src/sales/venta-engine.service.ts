@@ -167,6 +167,20 @@ export class VentaEngineService {
   }
 
   /**
+   * Almacén del que vende la caja de una sucursal: su almacén PRINCIPAL activo (o, si no
+   * tiene, otro suyo que no sea camioneta). Antes se tomaba el almacén con el mismo id
+   * que la sucursal, que sólo es cierto en la sucursal 1; en la 2 era la camioneta de
+   * otra sucursal. Sin almacenes propios se conserva lo de antes. Ver ADR-014.
+   */
+  async almacenDeLaCaja(db: Pick<Prisma.TransactionClient, 'almacen'>, sucursalId: number): Promise<number> {
+    const propios = await db.almacen.findMany({
+      where: { sucursalId, activo: true, tipo: { not: 'VEHICULO' } },
+      select: { id: true, tipo: true }, orderBy: { id: 'asc' },
+    });
+    return (propios.find((a) => a.tipo === 'PRINCIPAL') ?? propios[0])?.id ?? sucursalId;
+  }
+
+  /**
    * Registra la venta. `almacenId` es de dónde sale la mercancía (por omisión, el
    * id de la sucursal, como siempre lo hizo la caja); la ruta de reparto pasa la
    * camioneta. Con `tx` corre dentro de la transacción de quien llama.
@@ -182,7 +196,7 @@ export class VentaEngineService {
     if (esCredito && !dto.clienteId) throw new BadRequestException('La venta a crédito necesita un cliente');
     const pagos = (dto.pagos || []).filter((p) => Number(p.monto) > 0);
 
-    const almacenId = opts.almacenId ?? dto.sucursalId;
+    const almacenId = opts.almacenId ?? (await this.almacenDeLaCaja(opts.tx ?? this.prisma, dto.sucursalId));
     const run = async (tx: Prisma.TransactionClient) => {
       const config = await tx.configuracionGeneral.findFirst();
       const margenGeneral = Number(config?.margenMinimo ?? 0);

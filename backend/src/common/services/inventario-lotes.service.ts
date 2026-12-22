@@ -1,3 +1,4 @@
+import { pisoFolio, prefijoFolio } from '../../sync/modo';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma, TipoMovimientoInventario, TipoReferenciaMovimiento } from '@prisma/client';
 
@@ -188,12 +189,16 @@ export class InventarioLotesService {
   }
 }
 
-/** Siguiente folio PREFIJO-AAAAMM-000001 de una tabla con columna `folio`. */
+/**
+ * Siguiente folio PREFIJO-AAAAMM-000001 de una tabla con columna `folio`. En el servidor
+ * de una tienda (ERP_MODO=TIENDA) lleva delante "S{sucursal}-" para no chocar con los
+ * folios del principal cuando se suben.
+ */
 export async function siguienteFolio(delegate: { findFirst: (args: any) => Promise<{ folio: string } | null> }, prefijo: string) {
   const hoy = new Date();
-  const base = `${prefijo}-${hoy.getFullYear()}${String(hoy.getMonth() + 1).padStart(2, '0')}-`;
+  const base = `${prefijoFolio()}${prefijo}-${hoy.getFullYear()}${String(hoy.getMonth() + 1).padStart(2, '0')}-`;
   const last = await delegate.findFirst({ where: { folio: { startsWith: base } }, orderBy: { id: 'desc' }, select: { folio: true } });
-  const n = last ? parseInt(last.folio.slice(base.length), 10) + 1 : 1;
+  const n = Math.max(last ? parseInt(last.folio.slice(base.length), 10) + 1 : 1, pisoFolio(base) + 1);
   return base + String(n).padStart(6, '0');
 }
 

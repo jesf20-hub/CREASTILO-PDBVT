@@ -8,9 +8,12 @@ import { winstonLoggerOptions } from './common/logger/winston.config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
 import * as express from 'express';
+import { bloqueoTienda } from './sync/bloqueo-tienda';
+import { modoServidor, validarModo } from './sync/modo';
 
 async function bootstrap() {
   validateEnv();
+  validarModo();
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: WinstonModule.createLogger(winstonLoggerOptions),
   });
@@ -55,6 +58,12 @@ async function bootstrap() {
     process.env.FRONTEND_DIST_PATH || join(__dirname, '..', '..', '..', 'frontend', 'dist');
 
   const rawApp = app.getHttpAdapter().getInstance();
+  // Sincronización de tiendas (ADR-014): los envíos de la tienda pesan más que el límite
+  // normal de 100 kB; y en una tienda los catálogos no se editan.
+  // (Envuelto: si Nest ve un "jsonParser" ya registrado, no pone el suyo para el resto.)
+  const jsonSync = express.json({ limit: '20mb' });
+  rawApp.use('/api/v1/sync/nube', (req, res, next) => jsonSync(req, res, next));
+  rawApp.use(bloqueoTienda);
   rawApp.use('/assets', express.static(join(frontendDist, 'assets'), { maxAge: '30d' }));
   rawApp.use('/productos', express.static(join(frontendDist, '..', 'public', 'productos'), { maxAge: '7d' }));
   rawApp.get('/sw.js', (req, res) => res.sendFile(join(frontendDist, '..', 'public', 'sw.js')));
@@ -74,7 +83,7 @@ async function bootstrap() {
 
   const port = process.env.PORT || 3000;
   await app.listen(port);
-  logger.log(`Servidor iniciado en puerto ${port}`);
+  logger.log(`Servidor iniciado en puerto ${port} (modo ${modoServidor()})`);
   logger.log(`Documentacion: http://localhost:${port}/api/docs`);
 }
 bootstrap();

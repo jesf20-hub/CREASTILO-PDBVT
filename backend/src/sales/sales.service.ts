@@ -4,6 +4,7 @@ import { almacenDeVenta, regresarDetalle } from './inventario-venta';
 import { NotificationsGateway } from '../websockets/websockets.gateway';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { SupervisorService } from '../common/services/supervisor.service';
+import { siguienteFolio } from '../common/services/inventario-lotes.service';
 import { CreateSaleDto, CancelSaleDto } from './dto/sale.dto';
 import { SalesQuery } from './interfaces/sale.types';
 import { VentaEngineService } from './venta-engine.service';
@@ -177,21 +178,7 @@ export class SalesService {
     });
   }
 
-  private async generateFolio(prefijo: string): Promise<string> {
-    const anio = new Date().getFullYear().toString();
-    const mes = (new Date().getMonth() + 1).toString().padStart(2, '0');
-
-    const last = await this.prisma.venta.findFirst({
-      where: { folio: { startsWith: `${prefijo}-${anio}${mes}-` } },
-      orderBy: { id: 'desc' },
-    });
-
-    let consecutivo = 1;
-    if (last) {
-      const parts = last.folio.split('-');
-      consecutivo = parseInt(parts[2], 10) + 1;
-    }
-
-    return `${prefijo}-${anio}${mes}-${consecutivo.toString().padStart(6, '0')}`;
+  private generateFolio(prefijo: string): Promise<string> {
+    return siguienteFolio(this.prisma.venta, prefijo);
   }
 }

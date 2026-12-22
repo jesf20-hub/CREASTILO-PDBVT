@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { almacenDeVenta, regresarDetalle } from '../sales/inventario-venta';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { SupervisorService } from '../common/services/supervisor.service';
+import { siguienteFolio } from '../common/services/inventario-lotes.service';
 import { VentaEngineService } from '../sales/venta-engine.service';
 import { CreateSaleDto } from '../sales/dto/sale.dto';
 import { RetiroDto, DevolucionPosDto } from './dto/pospdv.dto';
@@ -490,14 +491,7 @@ ${venta.pagos?.map((p:any)=>`<div>${e(p.metodoPago)}: $${Number(p.monto).toFixed
     return `DEV-${y}-${c.toString().padStart(6, '0')}`;
   }
 
-  private async generarFolio(prefijo: string): Promise<string> {
-    const y = new Date().getFullYear().toString();
-    const m = (new Date().getMonth() + 1).toString().padStart(2, '0');
-    const last = await this.prisma.venta.findFirst({
-      where: { folio: { startsWith: `${prefijo}-${y}${m}-` } }, orderBy: { id: 'desc' },
-    });
-    let c = 1;
-    if (last) c = parseInt(last.folio.split('-')[2], 10) + 1;
-    return `${prefijo}-${y}${m}-${c.toString().padStart(6, '0')}`;
+  private generarFolio(prefijo: string): Promise<string> {
+    return siguienteFolio(this.prisma.venta, prefijo);
   }
 }

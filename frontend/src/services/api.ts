@@ -470,3 +470,12 @@ export const preciosApi = {
   borrarRenglon: (id: number, renglonId: number) => api.delete(`/precios/listas/${id}/renglones/${renglonId}`),
   asignarClientes: (id: number, clienteIds: number[]) => api.put(`/precios/listas/${id}/clientes`, { clienteIds }),
 };
+
+// Sucursales con servidor propio que se sincroniza con el principal (Fase 4, ADR-014).
+export const syncApi = {
+  estado: () => api.get('/sync/estado'),
+  ahora: () => api.post('/sync/ahora'),
+  tiendas: () => api.get('/sync/tiendas'),
+  generarToken: (sucursalId: number) => api.post(`/sync/tiendas/${sucursalId}/token`),
+  desactivar: (sucursalId: number) => api.post(`/sync/tiendas/${sucursalId}/desactivar`),
+};
