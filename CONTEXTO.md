@@ -46,7 +46,7 @@
 ### 2.5 Servidores y login **[histórico 08/06, no re-verificado]**
 - Backend corriendo `node dist/src/main.js` en :3000, frontend servido desde el mismo puerto
 - Acceso: `http://localhost:3000` — API `/api/v1`, Swagger `/api/docs`
-- Login: `admin / Admin123!` | `vendedor / Vendedor1!`
+- Login: usuarios `admin` y `vendedor` (contraseñas iniciales del seed; cambiarlas al instalar)
 
 ---
 

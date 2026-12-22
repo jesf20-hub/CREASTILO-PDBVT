@@ -205,7 +205,7 @@ start_servers.cmd
 **Accesos:**
 - Frontend: http://localhost:5173
 - Swagger API: http://localhost:3000/api/docs
-- Login: admin / Admin123!
+- Login: usuario `admin` (la contraseña inicial la pone el seed; cámbiala al instalar)
 
 ---
 
@@ -250,7 +250,7 @@ start_servers.cmd
 
 ## 11. Credenciales por defecto
 
-- **Admin:** admin / Admin123!
+- **Admin:** usuario `admin`. La contraseña inicial la pone `backend/prisma/seed.ts`; cámbiala en cuanto instales.
 - **Base de datos:** PostgreSQL en localhost:5432, database: erp_abarrotes
 
 ---

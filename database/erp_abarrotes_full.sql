@@ -1290,7 +1290,7 @@ VALUES (
 );
 
 -- 18.9 Usuario Administrador por defecto
--- Password: Admin123! (bcrypt hash)
+-- Contraseña inicial (bcrypt hash): cámbiala al instalar
 INSERT INTO usuarios (username, email, password_hash, nombre, apellidos, es_sistema)
 VALUES (
     'admin',
