@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { sembrarContabilidad } from './catalogo-contable';
+import { sembrarMotivosMerma } from './motivos-merma';
 
 const prisma = new PrismaClient();
 
@@ -265,7 +266,6 @@ async function main() {
     DEVOLUCION: ['Producto dañado', 'Producto caducado', 'No era lo que pidió', 'Cambio de producto'],
     RETIRO: ['Depósito al banco', 'Pago a proveedor', 'Gastos de la tienda', 'Exceso de efectivo'],
     AJUSTE: ['Conteo físico', 'Error de captura'],
-    MERMA: ['Producto dañado', 'Producto caducado', 'Robo o faltante'],
     TRASPASO: ['Reabasto de sucursal', 'Devolución a bodega'],
     VISITA: ['Cliente cerrado', 'Tiene mercancía', 'Sin dinero', 'No estaba el encargado'],
     NO_ENTREGA: ['Cliente cerrado', 'Rechazó la mercancía', 'No tenía para pagar', 'No se encontró el domicilio'],
@@ -277,9 +277,9 @@ async function main() {
       motivosCreados++;
     }
   }
-  // Mermas que no dependen de la tienda (no se podían evitar).
-  await prisma.motivo.updateMany({ where: { tipo: 'MERMA', descripcion: 'Robo o faltante' }, data: { evitable: false } });
-  console.log(`  Motivos: ${motivosCreados}`);
+  // Mermas: catálogo con código, como el CRM (ADR-015).
+  const mermas = await sembrarMotivosMerma(prisma);
+  console.log(`  Motivos: ${motivosCreados} + merma ${mermas.creados} nuevos, ${mermas.ligados} con código`);
 
   // === Contabilidad: catálogo base con códigos SAT, cuentas automáticas y tarifa ISR (ADR-013) ===
   const contab = await sembrarContabilidad(prisma);

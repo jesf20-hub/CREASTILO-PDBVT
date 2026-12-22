@@ -10,6 +10,7 @@ interface Motivo {
   descripcion: string;
   activo: boolean;
   evitable: boolean;
+  codigo?: string | null;
 }
 
 const TIPOS: { valor: string; nombre: string; uso: string }[] = [
@@ -94,7 +95,14 @@ export default function MotivosPage() {
             {!isLoading && motivos?.length === 0 && <tr><td colSpan={esMerma ? 4 : 3} className="text-center py-8 text-gray-400">Sin motivos de este tipo</td></tr>}
             {motivos?.map((m) => (
               <tr key={m.id} className={m.activo ? '' : 'text-gray-400'}>
-                <td className="px-4 py-3 text-sm">{m.descripcion}</td>
+                <td className="px-4 py-3 text-sm">
+                  {m.descripcion}
+                  {m.codigo && (
+                    <span className="ml-2 text-xs text-gray-400" title="El sistema lo usa solo (por ejemplo, al dar de baja un lote caducado). Se le puede cambiar el nombre.">
+                      · sistema
+                    </span>
+                  )}
+                </td>
                 {esMerma && <td className="px-4 py-3 text-center text-sm">{m.evitable ? 'Sí' : 'No'}</td>}
                 <td className="px-4 py-3 text-center">
                   <span className={m.activo ? 'badge-success' : 'badge-danger'}>{m.activo ? 'Activo' : 'Inactivo'}</span>

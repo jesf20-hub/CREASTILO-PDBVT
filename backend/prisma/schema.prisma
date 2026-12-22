@@ -2150,13 +2150,18 @@ model Motivo {
   id          Int      @id @default(autoincrement())
   tipo        String   @db.VarChar(20)
   descripcion String   @db.VarChar(150)
-  // Solo para mermas: si la causa se podía evitar (caducó, se maltrató) o no (robo, siniestro).
+  // Clave fija para los motivos que el sistema usa solo (p. ej. MERMA "caducado" al dar de
+  // baja un lote vencido). La descripción se puede cambiar; el código no (Fase 5, ADR-015).
+  codigo      String?  @db.VarChar(30)
+  // Solo para mermas: si la tienda la pudo evitar (podrido, golpeado, caducado, robo) o es
+  // propia del producto (deshidratado, desperdicio de selección, merma de peso).
   evitable    Boolean  @default(true)
   activo      Boolean  @default(true)
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@unique([tipo, descripcion])
+  @@unique([tipo, codigo])
   @@map("motivos")
 }
 

@@ -21,3 +21,11 @@ export async function resolverMotivo(
   if (!m) throw new BadRequestException('Motivo no válido');
   return { id: m.id, texto: extra ? `${m.descripcion}: ${extra}` : m.descripcion, evitable: m.evitable };
 }
+
+/**
+ * Motivo activo del catálogo por su código fijo (p. ej. MERMA "caducado"), o null si no
+ * existe o lo desactivaron; quien llama decide si entonces pide el motivo (ADR-015).
+ */
+export function motivoPorCodigo(db: Pick<Prisma.TransactionClient, 'motivo'>, tipo: string, codigo: string) {
+  return db.motivo.findFirst({ where: { tipo, codigo, activo: true } });
+}
