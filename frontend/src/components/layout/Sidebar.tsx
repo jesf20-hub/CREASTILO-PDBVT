@@ -8,6 +8,7 @@ import {
   Globe,   PieChart, XCircle, Moon, Sun, UserCircle, ArrowRightLeft, Brain,
   GitBranch, Mail, Scan, Map, ListChecks, ShieldCheck, CalendarCheck, Trash2,
   Landmark, Contact, FileCode2,
+  Shuffle,
 } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { useAuthStore } from '@/stores/authStore';
@@ -94,6 +95,7 @@ const sections: Section[] = [
           { to: '/inventory/movements', icon: BarChart3, label: 'Movimientos', permiso: 'inventory.movements' },
           { to: '/inventory/transfers', icon: ArrowRightLeft, label: 'Traspasos', permiso: 'inventory.transfer' },
           { to: '/inventory/mermas', icon: Trash2, label: 'Mermas', permiso: 'mermas.read' },
+          { to: '/inventory/transformaciones', icon: Shuffle, label: 'Transformaciones', permiso: 'transformaciones.read' },
           { to: '/inventory/lotes', icon: CalendarClock, label: 'Lotes/Caducidades', permiso: 'inventory.lotes' },
         ],
       },

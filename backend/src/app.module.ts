@@ -53,6 +53,7 @@ import { BancosModule } from './bancos/bancos.module';
 import { NominaModule } from './nomina/nomina.module';
 // Fase 4: ADR-014
 import { PreciosModule } from './precios/precios.module';
+import { TransformacionesModule } from './transformaciones/transformaciones.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { WorkflowModule } from './workflow/workflow.module';
 import { TenantModule } from './tenant/tenant.module';
@@ -116,6 +117,7 @@ import { PedidosModule } from './pedidos/pedidos.module';
     BancosModule,
     NominaModule,
     PreciosModule,
+    TransformacionesModule,
   ],
 })
 export class AppModule {}

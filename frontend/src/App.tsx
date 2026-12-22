@@ -35,6 +35,7 @@ const AutorizacionesPage = React.lazy(() => import('@/pages/audit/Autorizaciones
 const RepartoPage = React.lazy(() => import('@/pages/reparto/RepartoPage'));
 const VisitasPage = React.lazy(() => import('@/pages/visitas/VisitasPage'));
 const MermasPage = React.lazy(() => import('@/pages/inventory/MermasPage'));
+const TransformacionesPage = React.lazy(() => import('@/pages/inventory/TransformacionesPage'));
 const MotivosPage = React.lazy(() => import('@/pages/catalog/MotivosPage'));
 const UsersPage = React.lazy(() => import('@/pages/users/UsersPage'));
 const CfdiPage = React.lazy(() => import('@/pages/cfdi/CfdiPage'));
@@ -130,6 +131,7 @@ export default function App() {
         <Route path="/reparto" element={<RepartoPage />} />
         <Route path="/visitas" element={<VisitasPage />} />
         <Route path="/inventory/mermas" element={<MermasPage />} />
+        <Route path="/inventory/transformaciones" element={<TransformacionesPage />} />
         <Route path="/catalog/motivos" element={<MotivosPage />} />
         <Route path="/users" element={<UsersPage />} />
         <Route path="/cfdi" element={<CfdiPage />} />

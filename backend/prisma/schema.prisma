@@ -37,6 +37,8 @@ enum TipoMovimientoInventario {
   TRASPASO_ENTRADA
   TRASPASO_SALIDA
   CADUCADO
+  TRANSFORMACION_SALIDA
+  TRANSFORMACION_ENTRADA
 
   @@map("tipo_movimiento_inventario")
 }
@@ -88,6 +90,7 @@ enum TipoReferenciaMovimiento {
   MERMA
   DEVOLUCION
   RUTA
+  TRANSFORMACION
 
   @@map("tipo_referencia_movimiento")
 }
@@ -155,6 +158,7 @@ model Almacen {
   traspasosSalida  Traspaso[]             @relation("TraspasoOrigen")
   traspasosEntrada Traspaso[]             @relation("TraspasoDestino")
   mermas           Merma[]
+  transformaciones Transformacion[]
 
   @@unique([sucursalId, codigo])
   @@map("almacenes")
@@ -317,34 +321,35 @@ model Producto {
   createdAt                  DateTime       @default(now()) @map("created_at")
   updatedAt                  DateTime       @updatedAt @map("updated_at")
 
-  marca                Marca?                   @relation(fields: [marcaId], references: [id])
-  categoria            Categoria                @relation(fields: [categoriaId], references: [id])
-  unidadMedida         UnidadMedida             @relation(fields: [unidadMedidaId], references: [id])
-  fraccionUnidad       UnidadMedida?            @relation("ProductoFraccion", fields: [fraccionUnidadId], references: [id])
-  proveedores          ProductoProveedor[]
-  componentes          ProductoComponente[]     @relation("ProductoComponentePadre")
-  componenteDe         ProductoComponente[]     @relation("ProductoComponenteHijo")
-  lotes                ProductoLote[]
-  inventario           Inventario[]
-  movimientos          MovimientoInventario[]
-  solicitudesDetalle   SolicitudCompraDetalle[]
-  ordenesDetalle       OrdenCompraDetalle[]
-  recepcionesDetalle   RecepcionCompraDetalle[]
-  ventasDetalle        VentaDetalle[]
-  comisionesConfig     ComisionesConfig[]
-  promocionProducto    PromocionProducto[]
-  promocionPaquete     PromocionPaquete[]
-  cotizacionesDetalle  CotizacionDetalle[]
-  devolucionesDetalle  DevolucionDetalle[]
-  cartasPorteMercancia CartaPorteMercancia[]
-  ordenesEcommerceDet  OrdenEcommerceDetalle[]
-  remisionesDetalle    RemisionDetalle[]
-  pedidosDetalle       PedidoDetalle[]
-  traspasosDetalle     TraspasoDetalle[]
-  mermas               Merma[]
-  listaPrecioItems     ListaPrecioItem[]
-  cambiosPrecio        CambioPrecio[]
-  componentesVendidos  VentaDetalleComponente[]
+  marca                   Marca?                   @relation(fields: [marcaId], references: [id])
+  categoria               Categoria                @relation(fields: [categoriaId], references: [id])
+  unidadMedida            UnidadMedida             @relation(fields: [unidadMedidaId], references: [id])
+  fraccionUnidad          UnidadMedida?            @relation("ProductoFraccion", fields: [fraccionUnidadId], references: [id])
+  proveedores             ProductoProveedor[]
+  componentes             ProductoComponente[]     @relation("ProductoComponentePadre")
+  componenteDe            ProductoComponente[]     @relation("ProductoComponenteHijo")
+  lotes                   ProductoLote[]
+  inventario              Inventario[]
+  movimientos             MovimientoInventario[]
+  solicitudesDetalle      SolicitudCompraDetalle[]
+  ordenesDetalle          OrdenCompraDetalle[]
+  recepcionesDetalle      RecepcionCompraDetalle[]
+  ventasDetalle           VentaDetalle[]
+  comisionesConfig        ComisionesConfig[]
+  promocionProducto       PromocionProducto[]
+  promocionPaquete        PromocionPaquete[]
+  cotizacionesDetalle     CotizacionDetalle[]
+  devolucionesDetalle     DevolucionDetalle[]
+  cartasPorteMercancia    CartaPorteMercancia[]
+  ordenesEcommerceDet     OrdenEcommerceDetalle[]
+  remisionesDetalle       RemisionDetalle[]
+  pedidosDetalle          PedidoDetalle[]
+  traspasosDetalle        TraspasoDetalle[]
+  mermas                  Merma[]
+  listaPrecioItems        ListaPrecioItem[]
+  cambiosPrecio           CambioPrecio[]
+  componentesVendidos     VentaDetalleComponente[]
+  renglonesTransformacion TransformacionRenglon[]
 
   @@index([categoriaId])
   @@index([marcaId])
@@ -573,6 +578,7 @@ model Usuario {
   visitas                    Visita[]               @relation("VisitaVendedor")
   mermas                     Merma[]                @relation("MermaUsuario")
   cambiosPrecio              CambioPrecio[]
+  transformaciones           Transformacion[]       @relation("TransformacionUsuario")
 
   @@map("usuarios")
 }
@@ -620,12 +626,13 @@ model ProductoLote {
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
-  producto      Producto               @relation(fields: [productoId], references: [id], onDelete: Cascade)
-  proveedor     Proveedor?             @relation(fields: [proveedorId], references: [id])
-  almacen       Almacen                @relation(fields: [almacenId], references: [id])
-  movimientos   MovimientoInventario[]
-  ventasDetalle VentaDetalle[]
-  componentesVendidos VentaDetalleComponente[]
+  producto                Producto                 @relation(fields: [productoId], references: [id], onDelete: Cascade)
+  proveedor               Proveedor?               @relation(fields: [proveedorId], references: [id])
+  almacen                 Almacen                  @relation(fields: [almacenId], references: [id])
+  movimientos             MovimientoInventario[]
+  ventasDetalle           VentaDetalle[]
+  componentesVendidos     VentaDetalleComponente[]
+  renglonesTransformacion TransformacionRenglon[]
 
   @@unique([productoId, almacenId, numeroLote])
   @@index([estatus])
@@ -940,9 +947,9 @@ model VentaDetalle {
   utilidad       Decimal? @default(0) @db.Decimal(18, 2)
   createdAt      DateTime @default(now()) @map("created_at")
 
-  venta               Venta               @relation(fields: [ventaId], references: [id], onDelete: Cascade)
-  producto            Producto            @relation(fields: [productoId], references: [id])
-  lote                ProductoLote?       @relation(fields: [loteId], references: [id])
+  venta               Venta                    @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  producto            Producto                 @relation(fields: [productoId], references: [id])
+  lote                ProductoLote?            @relation(fields: [loteId], references: [id])
   devolucionesDetalle DevolucionDetalle[]
   componentes         VentaDetalleComponente[]
 
@@ -2577,12 +2584,12 @@ model CambioPrecio {
 /// Lo que salió de cada componente al vender un paquete (Fase 4, ADR-014). Cantidad total
 /// del renglón; cancelar o devolver regresa la parte proporcional a los mismos lotes.
 model VentaDetalleComponente {
-  id             Int      @id @default(autoincrement())
-  ventaDetalleId Int      @map("venta_detalle_id")
-  productoId     Int      @map("producto_id")
-  loteId         Int?     @map("lote_id")
-  cantidad       Decimal  @db.Decimal(18, 4)
-  costoUnitario  Decimal  @default(0) @map("costo_unitario") @db.Decimal(18, 4)
+  id             Int     @id @default(autoincrement())
+  ventaDetalleId Int     @map("venta_detalle_id")
+  productoId     Int     @map("producto_id")
+  loteId         Int?    @map("lote_id")
+  cantidad       Decimal @db.Decimal(18, 4)
+  costoUnitario  Decimal @default(0) @map("costo_unitario") @db.Decimal(18, 4)
 
   ventaDetalle VentaDetalle  @relation(fields: [ventaDetalleId], references: [id], onDelete: Cascade)
   producto     Producto      @relation(fields: [productoId], references: [id])
@@ -2590,4 +2597,54 @@ model VentaDetalleComponente {
 
   @@index([ventaDetalleId])
   @@map("ventas_detalle_componentes")
+}
+
+/// Transformación (Fase 4, ADR-014): partir un bulto en kilos, reempacar, seleccionar o
+/// armar un producto con otros. Las entradas salen por PEPS; su costo junto se reparte
+/// entre las salidas (por participación o por cantidad), que entran como lote nuevo.
+/// No se edita: se cancela, y sólo si lo producido sigue completo.
+model Transformacion {
+  id                Int       @id @default(autoincrement())
+  folio             String    @unique @db.VarChar(30)
+  almacenId         Int       @map("almacen_id")
+  notas             String?   @db.Text
+  estatus           String    @default("COMPLETADA") @db.VarChar(20)
+  costoEntrada      Decimal   @default(0) @map("costo_entrada") @db.Decimal(18, 4)
+  /// Lo que entró menos lo que salió, sólo si todo está en la misma unidad; si no, null.
+  merma             Decimal?  @db.Decimal(18, 4)
+  usuarioId         Int       @map("usuario_id")
+  fecha             DateTime  @default(now()) @db.Timestamptz()
+  canceladaPorId    Int?      @map("cancelada_por_id")
+  canceladaAt       DateTime? @map("cancelada_at") @db.Timestamptz()
+  motivoCancelacion String?   @map("motivo_cancelacion") @db.Text
+
+  almacen   Almacen                 @relation(fields: [almacenId], references: [id])
+  usuario   Usuario                 @relation("TransformacionUsuario", fields: [usuarioId], references: [id])
+  renglones TransformacionRenglon[]
+
+  @@index([fecha])
+  @@index([estatus])
+  @@map("transformaciones")
+}
+
+/// ENTRADA: una fila por lote consumido. SALIDA: una por producto producido, con su lote.
+model TransformacionRenglon {
+  id               Int       @id @default(autoincrement())
+  transformacionId Int       @map("transformacion_id")
+  direccion        String    @db.VarChar(10)
+  productoId       Int       @map("producto_id")
+  loteId           Int?      @map("lote_id")
+  cantidad         Decimal   @db.Decimal(18, 4)
+  costoUnitario    Decimal   @default(0) @map("costo_unitario") @db.Decimal(18, 4)
+  costoTotal       Decimal   @default(0) @map("costo_total") @db.Decimal(18, 4)
+  participacion    Decimal?  @db.Decimal(9, 6)
+  fechaCaducidad   DateTime? @map("fecha_caducidad") @db.Date
+
+  transformacion Transformacion @relation(fields: [transformacionId], references: [id], onDelete: Cascade)
+  producto       Producto       @relation(fields: [productoId], references: [id])
+  lote           ProductoLote?  @relation(fields: [loteId], references: [id])
+
+  @@index([transformacionId])
+  @@index([productoId])
+  @@map("transformaciones_renglones")
 }

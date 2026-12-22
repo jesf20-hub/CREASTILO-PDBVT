@@ -431,6 +431,13 @@ export const visitasApi = {
     api.post('/visitas/sin-venta', data),
 };
 
+export const transformacionesApi = {
+  list: (params?: any) => api.get('/transformaciones', { params }),
+  get: (id: number) => api.get(`/transformaciones/${id}`),
+  create: (data: any) => api.post('/transformaciones', data),
+  cancelar: (id: number, motivo: string) => api.post(`/transformaciones/${id}/cancelar`, { motivo }),
+};
+
 export const mermasApi = {
   list: (params?: any) => api.get('/mermas', { params }),
   reporte: (params?: { desde?: string; hasta?: string; almacenId?: number }) => api.get('/mermas/reporte', { params }),
