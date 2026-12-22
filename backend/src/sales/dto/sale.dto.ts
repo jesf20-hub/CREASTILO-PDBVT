@@ -33,7 +33,7 @@ export class SalePaymentDto {
 
   @ApiProperty()
   @IsNumber()
-  @Min(1)
+  @Min(0.01)
   @Type(() => Number)
   monto: number;
 
@@ -70,10 +70,27 @@ export class CreateSaleDto {
   @ValidateNested({ each: true })
   @Type(() => SalePaymentDto)
   pagos: SalePaymentDto[];
+
+  @ApiPropertyOptional({ description: "PIN de supervisor, si la venta lo pide (margen o crédito)" })
+  @IsOptional()
+  @IsString()
+  pinSupervisor?: string;
 }
 
 export class CancelSaleDto {
-  @ApiProperty()
+  @ApiPropertyOptional({ description: "Motivo del catálogo (tipo CANCELACION)" })
+  @IsOptional()
+  @IsNumber()
+  @Type(() => Number)
+  motivoId?: number;
+
+  @ApiPropertyOptional({ description: "Texto libre; obligatorio si no hay motivoId" })
+  @IsOptional()
   @IsString()
-  motivoCancelacion: string;
+  motivoCancelacion?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  pinSupervisor?: string;
 }

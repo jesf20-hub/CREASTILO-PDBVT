@@ -13,6 +13,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Error interno del servidor';
     let errors: any = undefined;
+    // Datos extra para el frontend, p. ej. AUTORIZACION_REQUERIDA (pedir PIN de supervisor).
+    let extra: Record<string, unknown> = {};
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -22,6 +24,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       } else if (typeof exRes === 'object') {
         const obj = exRes as any;
         message = obj.message || message;
+        if (obj.codigo) extra = { codigo: obj.codigo, accion: obj.accion, detalle: obj.detalle };
         if (Array.isArray(obj.message)) {
           errors = obj.message;
           message = 'Error de validación';
@@ -35,6 +38,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       success: false,
       message,
       errors,
+      ...extra,
       timestamp: new Date().toISOString(),
       path: request.url,
     };

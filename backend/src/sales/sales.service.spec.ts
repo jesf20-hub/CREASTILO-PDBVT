@@ -3,6 +3,8 @@ import { SalesService } from './sales.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsGateway } from '../websockets/websockets.gateway';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
+import { SupervisorService } from '../common/services/supervisor.service';
+import { VentaEngineService } from './venta-engine.service';
 
 describe('SalesService', () => {
   let service: SalesService;
@@ -20,6 +22,8 @@ describe('SalesService', () => {
         TenantScopeService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: NotificationsGateway, useValue: mockNotifications },
+        { provide: VentaEngineService, useValue: { registrar: jest.fn() } },
+        { provide: SupervisorService, useValue: { aprobador: jest.fn(), registrar: jest.fn() } },
       ],
     }).compile();
     service = module.get<SalesService>(SalesService);

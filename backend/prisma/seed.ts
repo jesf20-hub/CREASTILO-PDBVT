@@ -148,7 +148,7 @@ async function main() {
   const recursos = ['dashboard', 'sales', 'products', 'purchases', 'inventory', 'clients', 'providers',
     'accounts_receivable', 'accounts_payable', 'users', 'roles', 'reports', 'audit', 'cfdi',
     'warehouses', 'cortes', 'commissions', 'promotions', 'catalog', 'configuracion', 'cotizaciones',
-    'devoluciones', 'backup', 'workflow', 'notifications', 'tenant'];
+    'devoluciones', 'backup', 'workflow', 'notifications', 'tenant', 'motivos'];
   const acciones = ['read', 'create', 'update', 'delete'];
   const permisosCreados: any[] = [];
   for (const recurso of recursos) {
@@ -173,6 +173,10 @@ async function main() {
     { nombre: 'cfdi.cancel', recurso: 'cfdi', accion: 'cancel' },
     { nombre: 'reports.export', recurso: 'reports', accion: 'export' },
     { nombre: 'backup.restore', recurso: 'backup', accion: 'restore' },
+    // PIN de supervisor: quien tiene approve autoriza cancelaciones, retiros, precios
+    // abajo del margen y crédito excedido. Ver docs/vault/Decisiones/ADR-011-fase-1-caja-y-ventas.md
+    { nombre: 'autorizaciones.read', recurso: 'autorizaciones', accion: 'read' },
+    { nombre: 'autorizaciones.approve', recurso: 'autorizaciones', accion: 'approve' },
     // Estos tres ya se usaban en @Permissions() de sus controladores pero nunca se
     // habían sembrado — el endpoint era inalcanzable para todos, incluido ADMIN.
     // Ver docs/vault/Decisiones/ADR-004-endpoints-sin-guardia-y-huecos-medios.md
@@ -245,6 +249,26 @@ async function main() {
     create: { usuarioId: admin.id, rolId: rolAdmin.id },
   });
   console.log(`  Admin: admin / Admin123!`);
+
+  // === Motivos de arranque (se editan en Catálogos → Motivos) ===
+  const motivosBase: Record<string, string[]> = {
+    CANCELACION: ['Error de captura', 'El cliente se arrepintió', 'Precio equivocado', 'Venta duplicada'],
+    DEVOLUCION: ['Producto dañado', 'Producto caducado', 'No era lo que pidió', 'Cambio de producto'],
+    RETIRO: ['Depósito al banco', 'Pago a proveedor', 'Gastos de la tienda', 'Exceso de efectivo'],
+    AJUSTE: ['Conteo físico', 'Error de captura'],
+    MERMA: ['Producto dañado', 'Producto caducado', 'Robo o faltante'],
+    TRASPASO: ['Reabasto de sucursal', 'Devolución a bodega'],
+    VISITA: ['Cliente cerrado', 'Tiene mercancía', 'Sin dinero', 'No estaba el encargado'],
+  };
+  let motivosCreados = 0;
+  for (const [tipo, lista] of Object.entries(motivosBase)) {
+    for (const descripcion of lista) {
+      await prisma.motivo.upsert({ where: { tipo_descripcion: { tipo, descripcion } }, update: {}, create: { tipo, descripcion } });
+      motivosCreados++;
+    }
+  }
+  console.log(`  Motivos: ${motivosCreados}`);
+
 
   // === Usuario de prueba ===
   const vendedorPass = await bcrypt.hash('Vendedor1!', 10);

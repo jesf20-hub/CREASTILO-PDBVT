@@ -231,6 +231,7 @@ export const pospdvApi = {
   notaVenta: (data: any) => api.post('/pospdv/nota-venta', data),
   devolucion: (data: any) => api.post('/pospdv/devolucion', data),
   reporteX: (sucursalId: number) => api.get(`/pospdv/corte/reporte-x/${sucursalId}`),
+  estadoEfectivo: (sucursalId: number) => api.get(`/pospdv/corte/efectivo/${sucursalId}`),
   listCortes: (params?: any) => api.get('/pospdv/cortes', { params }),
   corteCurrent: (sucursalId: number) => api.get(`/pospdv/corte/current/${sucursalId}`),
   openCorte: (data: any) => api.post('/pospdv/corte/open', data),
@@ -328,3 +329,18 @@ export const tenantsApi = {
 };
 
 export { api };
+
+// Fase 1 (ADR-011): catálogo de motivos y autorizaciones con PIN de supervisor.
+export const motivosApi = {
+  list: (tipo?: string, todos = false) => api.get('/motivos', { params: { tipo, todos: todos || undefined } }),
+  create: (data: { tipo: string; descripcion: string }) => api.post('/motivos', data),
+  update: (id: number, data: { descripcion?: string; activo?: boolean }) => api.put(`/motivos/${id}`, data),
+  remove: (id: number) => api.delete(`/motivos/${id}`),
+};
+
+export const autorizacionesApi = {
+  list: (params?: { accion?: string; desde?: string; hasta?: string; page?: number }) => api.get('/autorizaciones', { params }),
+  miPin: () => api.get('/autorizaciones/mi-pin'),
+  cambiarMiPin: (data: { password: string; pin?: string }) => api.put('/autorizaciones/mi-pin', data),
+  asignarPin: (usuarioId: number, pin?: string) => api.put(`/autorizaciones/pin/${usuarioId}`, { pin }),
+};

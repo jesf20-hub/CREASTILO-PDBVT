@@ -2,8 +2,10 @@ import { Injectable, NotFoundException, BadRequestException, Logger } from '@nes
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsGateway } from '../websockets/websockets.gateway';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
+import { SupervisorService } from '../common/services/supervisor.service';
 import { CreateSaleDto, CancelSaleDto } from './dto/sale.dto';
-import { DetalleCreateInput, SalesQuery } from './interfaces/sale.types';
+import { SalesQuery } from './interfaces/sale.types';
+import { VentaEngineService } from './venta-engine.service';
 
 @Injectable()
 export class SalesService {
@@ -13,14 +15,17 @@ export class SalesService {
     private prisma: PrismaService,
     private notifications: NotificationsGateway,
     private tenantScope: TenantScopeService,
+    private ventaEngine: VentaEngineService,
+    private supervisor: SupervisorService,
   ) {}
 
   // tenantId: viene de req.user.tenantId (@CurrentUser('tenantId')) — null/undefined
   // para usuarios sin tenant asignado, que ven todo igual que antes de este cambio.
   // Ver docs/vault/Decisiones/ADR-006-aislamiento-multi-tenant.md
   async findAll(query: SalesQuery, tenantId?: number | null) {
-    const page = query.page || 1;
-    const limit = query.limit || 20;
+    // Los query params llegan como texto; Prisma rechazaba take: "20" y el historial daba 500.
+    const page = Number(query.page) || 1;
+    const limit = Math.min(Number(query.limit) || 20, 200);
     const skip = (page - 1) * limit;
 
     const where: any = {};
@@ -78,161 +83,31 @@ export class SalesService {
 
   async create(dto: CreateSaleDto, userId: number) {
     const folio = await this.generateFolio('VT');
-
-    return this.prisma.$transaction(async (tx) => {
-      let subtotal = 0;
-      let descuentoTotal = 0;
-      let ivaTotal = 0;
-      const detallesData: DetalleCreateInput[] = [];
-
-      for (const item of dto.items) {
-        const producto = await tx.producto.findUnique({ where: { id: item.productoId } });
-        if (!producto) throw new NotFoundException(`Producto ${item.productoId} no encontrado`);
-
-        const [inv] = await tx.$queryRawUnsafe<any[]>(
-          `SELECT * FROM "inventario" WHERE "producto_id" = $1 AND "almacen_id" = $2 FOR UPDATE`,
-          item.productoId, dto.sucursalId
-        );
-        if (!inv || Number(inv.existencia_actual) < item.cantidad) {
-          throw new BadRequestException(`Stock insuficiente: ${producto.descripcionCorta}`);
-        }
-
-        let loteId: number | null = null;
-        if (producto.aplicaLote) {
-          const lote = await tx.$queryRawUnsafe<any[]>(
-            `SELECT * FROM "producto_lotes" WHERE "producto_id" = $1 AND "almacen_id" = $2 AND "estatus" = 'DISPONIBLE' AND "cantidad_actual" > 0 ORDER BY "fecha_caducidad" ASC NULLS LAST LIMIT 1 FOR UPDATE`,
-            item.productoId, dto.sucursalId
-          );
-          if (lote.length > 0) {
-            loteId = lote[0].id;
-            const loteCant = Number(lote[0].cantidad_actual);
-            if (loteCant < item.cantidad) {
-              throw new BadRequestException(`Stock insuficiente en lote para: ${producto.descripcionCorta}`);
-            }
-            await tx.$executeRawUnsafe(
-              `UPDATE "producto_lotes" SET "cantidad_actual" = "cantidad_actual" - $1 WHERE "id" = $2`,
-              item.cantidad, loteId
-            );
-          }
-        }
-
-        const ivaProd = Number(producto.iva) / 100;
-        const itemSubtotal = item.precioUnitario * item.cantidad;
-        const itemDescuento = item.descuento || 0;
-        const itemIva = (itemSubtotal - itemDescuento) * ivaProd;
-
-        subtotal += itemSubtotal;
-        descuentoTotal += itemDescuento;
-        ivaTotal += itemIva;
-
-        const existAct = Number(inv.existencia_actual);
-
-        detallesData.push({
-          productoId: item.productoId,
-          loteId,
-          cantidad: item.cantidad,
-          precioUnitario: item.precioUnitario,
-          descuento: itemDescuento,
-          iva: Number(producto.iva),
-          subtotal: itemSubtotal - itemDescuento,
-          total: itemSubtotal - itemDescuento + itemIva,
-          costoUnitario: inv.ultimo_costo || 0,
-          utilidad: (item.precioUnitario - Number(inv.ultimo_costo || 0)) * item.cantidad,
-        });
-
-        await tx.$executeRawUnsafe(
-          `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" - $1 WHERE "producto_id" = $2 AND "almacen_id" = $3`,
-          item.cantidad, item.productoId, dto.sucursalId
-        );
-
-        await tx.movimientoInventario.create({
-          data: {
-            productoId: item.productoId,
-            almacenId: dto.sucursalId,
-            loteId,
-            tipoMovimiento: 'SALIDA_VENTA',
-            referenciaTipo: 'VENTA',
-            cantidad: item.cantidad,
-            costoUnitario: inv.ultimo_costo || 0,
-            costoTotal: (Number(inv.ultimo_costo) || 0) * item.cantidad,
-            existenciaAntes: existAct,
-            existenciaDespues: existAct - item.cantidad,
-            usuarioId: userId,
-          },
-        });
-      }
-
-      const total = subtotal - descuentoTotal + ivaTotal;
-
-      const cashTotalPagos = dto.pagos.filter(p => p.metodoPago === 'EFECTIVO').reduce((s, p) => s + p.monto, 0);
-      const nonCashTotalPagos = dto.pagos.filter(p => p.metodoPago !== 'EFECTIVO').reduce((s, p) => s + p.monto, 0);
-      const cambioTotal = Math.max(0, cashTotalPagos - Math.max(0, total - nonCashTotalPagos));
-
-      const venta = await tx.venta.create({
-        data: {
-          folio,
-          sucursalId: dto.sucursalId,
-          clienteId: dto.clienteId,
-          usuarioId: userId,
-          tipoVenta: dto.tipoVenta as any,
-          subtotal: Math.round(subtotal * 100) / 100,
-          descuento: Math.round(descuentoTotal * 100) / 100,
-          iva: Math.round(ivaTotal * 100) / 100,
-          total: Math.round(total * 100) / 100,
-          metodoPago: dto.pagos.length === 1 ? dto.pagos[0].metodoPago as any : 'MIXTO',
-          detalles: { create: detallesData },
-          pagos: {
-            create: dto.pagos.map((p, idx) => ({
-              metodoPago: p.metodoPago as any,
-              referencia: p.referencia,
-              monto: p.monto,
-              cambio: p.metodoPago === 'EFECTIVO' && idx === 0 ? cambioTotal : 0,
-            })),
-          },
-        },
-        include: {
-          detalles: { include: { producto: true } },
-          pagos: true,
-          cliente: true,
-        },
-      });
-
-      if (dto.tipoVenta === 'CREDITO' && dto.clienteId) {
-        const cliente = await tx.cliente.findUnique({ where: { id: dto.clienteId } });
-        if (!cliente) throw new NotFoundException('Cliente no encontrado');
-
-        if (Number(cliente.saldoActual) + total > Number(cliente.limiteCredito)) {
-          throw new BadRequestException('Límite de crédito excedido');
-        }
-
-        const fechaVenc = new Date();
-        fechaVenc.setDate(fechaVenc.getDate() + cliente.diasCredito);
-
-        await tx.cuentaCobrar.create({
-          data: {
-            ventaId: venta.id,
-            clienteId: dto.clienteId,
-            fechaVenta: new Date(),
-            fechaVencimiento: fechaVenc,
-            montoOriginal: Math.round(total * 100) / 100,
-            saldoPendiente: Math.round(total * 100) / 100,
-            diasCredito: cliente.diasCredito,
-          },
-        });
-
-        await tx.cliente.update({
-          where: { id: dto.clienteId },
-          data: { saldoActual: { increment: total } },
-        });
-      }
-
-      this.notifications.notifyNewSale({ folio: venta.folio, total: venta.total });
-
-      return venta;
-    });
+    const venta = await this.ventaEngine.registrar(dto, userId, folio);
+    this.notifications.notifyNewSale({ folio: venta.folio, total: venta.total });
+    return venta;
   }
 
   async cancel(id: number, dto: CancelSaleDto, userId: number) {
+    const actual = await this.prisma.venta.findUnique({ where: { id }, select: { folio: true, total: true, estatus: true } });
+    if (!actual) throw new NotFoundException('Venta no encontrada');
+    if (actual.estatus === 'CANCELADA') throw new BadRequestException('Venta ya cancelada');
+
+    let motivoTexto = dto.motivoCancelacion?.trim() || '';
+    if (dto.motivoId) {
+      const motivo = await this.prisma.motivo.findFirst({ where: { id: dto.motivoId, tipo: 'CANCELACION', activo: true } });
+      if (!motivo) throw new BadRequestException('Motivo de cancelación no válido');
+      motivoTexto = motivoTexto ? `${motivo.descripcion}: ${motivoTexto}` : motivo.descripcion;
+    }
+    if (!motivoTexto) throw new BadRequestException('Indica el motivo de la cancelación');
+
+    const autorizadoPorId = await this.supervisor.aprobador(
+      userId,
+      dto.pinSupervisor,
+      'CANCELAR_VENTA',
+      `Cancelar la venta ${actual.folio} por $${Number(actual.total).toFixed(2)} necesita autorización`,
+    );
+
     return this.prisma.$transaction(async (tx) => {
       const venta = await tx.venta.findUnique({
         where: { id },
@@ -302,11 +177,26 @@ export class SalesService {
         }
       }
 
+      await this.supervisor.registrar(
+        {
+          accion: 'CANCELAR_VENTA',
+          solicitadoPorId: userId,
+          autorizadoPorId,
+          sucursalId: venta.sucursalId,
+          monto: Number(venta.total),
+          referenciaTipo: 'VENTA',
+          referenciaId: id,
+          detalle: `${venta.folio}: ${motivoTexto}`,
+        },
+        tx,
+      );
+
       return tx.venta.update({
         where: { id },
         data: {
           estatus: 'CANCELADA',
-          motivoCancelacion: dto.motivoCancelacion,
+          motivoCancelacion: motivoTexto,
+          motivoCancelacionId: dto.motivoId ?? null,
           canceladoPor: userId,
           fechaCancelacion: new Date(),
         },

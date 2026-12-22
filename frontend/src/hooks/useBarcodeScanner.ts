@@ -11,6 +11,13 @@ export function useBarcodeScanner({ onScan, minLength = 4, timeThreshold = 100 }
   const lastTime = useRef(0);
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
+    // Si se escribe en un campo, el campo recibe el texto y su Enter envía el formulario.
+    // Antes el escáner cancelaba todo Enter de la página: ningún formulario se enviaba con Enter.
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) {
+      buffer.current = '';
+      return;
+    }
     const now = Date.now();
     if (now - lastTime.current > timeThreshold * 2) {
       buffer.current = '';

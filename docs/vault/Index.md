@@ -22,6 +22,7 @@
 - [[Decisiones/ADR-008-todos-los-pendientes-accionables]] — CI que nunca corría tests, logging estructurado, EmailPage completo, Carta Porte con clave de producto/servicio, backfill, +24 tests, ícono de Electron roto, Dockerfile de una sola etapa
 - [[Decisiones/ADR-009-docker-verificado]] — Docker probado de verdad: bug de OpenSSL en Prisma, backend que se caía contra BD nueva, y `docker-compose.prod.yml` sirviendo 500 en `/`
 - [[Decisiones/ADR-010-electron-empaquetado-resuelto]] — Modo Desarrollador de Windows activado, empaquetado de Electron completo, decisión de bundlear `.env` para uso propio (no distribución a terceros)
+- [[Decisiones/ADR-011-fase-1-caja-y-ventas]] — Fase 1 traída del CRM: PIN de supervisor, margen mínimo, PEPS, crédito en POS, retiros con límite, catálogo de motivos
 
 ## Cómo se relaciona con los demás documentos del repo
 

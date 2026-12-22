@@ -26,6 +26,8 @@ interface ProductForm {
   esFraccion: boolean;
   aplicaIVA: boolean;
   claveProdServ: string;
+  aplicaLote: boolean;
+  margenMinimo: string; // '' = usa el margen general
 }
 
 const defaultForm: ProductForm = {
@@ -35,6 +37,7 @@ const defaultForm: ProductForm = {
   ivaTasa: 16, iepsTasa: 0, estatus: 'ACTIVO',
   esPerecedero: false, esFraccion: false, aplicaIVA: true,
   claveProdServ: '',
+  aplicaLote: false, margenMinimo: '',
 };
 
 export default function ProductsPage() {
@@ -125,26 +128,43 @@ export default function ProductsPage() {
         precioCompra: Number(productDetail.precioCompra || 0),
         precioMenudeo: Number(productDetail.precioMenudeo || 0),
         precioMayoreo: Number(productDetail.precioMayoreo || 0),
-        cantMayoreoDesde: Number(productDetail.cantMayoreoDesde || 0),
-        ivaTasa: Number(productDetail.ivaTasa ?? 16),
-        iepsTasa: Number(productDetail.iepsTasa || 0),
+        cantMayoreoDesde: Number(productDetail.cantidadMinimaMayoreo || 0),
+        ivaTasa: Number(productDetail.iva ?? 16),
+        iepsTasa: Number(productDetail.ieps || 0),
         estatus: productDetail.estatus || 'ACTIVO',
-        esPerecedero: productDetail.esPerecedero || false,
-        esFraccion: productDetail.esFraccion || false,
-        aplicaIVA: productDetail.aplicaIVA ?? true,
+        esPerecedero: productDetail.aplicaCaducidad || false,
+        esFraccion: productDetail.fraccion || false,
+        aplicaIVA: Number(productDetail.iva ?? 16) > 0,
         claveProdServ: productDetail.claveProdServ || '',
+        aplicaLote: productDetail.aplicaLote || false,
+        margenMinimo: productDetail.margenMinimo != null ? String(Number(productDetail.margenMinimo)) : '',
       });
     }
   }, [productDetail]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const payload = {
-      ...form,
-      categoriaId: form.categoriaId || null,
-      marcaId: form.marcaId || null,
-      unidadMedidaId: form.unidadMedidaId || null,
+    const comunes = {
+      codigoBarras: form.codigoBarras || undefined,
+      descripcionCorta: form.descripcionCorta,
+      descripcionLarga: form.descripcionLarga || undefined,
+      categoriaId: form.categoriaId || undefined,
+      marcaId: form.marcaId || undefined,
+      unidadMedidaId: form.unidadMedidaId || undefined,
+      precioCompra: form.precioCompra,
+      precioMenudeo: form.precioMenudeo,
+      precioMayoreo: form.precioMayoreo,
+      cantidadMinimaMayoreo: form.cantMayoreoDesde,
+      iva: form.aplicaIVA ? form.ivaTasa : 0,
+      ieps: form.iepsTasa,
+      aplicaCaducidad: form.esPerecedero,
+      fraccion: form.esFraccion,
+      aplicaLote: form.aplicaLote,
+      // La clave SAT vacía no pasa la validación de 8 dígitos: si no hay, no se manda.
+      claveProdServ: form.claveProdServ || undefined,
+      margenMinimo: form.margenMinimo === '' ? null : Number(form.margenMinimo),
     };
+    const payload = editingId ? { ...comunes, estatus: form.estatus } : { ...comunes, codigoInterno: form.codigoInterno };
     if (editingId) {
       updateMutation.mutate({ id: editingId, data: payload });
     } else {
@@ -342,6 +362,11 @@ export default function ProductsPage() {
                   <input type="number" step="0.01" className="input-field" value={form.ivaTasa} onChange={(e) => setForm({ ...form, ivaTasa: parseFloat(e.target.value) || 0 })} />
                 </div>
                 <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="margen-minimo">Margen mínimo (%)</label>
+                  <input id="margen-minimo" type="number" step="0.01" min="0" max="99" placeholder="General" className="input-field" value={form.margenMinimo} onChange={(e) => setForm({ ...form, margenMinimo: e.target.value })} />
+                  <p className="text-xs text-gray-500 mt-1">Abajo de este margen la caja pide PIN. Vacío usa el general.</p>
+                </div>
+                <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">IEPS Tasa (%)</label>
                   <input type="number" step="0.01" className="input-field" value={form.iepsTasa} onChange={(e) => setForm({ ...form, iepsTasa: parseFloat(e.target.value) || 0 })} />
                 </div>
@@ -358,6 +383,10 @@ export default function ProductsPage() {
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={form.esFraccion} onChange={(e) => setForm({ ...form, esFraccion: e.target.checked })} className="rounded border-gray-300" />
                   Es Fracción
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={form.aplicaLote} onChange={(e) => setForm({ ...form, aplicaLote: e.target.checked })} className="rounded border-gray-300" />
+                  Maneja lotes (sale primero el más viejo)
                 </label>
               </div>
               <div className="flex justify-end gap-3 pt-2 border-t">

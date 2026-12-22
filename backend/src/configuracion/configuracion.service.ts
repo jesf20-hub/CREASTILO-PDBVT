@@ -33,6 +33,9 @@ export class ConfiguracionService {
         ivaPorcentaje: data.ivaPorcentaje,
         moneda: data.moneda,
         logoUrl: data.logoUrl,
+        // Fase 1 (ADR-011). Vacío en límite = sin límite.
+        margenMinimo: data.margenMinimo === undefined ? undefined : Math.min(Math.max(Number(data.margenMinimo) || 0, 0), 99),
+        limiteEfectivoCaja: data.limiteEfectivoCaja === undefined ? undefined : data.limiteEfectivoCaja === null || data.limiteEfectivoCaja === '' ? null : Number(data.limiteEfectivoCaja),
       },
     });
   }

@@ -10,7 +10,10 @@ import { AUDIT_KEY } from '../decorators/audit.decorator';
 const SENSITIVE_KEYS = [
   'password', 'pass', 'pwd', 'contrasena', 'contraseña', 'passwordActual', 'passwordNuevo',
   'token', 'refreshToken', 'accessToken', 'secret', 'twoFactorSecret', 'apiKey', 'csd',
+  'pinSupervisor',
 ];
+// Claves cortas que como subcadena taparían campos inocentes ("pin" está en "shipping").
+const SENSITIVE_EXACT = ['pin'];
 
 export function redact(value: any, depth = 0): any {
   if (value === null || value === undefined || depth > 4) return value;
@@ -18,7 +21,7 @@ export function redact(value: any, depth = 0): any {
   if (typeof value === 'object') {
     const out: Record<string, any> = {};
     for (const [k, v] of Object.entries(value)) {
-      out[k] = SENSITIVE_KEYS.some((s) => k.toLowerCase().includes(s.toLowerCase()))
+      out[k] = SENSITIVE_KEYS.some((s) => k.toLowerCase().includes(s.toLowerCase())) || SENSITIVE_EXACT.includes(k.toLowerCase())
         ? '[REDACTED]'
         : redact(v, depth + 1);
     }

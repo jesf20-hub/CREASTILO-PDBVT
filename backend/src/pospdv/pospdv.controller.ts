@@ -5,6 +5,8 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { CreateSaleDto } from '../sales/dto/sale.dto';
+import { RetiroDto, DevolucionPosDto } from './dto/pospdv.dto';
 
 @ApiTags('POS PDV')
 @ApiBearerAuth()
@@ -18,7 +20,7 @@ export class PospdvController {
   @Post('sale')
   @Permissions('sales.create')
   @ApiOperation({ summary: 'Crear venta en POS' })
-  async crearVenta(@Body() dto: any, @CurrentUser('id') userId: number) {
+  async crearVenta(@Body() dto: CreateSaleDto, @CurrentUser('id') userId: number) {
     return this.service.crearVenta(dto, userId);
   }
 
@@ -95,7 +97,7 @@ export class PospdvController {
   @Post('devolucion')
   @Permissions('sales.create')
   @ApiOperation({ summary: 'Procesar devolucion desde POS' })
-  async devolucion(@Body() dto: any, @CurrentUser('id') userId: number) {
+  async devolucion(@Body() dto: DevolucionPosDto, @CurrentUser('id') userId: number) {
     return this.service.devolucionPos(dto, userId);
   }
 
@@ -124,7 +126,14 @@ export class PospdvController {
   @Post('corte/retiro')
   @Permissions('cortes.create')
   @ApiOperation({ summary: 'Registrar retiro de efectivo' })
-  async retiro(@Body() d: any, @CurrentUser('id') u: number) { return this.service.retiro(d, u); }
+  async retiro(@Body() d: RetiroDto, @CurrentUser('id') u: number) { return this.service.retiro(d, u); }
+
+  @Get('corte/efectivo/:sucursalId')
+  @Permissions('cortes.read')
+  @ApiOperation({ summary: 'Efectivo en caja contra el límite (aviso de retiro)' })
+  async estadoEfectivo(@Param('sucursalId') id: string, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.service.estadoEfectivo(+id, tenantId);
+  }
 
   @Post('corte/entrada')
   @Permissions('cortes.create')

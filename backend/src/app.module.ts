@@ -42,6 +42,8 @@ import { AiModule } from './ai/ai.module';
 import { WhatsAppModule } from './whatsapp/whatsapp.module';
 import { OcrModule } from './ocr/ocr.module';
 import { SeguridadModule } from './seguridad/seguridad.module';
+import { MotivosModule } from './motivos/motivos.module';
+import { AutorizacionesModule } from './autorizaciones/autorizaciones.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { WorkflowModule } from './workflow/workflow.module';
 import { TenantModule } from './tenant/tenant.module';
@@ -96,6 +98,8 @@ import { PedidosModule } from './pedidos/pedidos.module';
     TenantModule,
     PedidosModule,
     SeguridadModule,
+    MotivosModule,
+    AutorizacionesModule,
   ],
 })
 export class AppModule {}

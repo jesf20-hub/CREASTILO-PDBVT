@@ -14,7 +14,8 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:3000',
+        // ERP_API_URL permite usar otro puerto si el 3000 está ocupado por otro proyecto.
+        target: process.env.ERP_API_URL || 'http://localhost:3000',
         changeOrigin: true,
       },
     },

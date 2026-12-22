@@ -70,6 +70,13 @@ export class CreateProductDto {
   @IsNumber()
   @Type(() => Number)
   precioDistribuidor?: number;
+  @ApiPropertyOptional({ description: 'Margen mínimo (%); vacío usa el general' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(99)
+  @Type(() => Number)
+  margenMinimo?: number | null;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -174,11 +181,58 @@ export class UpdateProductDto {
   @IsNumber()
   @Type(() => Number)
   precioDistribuidor?: number;
+  @ApiPropertyOptional({ description: 'Margen mínimo (%); vacío usa el general' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(99)
+  @Type(() => Number)
+  margenMinimo?: number | null;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
   estatus?: string;
+  // El formulario de productos edita también estos; antes la API los rechazaba
+  // (forbidNonWhitelisted) y no se podía guardar ningún cambio. Ver ADR-011.
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Type(() => Number)
+  unidadMedidaId?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Type(() => Number)
+  iva?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Type(() => Number)
+  ieps?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Type(() => Number)
+  cantidadMinimaMayoreo?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  aplicaLote?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  aplicaCaducidad?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  fraccion?: boolean;
 }
 
 export class ProductFilterDto {

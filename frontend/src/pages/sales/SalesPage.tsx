@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { salesApi, pospdvApi } from '@/services/api';
+import { salesApi, pospdvApi, motivosApi } from '@/services/api';
+import { usePinAutorizacion } from '@/components/ui/PinAutorizacion';
 import { useAuthStore } from '@/stores/authStore';
 import { useLocation } from 'react-router-dom';
-import { Search, Plus, Trash2, X, ShoppingCart, Printer, XCircle, Pause, Play, ArrowDownCircle, ArrowUpCircle, ClipboardList, BarChart3, RotateCcw, HelpCircle } from 'lucide-react';
+import { Search, Plus, Trash2, X, ShoppingCart, Printer, XCircle, Pause, Play, ArrowDownCircle, ArrowUpCircle, ClipboardList, BarChart3, RotateCcw, HelpCircle, AlertTriangle } from 'lucide-react';
 import ExportButton from '@/components/ui/ExportButton';
 import toast from 'react-hot-toast';
 import { exportToPdf } from '@/services/pdf';
@@ -36,6 +37,27 @@ export default function SalesPage() {
   const [showHeldSales, setShowHeldSales] = useState(false);
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
+  const sucursalId = user?.sucursalId || 1;
+  const pin = usePinAutorizacion();
+  const [cancelando, setCancelando] = useState<any>(null);
+
+  // Corte abierto y efectivo en caja contra el límite (aviso de retiro).
+  const { data: efectivo } = useQuery({
+    queryKey: ['pos-efectivo', sucursalId],
+    queryFn: () => pospdvApi.estadoEfectivo(sucursalId).then((r) => r.data),
+    enabled: view === 'pos',
+    refetchInterval: 60_000,
+  });
+  const { data: motivosCancelacion } = useQuery({
+    queryKey: ['motivos', 'CANCELACION'],
+    queryFn: () => motivosApi.list('CANCELACION').then((r) => r.data),
+    enabled: !!cancelando,
+  });
+  const { data: motivosRetiro } = useQuery({
+    queryKey: ['motivos', 'RETIRO'],
+    queryFn: () => motivosApi.list('RETIRO').then((r) => r.data),
+    enabled: showRetiro,
+  });
 
   useEffect(() => { searchRef.current?.focus(); }, []);
   useBarcodeScanner({ onScan: (barcode) => { setSearchTerm(barcode); } });
@@ -95,8 +117,14 @@ export default function SalesPage() {
       setItems([]); setClienteId(null); setClienteNombre('');
       setPayments([{ metodoPago: 'EFECTIVO', monto: 0 }]);
       queryClient.invalidateQueries({ queryKey: ['sales'] });
+      queryClient.invalidateQueries({ queryKey: ['pos-efectivo'] });
     },
-    onError: (err: any) => toast.error(err.response?.data?.message || 'Error'),
+    // Margen o crédito: el backend pide PIN; se reintenta la misma venta con él.
+    onError: (err: any, vars: any) => {
+      if (!pin.solicitar(err, (p) => saleMutation.mutate({ ...vars, pinSupervisor: p }))) {
+        toast.error(err.response?.data?.message || 'Error');
+      }
+    },
   });
 
   const holdMutation = useMutation({
@@ -109,20 +137,29 @@ export default function SalesPage() {
   });
 
   const cancelMutation = useMutation({
-    mutationFn: ({ id, motivo }: { id: number; motivo: string }) => salesApi.cancel(id, { motivo }),
-    onSuccess: () => { toast.success('Venta cancelada'); queryClient.invalidateQueries({ queryKey: ['sales'] }); },
-    onError: (err: any) => toast.error(err.response?.data?.message || 'Error al cancelar'),
+    // Antes mandaba { motivo } y el backend esperaba motivoCancelacion: siempre fallaba con 400.
+    mutationFn: ({ id, ...data }: { id: number; motivoId?: number; motivoCancelacion?: string; pinSupervisor?: string }) => salesApi.cancel(id, data),
+    onSuccess: () => { toast.success('Venta cancelada'); setCancelando(null); queryClient.invalidateQueries({ queryKey: ['sales'] }); },
+    onError: (err: any, vars) => {
+      if (!pin.solicitar(err, (p) => cancelMutation.mutate({ ...vars, pinSupervisor: p }))) {
+        toast.error(err.response?.data?.message || 'Error al cancelar');
+      }
+    },
   });
 
   const retiroMutation = useMutation({
     mutationFn: (data: any) => pospdvApi.retiro(data),
-    onSuccess: () => { toast.success('Retiro registrado'); setShowRetiro(false); },
-    onError: (err: any) => toast.error(err.response?.data?.message || 'Error'),
+    onSuccess: () => { toast.success('Retiro registrado'); setShowRetiro(false); queryClient.invalidateQueries({ queryKey: ['pos-efectivo'] }); },
+    onError: (err: any, vars: any) => {
+      if (!pin.solicitar(err, (p) => retiroMutation.mutate({ ...vars, pinSupervisor: p }))) {
+        toast.error(err.response?.data?.message || 'Error');
+      }
+    },
   });
 
   const entradaMutation = useMutation({
     mutationFn: (data: any) => pospdvApi.entrada(data),
-    onSuccess: () => { toast.success('Entrada registrada'); setShowEntrada(false); },
+    onSuccess: () => { toast.success('Entrada registrada'); setShowEntrada(false); queryClient.invalidateQueries({ queryKey: ['pos-efectivo'] }); },
     onError: (err: any) => toast.error(err.response?.data?.message || 'Error'),
   });
 
@@ -146,7 +183,7 @@ export default function SalesPage() {
   });
 
   const loadHeldSales = () => pospdvApi.heldSales().then((r: any) => setHeldSales(r.data || []));
-  const loadReporteX = () => pospdvApi.reporteX(user?.sucursalId || 1).then((r: any) => {
+  const loadReporteX = () => pospdvApi.reporteX(sucursalId).then((r: any) => {
     const d = r.data;
     toast.success(`Ventas: $${d.ventas.total} | Retiros: $${d.movimientos.retiros} | Efectivo esperado: $${d.efectivoEsperado}`);
     setShowReporteX(true);
@@ -208,12 +245,13 @@ export default function SalesPage() {
 
   const handleCheckout = () => {
     if (items.length === 0) return toast.error('Agregue productos');
-    if (remaining > 0.01) return toast.error('Falta $' + remaining.toFixed(2));
+    if (tipoVenta !== 'CREDITO' && remaining > 0.01) return toast.error('Falta $' + remaining.toFixed(2));
     if (tipoVenta === 'CREDITO' && !clienteId) return toast.error('Seleccione cliente');
     saleMutation.mutate({
       items: items.map((i) => ({ productoId: i.productoId, cantidad: i.cantidad, precioUnitario: i.precioUnitario, descuento: i.descuento })),
-      pagos: payments.map((p) => ({ metodoPago: p.metodoPago, monto: p.monto })),
-      tipoVenta, clienteId, sucursalId: user?.sucursalId || 1,
+      // A crédito lo pagado es anticipo; los renglones en $0 no se mandan.
+      pagos: payments.filter((p) => p.monto > 0).map((p) => ({ metodoPago: p.metodoPago, monto: p.monto })),
+      tipoVenta, clienteId: clienteId ?? undefined, sucursalId,
     });
   };
   handleCheckoutRef.current = handleCheckout;
@@ -272,6 +310,15 @@ export default function SalesPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* LEFT: Product search + cart + fast buttons */}
           <div className="lg:col-span-2 space-y-4">
+            {efectivo?.excede && (
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900" role="alert">
+                <span className="flex items-center gap-2"><AlertTriangle className="w-4 h-4" /> Hay ${Number(efectivo.efectivoEnCaja).toFixed(2)} en caja; el límite es ${Number(efectivo.limite).toFixed(2)}. Haz un retiro.</span>
+                <button onClick={() => setShowRetiro(true)} className="btn-secondary text-xs">Retiro (F9)</button>
+              </div>
+            )}
+            {efectivo && !efectivo.corteId && (
+              <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-2 text-sm text-gray-600">No hay corte abierto en esta sucursal: los retiros y entradas necesitan uno (Cortes de Caja).</div>
+            )}
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input ref={searchRef} type="text" placeholder="F2: Buscar producto..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} onKeyDown={handleKeyDown} className="input-field pl-10" />
@@ -378,7 +425,7 @@ export default function SalesPage() {
               {cambio > 0 && <div className="flex justify-between text-sm text-green-600 font-bold"><span>Vuelto</span><span>${cambio.toFixed(2)}</span></div>}
             </div>
 
-            <button onClick={handleCheckout} className="btn-primary w-full py-3 text-lg" disabled={items.length === 0 || saleMutation.isPending || remaining > 0.01}>
+            <button onClick={handleCheckout} className="btn-primary w-full py-3 text-lg" disabled={items.length === 0 || saleMutation.isPending || (tipoVenta !== 'CREDITO' && remaining > 0.01)}>
               {saleMutation.isPending ? 'Procesando...' : `F8: Cobrar $${total.toFixed(2)}`}
             </button>
           </div>
@@ -397,7 +444,7 @@ export default function SalesPage() {
                   <td className="px-4 py-3 text-center"><span className={v.estatus === 'COMPLETADA' ? 'badge-success' : v.estatus === 'CANCELADA' ? 'badge-danger' : 'badge-warning'}>{v.estatus}</span></td>
                   <td className="px-4 py-3 text-sm text-right text-gray-500">{new Date(v.createdAt).toLocaleString()}</td>
                   <td className="px-4 py-3 text-center">
-                    {v.estatus === 'COMPLETADA' && <button onClick={() => { if (confirm('¿Cancelar?')) cancelMutation.mutate({ id: v.id, motivo: 'Cancelacion manual' }); }} className="text-red-500" title="Cancelar"><XCircle className="w-4 h-4" /></button>}
+                    {v.estatus === 'COMPLETADA' && <button onClick={() => setCancelando(v)} className="text-red-500" title="Cancelar" aria-label={`Cancelar venta ${v.folio}`}><XCircle className="w-4 h-4" /></button>}
                   </td>
                 </tr>
               ))}
@@ -436,13 +483,23 @@ export default function SalesPage() {
       {showRetiro && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowRetiro(false)}>
           <div className="bg-white rounded-xl p-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
-            <h3 className="font-semibold mb-3">Retiro de Efectivo</h3>
-            <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); retiroMutation.mutate({ corteId: Number(f.get('corteId')), monto: Number(f.get('monto')), motivo: f.get('motivo') as string }); }}>
-              <input name="corteId" placeholder="ID del Corte" className="input-field mb-2" required />
-              <input name="monto" type="number" step="0.01" placeholder="Monto $" className="input-field mb-2" required />
-              <input name="motivo" placeholder="Motivo" className="input-field mb-3" />
-              <button type="submit" className="btn-primary w-full bg-red-600">Registrar Retiro</button>
-            </form>
+            <h3 className="font-semibold mb-1">Retiro de Efectivo</h3>
+            {efectivo?.corteId ? (
+              <>
+                <p className="text-xs text-gray-500 mb-3">Corte #{efectivo.corteId} · en caja ${Number(efectivo.efectivoEnCaja).toFixed(2)} · pide PIN de supervisor</p>
+                <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); retiroMutation.mutate({ corteId: efectivo.corteId, monto: Number(f.get('monto')), motivoId: f.get('motivoId') ? Number(f.get('motivoId')) : undefined, motivo: (f.get('motivo') as string) || undefined }); }}>
+                  <input name="monto" type="number" step="0.01" min="0.01" max={efectivo.efectivoEnCaja} placeholder="Monto $" className="input-field mb-2" required autoFocus />
+                  <select name="motivoId" className="input-field mb-2" required defaultValue="">
+                    <option value="" disabled>Motivo…</option>
+                    {motivosRetiro?.map((m: any) => <option key={m.id} value={m.id}>{m.descripcion}</option>)}
+                  </select>
+                  <input name="motivo" placeholder="Nota (opcional)" className="input-field mb-3" />
+                  <button type="submit" className="btn-primary w-full bg-red-600" disabled={retiroMutation.isPending}>Registrar Retiro</button>
+                </form>
+              </>
+            ) : (
+              <p className="text-sm text-gray-600">No hay corte abierto. Ábrelo en Cortes de Caja.</p>
+            )}
           </div>
         </div>
       )}
@@ -451,8 +508,7 @@ export default function SalesPage() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowEntrada(false)}>
           <div className="bg-white rounded-xl p-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
             <h3 className="font-semibold mb-3">Entrada de Efectivo</h3>
-            <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); entradaMutation.mutate({ corteId: Number(f.get('corteId')), monto: Number(f.get('monto')), motivo: f.get('motivo') as string }); }}>
-              <input name="corteId" placeholder="ID del Corte" className="input-field mb-2" required />
+            <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); if (!efectivo?.corteId) return toast.error('No hay corte abierto'); entradaMutation.mutate({ corteId: efectivo.corteId, monto: Number(f.get('monto')), motivo: f.get('motivo') as string }); }}>
               <input name="monto" type="number" step="0.01" placeholder="Monto $" className="input-field mb-2" required />
               <input name="motivo" placeholder="Motivo" className="input-field mb-3" />
               <button type="submit" className="btn-primary w-full bg-green-600">Registrar Entrada</button>
@@ -479,6 +535,28 @@ export default function SalesPage() {
           </div>
         </div>
       )}
+
+      {cancelando && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setCancelando(null)}>
+          <div className="bg-white rounded-xl p-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-semibold mb-1">Cancelar venta {cancelando.folio}</h3>
+            <p className="text-xs text-gray-500 mb-3">${Number(cancelando.total).toFixed(2)} · regresa la mercancía al inventario · pide PIN de supervisor</p>
+            <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); cancelMutation.mutate({ id: cancelando.id, motivoId: f.get('motivoId') ? Number(f.get('motivoId')) : undefined, motivoCancelacion: (f.get('nota') as string) || undefined }); }}>
+              <select name="motivoId" className="input-field mb-2" required defaultValue="">
+                <option value="" disabled>Motivo…</option>
+                {motivosCancelacion?.map((m: any) => <option key={m.id} value={m.id}>{m.descripcion}</option>)}
+              </select>
+              <input name="nota" placeholder="Nota (opcional)" className="input-field mb-3" />
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setCancelando(null)} className="btn-secondary flex-1">Volver</button>
+                <button type="submit" className="btn-primary flex-1 bg-red-600" disabled={cancelMutation.isPending}>Cancelar venta</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {pin.modal}
 
       {lastTicket && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setLastTicket(null)}>

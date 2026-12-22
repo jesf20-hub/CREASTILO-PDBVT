@@ -6,7 +6,7 @@ import {
   Percent, Gift, Tag, Ruler, Building2, CalendarClock, Database, Key,
   FileSpreadsheet, Undo2, HardDrive, FileText, Target, Bell, Calendar,
   Globe,   PieChart, XCircle, Moon, Sun, UserCircle, ArrowRightLeft, Brain,
-  GitBranch, Mail, Scan, Map,
+  GitBranch, Mail, Scan, Map, ListChecks, ShieldCheck,
 } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { useAuthStore } from '@/stores/authStore';
@@ -67,6 +67,7 @@ const sections: Section[] = [
       { to: '/ecommerce/ordenes', icon: Globe, label: 'E-commerce', permiso: 'ecommerce.read' },
       { to: '/commissions', icon: Percent, label: 'Comisiones', permiso: 'commissions.read' },
       { to: '/catalog/metodos-pago', icon: CreditCard, label: 'Métodos Pago', permiso: 'metodos-pago.read' },
+      { to: '/catalog/motivos', icon: ListChecks, label: 'Motivos', permiso: 'motivos.read' },
     ],
   },
   {
@@ -140,6 +141,7 @@ const sections: Section[] = [
       { to: '/reports', icon: BarChart3, label: 'Reportes', permiso: 'reports.read' },
       { to: '/reports/financial', icon: FileSpreadsheet, label: 'Reportes Financieros', permiso: 'reports.read' },
       { to: '/audit', icon: Shield, label: 'Auditoría', permiso: 'audit.read' },
+      { to: '/autorizaciones', icon: ShieldCheck, label: 'Autorizaciones', permiso: 'autorizaciones.read' },
       { to: '/cfdi', icon: FileText, label: 'CFDI 4.0', permiso: 'cfdi.read' },
     ],
   },

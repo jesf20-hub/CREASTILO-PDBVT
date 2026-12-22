@@ -287,6 +287,8 @@ model Producto {
   precioMayoreo         Decimal       @default(0) @db.Decimal(18, 4) @map("precio_mayoreo")
   precioDistribuidor    Decimal       @default(0) @db.Decimal(18, 4) @map("precio_distribuidor")
   margenUtilidad        Decimal?      @db.Decimal(5, 2) @map("margen_utilidad")
+  // Margen mínimo (%) abajo del cual la venta pide PIN. Null = usa el general.
+  margenMinimo          Decimal?      @db.Decimal(5, 2) @map("margen_minimo")
   utilidadMenudeo       Decimal?      @db.Decimal(5, 2) @map("utilidad_menudeo")
   utilidadMayoreo       Decimal?      @db.Decimal(5, 2) @map("utilidad_mayoreo")
   utilidadDistribuidor  Decimal?      @db.Decimal(5, 2) @map("utilidad_distribuidor")
@@ -499,6 +501,8 @@ model Usuario {
   debeCambiarPassword Boolean    @default(false) @map("debe_cambiar_password")
   twoFactorEnabled    Boolean    @default(false) @map("two_factor_enabled")
   twoFactorSecret     String?    @map("two_factor_secret") @db.VarChar(255)
+  // PIN de supervisor (bcrypt). Solo cuenta si el usuario tiene autorizaciones.approve.
+  pinSupervisor       String?    @map("pin_supervisor") @db.VarChar(255)
   resetToken         String?       @map("reset_token") @db.VarChar(255)
   resetTokenExpires  DateTime?     @map("reset_token_expires")
   estatus          EstatusGeneral @default(ACTIVO)
@@ -537,6 +541,8 @@ model Usuario {
   recordatorios     Recordatorio[]    @relation("RecordatorioUsuario")
   remisiones        Remision[]        @relation("RemisionUsuario")
   corteMovimientos  CorteMovimiento[] @relation("CorteMovUsuario")
+  autorizacionesSolicitadas Autorizacion[] @relation("AutorizacionSolicita")
+  autorizacionesOtorgadas   Autorizacion[] @relation("AutorizacionOtorga")
   accesos           AccesoLog[]
 
   @@map("usuarios")
@@ -857,6 +863,7 @@ model Venta {
   referenciaPago   String?   @db.VarChar(100) @map("referencia_pago")
   estatus          String    @default("COMPLETADA") @db.VarChar(20)
   motivoCancelacion String?  @db.Text @map("motivo_cancelacion")
+  motivoCancelacionId Int?   @map("motivo_cancelacion_id")
   canceladoPor     Int?   @map("cancelado_por")
   fechaCancelacion DateTime? @map("fecha_cancelacion") @db.Timestamptz()
   createdAt        DateTime  @default(now()) @map("created_at")
@@ -1005,6 +1012,7 @@ model CorteMovimiento {
   tipo      String   @db.VarChar(15)
   monto     Decimal  @db.Decimal(18, 2)
   motivo    String?  @db.VarChar(200)
+  motivoId  Int?     @map("motivo_id")
   usuarioId Int      @map("usuario_id")
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -1383,6 +1391,10 @@ model ConfiguracionGeneral {
   ivaPorcentaje  Decimal  @default(16) @db.Decimal(5, 2) @map("iva_porcentaje")
   moneda         String   @default("MXN") @db.VarChar(10)
   logoUrl        String?  @map("logo_url")
+  // Margen mínimo general (%). 0 = no vender abajo del costo sin autorización.
+  margenMinimo   Decimal  @default(0) @db.Decimal(5, 2) @map("margen_minimo")
+  // Efectivo máximo en caja antes de avisar que hay que hacer un retiro. Null = sin límite.
+  limiteEfectivoCaja Decimal? @db.Decimal(18, 2) @map("limite_efectivo_caja")
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
@@ -1441,6 +1453,7 @@ model Devolucion {
   usuarioId      Int   @map("usuario_id")
   fechaDevolucion DateTime @default(now()) @map("fecha_devolucion") @db.Date
   motivo         String   @db.Text
+  motivoId       Int?     @map("motivo_id")
   tipoDevolucion String   @default("DEVOLUCION") @db.VarChar(30) @map("tipo_devolucion")
   estatus        String   @default("COMPLETADA") @db.VarChar(20)
   subtotal       Decimal  @default(0) @db.Decimal(18, 2)
@@ -2053,4 +2066,37 @@ model EmailLog {
 
   @@index([createdAt(sort: Desc)])
   @@map("email_log")
+}
+
+// Catálogo de motivos: CANCELACION, DEVOLUCION, RETIRO, AJUSTE, MERMA, TRASPASO, VISITA.
+model Motivo {
+  id          Int      @id @default(autoincrement())
+  tipo        String   @db.VarChar(20)
+  descripcion String   @db.VarChar(150)
+  activo      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([tipo, descripcion])
+  @@map("motivos")
+}
+
+// Bitácora de operaciones autorizadas con PIN de supervisor.
+model Autorizacion {
+  id              Int      @id @default(autoincrement())
+  accion          String   @db.VarChar(30)
+  solicitadoPorId Int      @map("solicitado_por_id")
+  autorizadoPorId Int      @map("autorizado_por_id")
+  sucursalId      Int?     @map("sucursal_id")
+  monto           Decimal? @db.Decimal(18, 2)
+  referenciaTipo  String?  @db.VarChar(30) @map("referencia_tipo")
+  referenciaId    Int?     @map("referencia_id")
+  detalle         String?  @db.Text
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  solicitadoPor Usuario @relation("AutorizacionSolicita", fields: [solicitadoPorId], references: [id])
+  autorizadoPor Usuario @relation("AutorizacionOtorga", fields: [autorizadoPorId], references: [id])
+
+  @@index([accion, createdAt])
+  @@map("autorizaciones")
 }
