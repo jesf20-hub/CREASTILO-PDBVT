@@ -9,6 +9,7 @@ import { Audit } from '../common/decorators/audit.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { FiltrosReporteService } from './filtros-reporte.service';
 import { GuardarFiltroDto } from './filtros-reporte.dto';
+import { RentabilidadService } from './rentabilidad.service';
 
 @ApiTags('Reportes')
 @ApiBearerAuth()
@@ -19,6 +20,7 @@ export class ReportsController {
     private readonly reportsService: ReportsService,
     private readonly exportService: ExportService,
     private readonly filtros: FiltrosReporteService,
+    private readonly rentabilidad: RentabilidadService,
   ) {}
 
   // ---- Mis filtros (ADR-014): cada quien los suyos ----
@@ -176,6 +178,13 @@ export class ReportsController {
     res.setHeader('Content-Type', csv.contentType);
     res.setHeader('Content-Disposition', `attachment; filename="${csv.filename}"`);
     return res.send(csv.content);
+  }
+
+  @Get('rentabilidad')
+  @Permissions('reports.read')
+  @ApiOperation({ summary: 'Utilidad real del periodo: ventas menos costo, devoluciones y merma, por producto' })
+  async rentabilidadReal(@Query() query: any, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.rentabilidad.calcular(query, tenantId);
   }
 
   @Get('client-profitability')

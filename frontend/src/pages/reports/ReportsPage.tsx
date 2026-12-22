@@ -29,9 +29,40 @@ interface Reporte {
   grafica?: 'barras' | 'pastel';
   /** Para la gráfica: etiqueta y valor. */
   eje?: { nombre: string; valor: string; etiquetaValor: string };
+  /** Tarjetas arriba de la tabla con los totales del servidor (no cambian con el filtro). */
+  resumen?: (data: any) => { label: string; valor: string; tono?: 'bien' | 'mal' }[];
 }
 
 const REPORTES: Record<string, Reporte> = {
+  rentabilidad: {
+    nombre: 'Utilidad real (después de merma)', usaFechas: true, grafica: 'barras',
+    cargar: (p) => reportsApi.rentabilidad(p).then((r) => r.data),
+    filas: (d) => (d?.porProducto ?? []).map((x: any) => ({
+      codigo: x.codigo, producto: x.producto, vendido: Math.round((x.vendido - x.devuelto) * 100) / 100,
+      utilidadBruta: x.utilidadBruta, cantidadMerma: x.cantidadMerma, merma: x.merma, utilidadReal: x.utilidadReal,
+      margenBruto: x.margenBruto, margenReal: x.margenReal,
+    })),
+    columnas: [
+      { key: 'codigo', label: 'Código', tipo: 'texto' }, { key: 'producto', label: 'Producto', tipo: 'texto' },
+      { key: 'vendido', label: 'Vendido neto', tipo: 'numero', dinero: true, total: true },
+      { key: 'utilidadBruta', label: 'Utilidad bruta', tipo: 'numero', dinero: true, total: true },
+      { key: 'cantidadMerma', label: 'Cant. merma', tipo: 'numero', total: true },
+      { key: 'merma', label: 'Merma', tipo: 'numero', dinero: true, total: true },
+      { key: 'utilidadReal', label: 'Utilidad real', tipo: 'numero', dinero: true, total: true },
+      { key: 'margenBruto', label: 'Margen bruto %', tipo: 'numero' }, { key: 'margenReal', label: 'Margen real %', tipo: 'numero' },
+    ],
+    eje: { nombre: 'producto', valor: 'merma', etiquetaValor: 'Merma' },
+    resumen: (d) => {
+      const r = d?.resumen;
+      if (!r) return [];
+      return [
+        { label: 'Vendido neto (sin IVA)', valor: money(r.ingresos) },
+        { label: `Utilidad bruta · ${r.margenBruto}%`, valor: money(r.utilidadBruta) },
+        { label: `Merma · ${r.mermaSobreUtilidad}% de la utilidad`, valor: money(r.merma), tono: 'mal' },
+        { label: `Utilidad real · ${r.margenReal}%`, valor: money(r.utilidadReal), tono: r.utilidadReal >= 0 ? 'bien' : 'mal' },
+      ];
+    },
+  },
   'top-products': {
     nombre: 'Productos más vendidos', usaFechas: true, grafica: 'barras',
     cargar: (p) => reportsApi.topProducts({ ...p, limit: 50 }).then((r) => r.data),
@@ -227,6 +258,17 @@ export default function ReportsPage() {
       </div>
 
       <FiltroAvanzado reporte={reportType} campos={campos} filtros={filtros} onCambiar={setFiltros} />
+
+      {rep.resumen && data && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {rep.resumen(data).map((t) => (
+            <div key={t.label} className="card">
+              <p className="text-sm text-gray-500">{t.label}</p>
+              <p className={`text-2xl font-bold ${t.tono === 'mal' ? 'text-red-600' : t.tono === 'bien' ? 'text-green-600' : ''}`}>{t.valor}</p>
+            </div>
+          ))}
+        </div>
+      )}
 
       {grafica}
 

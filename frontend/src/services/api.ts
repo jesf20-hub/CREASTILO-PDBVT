@@ -192,6 +192,7 @@ export const reportsApi = {
   purchases: (params?: any) => api.get('/reports/purchases', { params }),
   topProducts: (params?: any) => api.get('/reports/top-products', { params }),
   clientProfitability: () => api.get('/reports/client-profitability'),
+  rentabilidad: (params?: any) => api.get('/reports/rentabilidad', { params }),
   inventoryRotation: () => api.get('/reports/inventory-rotation'),
   salesByCategory: (params?: any) => api.get('/reports/sales-by-category', { params }),
   filtros: (reporte?: string) => api.get('/reports/filtros', { params: { reporte } }),
