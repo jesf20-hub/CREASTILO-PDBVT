@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { sembrarContabilidad } from './catalogo-contable';
 import { sembrarMotivosMerma } from './motivos-merma';
+import { sembrarPermisosVendedor } from './permisos-vendedor';
 
 const prisma = new PrismaClient();
 
@@ -235,6 +236,9 @@ async function main() {
     });
   }
   console.log(`  Roles secundarios: ${rolesData.length}`);
+  // El vendedor arranca con los permisos de la caja; si ya tiene, no se tocan.
+  const vend = await sembrarPermisosVendedor(prisma);
+  console.log(`  Rol VENDEDOR: ${vend.asignados} permisos asignados`);
 
   // === Usuario Admin ===
   const passwordHash = await bcrypt.hash('Admin123!', 10);

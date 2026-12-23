@@ -29,7 +29,7 @@ const sections: Section[] = [
     label: 'POS PDV',
     icon: ShoppingCart,
     items: [
-      { to: '/sales', icon: ShoppingCart, label: 'Punto de Venta', exact: true, permiso: 'pos.create' },
+      { to: '/sales', icon: ShoppingCart, label: 'Punto de Venta', exact: true, permiso: 'sales.create' },
       { to: '/cortes', icon: Database, label: 'Cortes de Caja', permiso: 'cortes.read' },
       { to: '/cajas', icon: Store, label: 'Cajas', permiso: 'cajas.read' },
     ],
