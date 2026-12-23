@@ -32,6 +32,15 @@ export function proveedorIA(): ProveedorIA {
 /** Motivo, apto para el log, por el que no se usa la respuesta del modelo. */
 class SinRespuesta extends Error {}
 
+/** Código de red (ECONNREFUSED…) de la cadena de causas. Sólo el código, nunca el mensaje. */
+function codigoDeCausa(e: unknown): string | undefined {
+  let causa: any = (e as any)?.cause;
+  for (let i = 0; causa && i < 3; i++, causa = causa.cause) {
+    if (typeof causa.code === 'string' && /^[A-Z0-9_]+$/.test(causa.code)) return causa.code;
+  }
+  return undefined;
+}
+
 interface Consulta {
   modelo: string;
   sistema: string;
@@ -94,6 +103,9 @@ export class CerebroService {
         model: c.modelo,
         stream: false,
         format: c.esquema,
+        // Con el contexto del servidor (131k) el modelo no cabe en 16 GB de GPU, y con uno chico
+        // se recortarían los hechos sin avisar. Temperatura 0: elegir no pide creatividad
+        options: { num_ctx: 16384, temperature: 0 },
         messages: [
           { role: 'system', content: c.sistema },
           { role: 'user', content: c.hechos },
@@ -147,6 +159,7 @@ export class CerebroService {
     if (limite.aborted) return `sin respuesta en ${LIMITE_MS / 1000} s`;
     if (e instanceof SinRespuesta) return e.message;
     if (e instanceof Anthropic.APIError && e.status) return `error HTTP ${e.status}`;
-    return `error ${(e as Error)?.constructor?.name ?? 'desconocido'}`;
+    const codigo = codigoDeCausa(e);
+    return `error ${(e as Error)?.constructor?.name ?? 'desconocido'}${codigo ? ` (${codigo})` : ''}`;
   }
 }
