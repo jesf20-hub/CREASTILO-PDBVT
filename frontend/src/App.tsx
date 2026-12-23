@@ -81,6 +81,7 @@ const WorkflowPage = React.lazy(() => import('@/pages/workflow/WorkflowPage'));
 const OcrPage = React.lazy(() => import('@/pages/providers/OcrPage'));
 const PedidosPage = React.lazy(() => import('@/pages/pedidos/PedidosPage'));
 const RutasPage = React.lazy(() => import('@/pages/maps/RutasPage'));
+const AgentesPage = React.lazy(() => import('@/pages/agentes/AgentesPage'));
 const LandingPage = React.lazy(() => import('@/pages/Ecommerce/LandingPage'));
 
 function ThemeInit() {
@@ -175,6 +176,7 @@ export default function App() {
         <Route path="/providers/ocr" element={<OcrPage />} />
         <Route path="/pedidos" element={<PedidosPage />} />
         <Route path="/rutas" element={<RutasPage />} />
+        <Route path="/agentes" element={<AgentesPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

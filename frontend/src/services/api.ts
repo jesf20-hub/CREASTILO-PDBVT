@@ -483,3 +483,15 @@ export const syncApi = {
   generarToken: (sucursalId: number) => api.post(`/sync/tiendas/${sucursalId}/token`),
   desactivar: (sucursalId: number) => api.post(`/sync/tiendas/${sucursalId}/desactivar`),
 };
+
+// Agentes por departamento (ADR-017).
+export const agentesApi = {
+  mapa: () => api.get('/agentes/mapa'),
+  porAutorizar: () => api.get('/agentes/por-autorizar'),
+  departamento: (clave: string) => api.get(`/agentes/departamentos/${clave}`),
+  revisar: (almacenId: number) => api.post('/agentes/revisar', { almacenId }),
+  pausarTodos: () => api.post('/agentes/pausar-todos'),
+  estado: (clave: string, activo: boolean) => api.post(`/agentes/departamentos/${clave}/estado`, { activo }),
+  parametros: (clave: string, parametros: Record<string, number>) => api.put(`/agentes/departamentos/${clave}/parametros`, { parametros }),
+  reintentar: (tareaId: number) => api.post(`/agentes/tareas/${tareaId}/reintentar`),
+};

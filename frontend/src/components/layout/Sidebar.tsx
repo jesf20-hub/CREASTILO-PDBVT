@@ -8,7 +8,7 @@ import {
   Globe,   PieChart, XCircle, Moon, Sun, UserCircle, ArrowRightLeft, Brain,
   GitBranch, Mail, Scan, Map, ListChecks, ShieldCheck, CalendarCheck, Trash2,
   Landmark, Contact, FileCode2,
-  Shuffle, Printer, ScanBarcode, RefreshCw,
+  Shuffle, Printer, ScanBarcode, RefreshCw, Bot,
 } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { useAuthStore } from '@/stores/authStore';
@@ -155,6 +155,7 @@ const sections: Section[] = [
       { to: '/audit', icon: Shield, label: 'Auditoría', permiso: 'audit.read' },
       { to: '/autorizaciones', icon: ShieldCheck, label: 'Autorizaciones', permiso: 'autorizaciones.read' },
       { to: '/cfdi', icon: FileText, label: 'CFDI 4.0', permiso: 'cfdi.read' },
+      { to: '/agentes', icon: Bot, label: 'Agentes', permiso: 'agentes.read' },
     ],
   },
   {
@@ -171,7 +172,7 @@ const sections: Section[] = [
   },
 ];
 
-function hasPermiso(user: any, permiso: string): boolean {
+export function hasPermiso(user: any, permiso: string): boolean {
   if (!user) return false;
   const isAdmin = user.roles?.some((r: any) => r.nombre?.toLowerCase() === 'admin' || r.nombre?.toLowerCase() === 'administrador' || r.nivel <= 1);
   if (isAdmin) return true;
