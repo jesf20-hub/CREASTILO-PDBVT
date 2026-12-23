@@ -3,8 +3,24 @@
 ERP para una comercializadora de abarrotes al mayoreo en México: punto de venta, inventario
 por lotes, compras, crédito y cobranza, reparto, facturación CFDI 4.0, finanzas y sucursales.
 
-**Versión actual: v3.1** (2026-12-22). Notas completas en el
-[release v3.1](https://github.com/jesf20-hub/CREASTILO-PDBVT/releases/tag/v3.1).
+**Versión actual: v3.2** (2026-12-23). Notas completas en el
+[release v3.2](https://github.com/jesf20-hub/CREASTILO-PDBVT/releases/tag/v3.2).
+
+## Novedades de v3.2
+
+La v3.2 agrega la **Fase 6**, que corrige cifras equivocadas y lotes que no cuadraban con la
+existencia, y arregla el inicio de sesión:
+
+- Quien usa 2FA ya puede escribir su código en la web, y «Credenciales inválidas» se queda en
+  pantalla.
+- Las mermas de una sucursal con servidor propio suben al principal y cuentan en su utilidad real.
+- Devolver en la caja una venta a crédito baja primero lo que se debe de esa venta.
+- **Devoluciones** toma en cuenta el descuento del renglón.
+- Las ventas del dashboard se cuentan por el día de la tienda.
+- Los ajustes de conteo mueven los lotes, desde el almacén de la tarjeta.
+- Se puede recibir una compra con un número de lote repetido, y los lotes vacíos quedan AGOTADO.
+
+Si vienes de v3.1, sigue los pasos de [Actualizar desde v3.1](#actualizar-desde-v31).
 
 ## Novedades de v3.1
 
@@ -71,17 +87,39 @@ npm run dev               # http://localhost:5173, manda /api al backend
 
 Con Docker: `docker compose up` levanta la base, el backend (3000) y el frontend (5173).
 
-## Actualizar desde v3.0
+## Actualizar desde v3.1
 
-El esquema de la base cambió. Después de bajar el código, en `backend/`:
+Con sucursales que tienen servidor propio, actualiza **primero el principal y después las
+tiendas**: un principal con la versión anterior rechaza las mermas.
+
+El esquema de la base cambió. Después de bajar el código, en `backend/` de cada servidor:
 
 ```bash
+npm ci
+npx prisma db push                   # columna nueva en mermas; no se pierden datos
+npx prisma generate
+npx ts-node prisma/lotes-agotados.ts # pasa a AGOTADO los lotes vacíos; se puede repetir
+```
+
+El último comando también lista los productos con más cantidad en lotes que en existencia. No los
+corrige: hay que contarlos y ajustarlos. Después compila el backend y el frontend, y reinicia.
+
+No hay permisos nuevos.
+
+## Actualizar desde v3.0
+
+También aplica el orden de [Actualizar desde v3.1](#actualizar-desde-v31): primero el principal.
+Después de bajar el código, en `backend/` de cada servidor:
+
+```bash
+npm ci
 npx prisma db push --accept-data-loss   # aviso por una restricción nueva en una columna vacía; no se pierden datos
 npx prisma generate
 npm run prisma:seed                     # crea y liga los 8 motivos de merma; se puede repetir
+npx ts-node prisma/lotes-agotados.ts    # pasa a AGOTADO los lotes vacíos; se puede repetir
 ```
 
-No hay permisos nuevos.
+Después compila el backend y el frontend, y reinicia. No hay permisos nuevos.
 
 ## Actualizar desde v2.0
 
@@ -106,13 +144,17 @@ genera en **Configuración → Sincronización**. Las variables `ERP_*` están c
 
 ```bash
 cd backend && npm test             # Jest
+cd backend && npm run lint         # ESLint; `npm run lint:fix` corrige
 cd frontend && npm test           # Vitest
 ```
+
+GitHub corre lint, build, pruebas, e2e y Docker en cada PR y en cada cambio a `main`.
 
 ## Documentación
 
 - [Índice de la documentación](docs/vault/Index.md)
 - [Documentación del sistema](DOCUMENTACION_SISTEMA.md)
 - Decisiones: de [ADR-011](docs/vault/Decisiones/ADR-011-fase-1-caja-y-ventas.md) a
-  [ADR-014](docs/vault/Decisiones/ADR-014-fase-4-avanzado.md) cubren las fases de v3.0, y
-  [ADR-015](docs/vault/Decisiones/ADR-015-fase-5-mermas.md) la fase de mermas de v3.1.
+  [ADR-014](docs/vault/Decisiones/ADR-014-fase-4-avanzado.md) cubren las fases de v3.0,
+  [ADR-015](docs/vault/Decisiones/ADR-015-fase-5-mermas.md) la fase de mermas de v3.1 y
+  [ADR-016](docs/vault/Decisiones/ADR-016-fase-6-huecos.md) la Fase 6 de v3.2.
