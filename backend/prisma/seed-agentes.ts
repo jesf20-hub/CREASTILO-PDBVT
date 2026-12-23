@@ -22,10 +22,26 @@ const CONEXIONES: [Clave, Clave][] = [
 ];
 
 /**
+ * El mismo criterio que src/sync/modo.ts. PrismaClient carga el .env al crearse, así que hay que
+ * preguntar después.
+ */
+export function esTienda(): boolean {
+  return (process.env.ERP_MODO || '').trim().toUpperCase() === 'TIENDA';
+}
+
+class ErrorTienda extends Error {}
+
+/**
+ * Sólo en el servidor principal: sus usuarios de sistema bajan a las tiendas en la sincronización,
+ * y si la tienda creara los suyos, el mismo nombre con otro id la detendría.
+ *
  * Se puede correr las veces que haga falta: los agentes nacen en pausa, y al volver a sembrar
  * no se toca `activo`, `parametros` ni una conexión que alguien haya apagado.
  */
 export async function sembrarAgentes(prisma: PrismaClient) {
+  if (esTienda()) {
+    throw new ErrorTienda('Este es el servidor de una tienda (ERP_MODO=TIENDA): la semilla de los agentes sólo se corre en el servidor principal. No se cambió nada.');
+  }
   for (const n of NODOS) {
     let usuarioId: number | null = null;
     if (n.usuario) {
@@ -89,6 +105,6 @@ if (require.main === module) {
   const prisma = new PrismaClient();
   sembrarConPermisos(prisma)
     .then((r) => console.log(`Agentes: ${r.departamentos} departamentos, ${r.conexiones} conexiones`))
-    .catch((e) => { console.error(e); process.exitCode = 1; })
+    .catch((e) => { console.error(e instanceof ErrorTienda ? e.message : e); process.exitCode = 1; })
     .finally(() => prisma.$disconnect());
 }

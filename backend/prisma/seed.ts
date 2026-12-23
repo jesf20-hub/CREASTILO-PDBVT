@@ -2,7 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { sembrarContabilidad } from './catalogo-contable';
 import { sembrarMotivosMerma } from './motivos-merma';
-import { sembrarAgentes } from './seed-agentes';
+import { esTienda, sembrarAgentes } from './seed-agentes';
 
 const prisma = new PrismaClient();
 
@@ -291,8 +291,12 @@ async function main() {
 
 
   // === Agentes por departamento: grafo y usuarios de sistema (ADR-017) ===
-  const agentes = await sembrarAgentes(prisma);
-  console.log(`  Agentes: ${agentes.departamentos} departamentos, ${agentes.conexiones} conexiones`);
+  if (esTienda()) {
+    console.log('  Agentes: se omiten, sólo se siembran en el servidor principal (ERP_MODO=TIENDA)');
+  } else {
+    const agentes = await sembrarAgentes(prisma);
+    console.log(`  Agentes: ${agentes.departamentos} departamentos, ${agentes.conexiones} conexiones`);
+  }
 
   // === Usuario de prueba ===
   const vendedorPass = await bcrypt.hash('Vendedor1!', 10);

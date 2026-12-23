@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { sembrarAgentes } from '../../prisma/seed-agentes';
+import { conEnv } from '../../test/entorno';
+import { esTienda, sembrarAgentes } from '../../prisma/seed-agentes';
 
 /** Base en memoria con lo mínimo que usa sembrarAgentes (sólo upsert). */
 function baseFalsa() {
@@ -87,6 +88,22 @@ describe('semilla de los agentes por departamento (ADR-017)', () => {
       expect(update).not.toHaveProperty('parametros');
     }
   });
+
+  it.each(['TIENDA', ' tienda '])('en el servidor de una tienda (ERP_MODO=«%s») se niega y no escribe nada', (modo) =>
+    conEnv({ ERP_MODO: modo }, async () => {
+      const db = baseFalsa();
+      expect(esTienda()).toBe(true);
+      await expect(sembrarAgentes(db as any)).rejects.toThrow(/ERP_MODO=TIENDA.*principal/s);
+      expect(db.usuario.upsert).not.toHaveBeenCalled();
+      expect(db.agenteDepartamento.upsert).not.toHaveBeenCalled();
+    }));
+
+  it.each([undefined, '', 'NUBE', 'TIENDAS'])('con ERP_MODO=%s siembra', (modo) =>
+    conEnv({ ERP_MODO: modo }, async () => {
+      const db = baseFalsa();
+      await sembrarAgentes(db as any);
+      expect(db.agenteDepartamento.filas).toHaveLength(5);
+    }));
 
   it('no importa nada de src/: la imagen de producción sólo lleva dist/ y prisma/', () => {
     const codigo = fs.readFileSync(path.join(__dirname, '..', '..', 'prisma', 'seed-agentes.ts'), 'utf-8');
