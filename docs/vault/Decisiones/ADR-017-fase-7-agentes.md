@@ -93,9 +93,11 @@ Se midió `gpt-oss:20b` en una GPU de 16 GB con 50 productos y 4 proveedores cad
 
 ## Al actualizar una instalación
 
+Con sucursales de servidor propio, primero el principal. En cada tienda (`ERP_MODO=TIENDA`) sólo van respaldo, `npm ci`, `prisma generate`, `db push`, compilar y arrancar: **sin la semilla de agentes**. Los usuarios de sistema bajan del principal; si la tienda creara los suyos, el mismo nombre con otro id detendría la sincronización. La semilla se niega ahí, y `seed.ts` omite esa parte.
+
 1. Respaldar la base y **detener el servidor**. Con el código nuevo y sin las tablas, el registro avisa que la cola no se pudo revisar.
 2. En `backend/`: `npm ci`, `npx prisma generate` y `npx prisma db push`. Agrega cinco tablas `agentes_*` y no cambia las demás.
-3. `npx ts-node prisma/seed-agentes.ts`. Crea el grafo, los usuarios de sistema y los permisos, y se los da al rol ADMIN. Se puede repetir: no cambia lo encendido ni los ajustes.
+3. `npx ts-node prisma/seed-agentes.ts`, sólo en el principal. Crea el grafo, los usuarios de sistema y los permisos, y se los da al rol ADMIN. Se puede repetir: no cambia lo encendido ni los ajustes.
 4. En `backend/.env`:
 
    | Variable | Valor |

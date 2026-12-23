@@ -104,7 +104,17 @@ Con Docker: `docker compose up` levanta la base, el backend (3000) y el frontend
 ## Actualizar desde v3.3: agentes por departamento y Resurtido
 
 Almacén, Compras y Finanzas preparan el resurtido y una persona autoriza cada orden en
-**Reportería → Agentes**. Nacen en pausa: actualizar no cambia nada hasta que se encienden.
+**Reportería → Agentes**. Nacen en pausa y no piden nada hasta que se encienden. Esto sí cambia al
+actualizar, aunque sigan en pausa:
+
+- **Generar OC Automáticas** elige al proveedor preferido más barato y, si no hay preferidos, al más
+  barato de todos. Ya no pide paquetes.
+- **Recibir una compra** guarda el costo recibido como costo de ese proveedor y, si no estaba ligado al
+  producto, lo liga como no preferido. La pantalla de Recepciones enseña el costo y deja corregirlo.
+
+Si hay sucursales con servidor propio, actualiza **primero el principal**. En cada tienda haz los mismos
+pasos **sin la semilla** (`seed-agentes.ts`) ni `AGENTES_IA`: los usuarios de los agentes bajan del
+principal. Si la corres ahí por error, se niega y no cambia nada.
 
 1. Respalda la base.
 2. **Detén el servidor.**
@@ -114,7 +124,7 @@ Almacén, Compras y Finanzas preparan el resurtido y una persona autoriza cada o
    npm ci
    npx prisma generate
    npx prisma db push                  # cinco tablas nuevas agentes_*; no cambia las demás
-   npx ts-node prisma/seed-agentes.ts  # grafo, usuarios de sistema y permisos; se puede repetir
+   npx ts-node prisma/seed-agentes.ts  # sólo en el principal; se puede repetir
    ```
 
 4. En `backend/.env`, define `AGENTES_IA` (`no`, `ollama` o `claude`). Las demás variables están en

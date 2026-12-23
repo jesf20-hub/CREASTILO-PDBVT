@@ -9,7 +9,7 @@ Fecha: 2026-12-23. Aprobado por el usuario en la conversación.
 ## Qué se construye
 1. Pantalla "Resurtido" en el menú Productos: selector de almacén, buscador, filtros "Sin proveedor" y "Sin punto de reorden", edición en la tabla. Columnas: producto, proveedores (preferidos primero), costo, existencia, "Pedir cuando baje a", "Llenar hasta".
 2. Ficha del producto: varios proveedores con costo, marcar preferidos, quitar; mínimo y máximo por almacén.
-3. Al recibir una compra se actualiza el costo de ese proveedor en ese producto.
+3. Al recibir una compra se actualiza el costo de ese proveedor en ese producto. La recepción muestra el costo y deja corregirlo.
 4. El mapa de agentes enlaza a Resurtido cuando a un producto le falta proveedor o costo.
 
 ## Reglas
@@ -19,7 +19,8 @@ Fecha: 2026-12-23. Aprobado por el usuario en la conversación.
 - `auto-po.service.ts` y `products.service.ts` leen `esPrincipal`: revisar que tomen al más barato de los preferidos.
 - "Llenar hasta" >= "Pedir cuando baje a"; sin negativos.
 - Permiso para editar: `products.update`. Respetar tenant.
-- Sucursal con servidor propio: sus mínimos sólo se consultan en el principal (la subida de `inventario` pisa el cambio).
+- Sucursal con servidor propio: sus mínimos sólo se consultan en el principal (la subida de `inventario` pisa el cambio). Se capturan en la propia tienda, igual que sus proveedores, que no se comparten con el principal.
+- Los paquetes quedan fuera de Resurtido, de los agentes y de las OC automáticas: no tienen existencia propia.
 
 ## Fuera
 Proveedor distinto por sucursal; repartir un pedido entre proveedores.
