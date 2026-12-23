@@ -71,7 +71,8 @@ export class PurchasesService {
 
     const detallesData = dto.items.map((item) => {
       const itemSubtotal = item.cantidad * item.costoUnitario;
-      const itemIva = itemSubtotal * ((item.iva || 16) / 100);
+      const tasa = item.iva ?? 16; // 0 es una tasa válida (abarrotes exentos)
+      const itemIva = itemSubtotal * (tasa / 100);
       subtotal += itemSubtotal;
       ivaTotal += itemIva;
 
@@ -79,7 +80,7 @@ export class PurchasesService {
         productoId: item.productoId,
         cantidadOrdenada: item.cantidad,
         costoUnitario: item.costoUnitario,
-        iva: item.iva || 16,
+        iva: tasa,
         subtotal: itemSubtotal,
         total: itemSubtotal + itemIva,
       };
@@ -157,7 +158,8 @@ export class PurchasesService {
         }
 
         const itemSubtotal = item.cantidadAceptada * item.costoUnitario;
-        const itemIva = itemSubtotal * 0.16;
+        // La tasa es la del renglón de la orden: 0 en abarrotes exentos. Antes era 16 fija.
+        const itemIva = itemSubtotal * (tasaIva(detalleOrden) / 100);
         subtotal += itemSubtotal;
         ivaTotal += itemIva;
         totalRecibido += item.cantidadRecibida;
@@ -257,7 +259,10 @@ export class PurchasesService {
           total: Math.round((subtotal + ivaTotal) * 100) / 100,
           recibidoPor: userId,
           detalles: {
-            create: dto.items.map((item) => ({
+            create: dto.items.map((item) => {
+              const tasa = tasaIva(orden.detalles.find((d) => d.productoId === item.productoId));
+              const importe = item.cantidadAceptada * item.costoUnitario;
+              return {
               productoId: item.productoId,
               cantidadRecibida: item.cantidadRecibida,
               cantidadAceptada: item.cantidadAceptada,
@@ -265,10 +270,11 @@ export class PurchasesService {
               loteNumero: item.loteNumero,
               loteFechaCaducidad: item.loteFechaCaducidad,
               costoUnitario: item.costoUnitario,
-              subtotal: item.cantidadAceptada * item.costoUnitario,
-              iva: 16.00,
-              total: item.cantidadAceptada * item.costoUnitario * 1.16,
-            })),
+              subtotal: importe,
+              iva: tasa,
+              total: Math.round(importe * (100 + tasa)) / 100,
+              };
+            }),
           },
         },
         include: { detalles: true },
@@ -334,4 +340,9 @@ export class PurchasesService {
 
     return `${prefijo}-${anio}${mes}-${consecutivo.toString().padStart(6, '0')}`;
   }
+}
+
+/** Tasa de IVA de un renglón de la orden (16 si no la trae). */
+function tasaIva(detalle?: { iva?: unknown } | null): number {
+  return detalle?.iva != null ? Number(detalle.iva) : 16;
 }
