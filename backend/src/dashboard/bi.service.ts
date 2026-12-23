@@ -1,15 +1,23 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { aColumna, hoy, inicioDelDia, sumarDias } from '../common/utils/fechas';
+
+/** AAAA-MM-01 del mes que está `n` meses después del de `dia` (n puede ser negativo). */
+function primeroDelMes(dia: string, n: number): string {
+  const total = Number(dia.slice(0, 4)) * 12 + Number(dia.slice(5, 7)) - 1 + n;
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}-01`;
+}
 
 @Injectable()
 export class BiService {
   constructor(private prisma: PrismaService) {}
 
   async executiveDashboard() {
-    const now = new Date();
-    const inicioDia = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const inicioMes = new Date(now.getFullYear(), now.getMonth(), 1);
-    const inicioAno = new Date(now.getFullYear(), 0, 1);
+    // Hoy, el mes y el año de la tienda (TZ_NEGOCIO), no del servidor (ADR-016).
+    const dia = hoy();
+    const inicioDia = inicioDelDia(dia);
+    const inicioMes = inicioDelDia(primeroDelMes(dia, 0));
+    const inicioAno = inicioDelDia(`${dia.slice(0, 4)}-01-01`);
 
     const [ventasDia, ventasMes, ventasAno, clientesNuevosMes, productosCount,
       inventarioValor, cxcTotal, cxpTotal, oportunidadesPipeline] = await Promise.all([
@@ -45,20 +53,22 @@ export class BiService {
   }
 
   async trends(type: string, periodos: number = 12) {
-    const now = new Date();
+    const dia = hoy();
     const data: any[] = [];
 
     for (let i = periodos - 1; i >= 0; i--) {
-      const inicio = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const fin = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59);
+      // Meses de la tienda; el fin es el inicio del siguiente, sin perder el último segundo.
+      const mes = primeroDelMes(dia, -i);
+      const inicio = inicioDelDia(mes);
+      const fin = inicioDelDia(primeroDelMes(dia, -i + 1));
 
       const ventas = await this.prisma.venta.aggregate({
-        where: { estatus: 'COMPLETADA', createdAt: { gte: inicio, lte: fin } },
+        where: { estatus: 'COMPLETADA', createdAt: { gte: inicio, lt: fin } },
         _sum: { total: true }, _count: true,
       });
 
       data.push({
-        periodo: `${inicio.getFullYear()}-${(inicio.getMonth() + 1).toString().padStart(2, '0')}`,
+        periodo: mes.slice(0, 7),
         ventas: ventas._count,
         total: Number(ventas._sum.total || 0),
       });
@@ -83,7 +93,7 @@ export class BiService {
         take: 10,
       }),
       this.prisma.productoLote.count({
-        where: { cantidadActual: { gt: 0 }, fechaCaducidad: { lte: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) } },
+        where: { cantidadActual: { gt: 0 }, fechaCaducidad: { lte: aColumna(sumarDias(hoy(), 30)) } },
       }),
       this.prisma.poliza.count({ where: { estatus: 'BORRADOR' } }),
       this.prisma.oportunidad.findMany({

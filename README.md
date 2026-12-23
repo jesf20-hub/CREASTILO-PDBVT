@@ -3,8 +3,22 @@
 ERP para una comercializadora de abarrotes al mayoreo en México: punto de venta, inventario
 por lotes, compras, crédito y cobranza, reparto, facturación CFDI 4.0, finanzas y sucursales.
 
-**Versión actual: v3.2** (2026-12-23). Notas completas en el
-[release v3.2](https://github.com/jesf20-hub/CREASTILO-PDBVT/releases/tag/v3.2).
+**Versión actual: v3.3** (2026-12-23). Notas completas en el
+[release v3.3](https://github.com/jesf20-hub/CREASTILO-PDBVT/releases/tag/v3.3).
+
+## Novedades de v3.3
+
+La v3.3 corrige el IVA de los abarrotes exentos y los lotes al convertir un pedido en venta:
+
+- La caja, las ventas pausadas, las cotizaciones y las órdenes de compra usan la tasa de IVA de
+  cada producto (0 % en abarrotes básicos), no el 16 % fijo. La caja ya no pide más dinero del que
+  cuesta la venta.
+- La recepción de compras usa la tasa de cada renglón de la orden, y con ella salen la factura del
+  proveedor y la cuenta por pagar.
+- Convertir un pedido en venta saca de los lotes, primero del que caduca antes, y del almacén
+  principal de la sucursal. Cancelar o devolver la regresa a sus lotes.
+
+Si vienes de v3.2, sigue los pasos de [Actualizar desde v3.2](#actualizar-desde-v32).
 
 ## Novedades de v3.2
 
@@ -87,7 +101,7 @@ npm run dev               # http://localhost:5173, manda /api al backend
 
 Con Docker: `docker compose up` levanta la base, el backend (3000) y el frontend (5173).
 
-## Actualizar desde v3.2: agentes por departamento (Fase 7)
+## Actualizar desde v3.3: agentes por departamento y Resurtido
 
 Almacén, Compras y Finanzas preparan el resurtido y una persona autoriza cada orden en
 **Reportería → Agentes**. Nacen en pausa: actualizar no cambia nada hasta que se encienden.
@@ -112,8 +126,26 @@ corre con `docker compose exec backend npx ts-node prisma/seed-agentes.ts`. Dent
 Ollama del equipo es `http://host.docker.internal:11434`.
 
 Permisos nuevos: `agentes.read` y `agentes.update`; la semilla se los da al rol ADMIN. Antes de
-encenderlos, lee los límites en [ADR-017](docs/vault/Decisiones/ADR-017-fase-7-agentes.md): hoy no
-hay pantalla para capturar el punto de reorden ni el proveedor de un producto.
+encenderlos:
+
+1. En **Productos → Resurtido**, captura los proveedores de cada producto (puedes marcar varios
+   preferidos), su costo, «Pedir cuando baje a» y «Llenar hasta». Con los filtros se ve lo que falta.
+   Un producto sin punto de reorden no lo ven los agentes.
+2. Lee los límites en [ADR-017](docs/vault/Decisiones/ADR-017-fase-7-agentes.md) y las reglas de
+   proveedores en [ADR-018](docs/vault/Decisiones/ADR-018-resurtido.md).
+
+Si vienes de v3.2, sigue también los pasos de abajo.
+
+## Actualizar desde v3.2
+
+El esquema de la base no cambió y no hay permisos nuevos. Después de bajar el código:
+
+```bash
+cd backend && npm ci && npm run build && cd ..
+cd frontend && npm ci && npm run build
+```
+
+Después reinicia. Las recepciones y cotizaciones ya guardadas con el IVA mal no se corrigen solas.
 
 ## Actualizar desde v3.1
 
@@ -132,7 +164,7 @@ npx ts-node prisma/lotes-agotados.ts # pasa a AGOTADO los lotes vacíos; se pued
 El último comando también lista los productos con más cantidad en lotes que en existencia. No los
 corrige: hay que contarlos y ajustarlos. Después compila el backend y el frontend, y reinicia.
 
-No hay permisos nuevos.
+No hay permisos nuevos. La v3.3 no agrega pasos: con esto ya quedas en la v3.3.
 
 ## Actualizar desde v3.0
 
