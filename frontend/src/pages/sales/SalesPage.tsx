@@ -12,6 +12,7 @@ import toast from 'react-hot-toast';
 import { exportToPdf } from '@/services/pdf';
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
 import { usePreciosLista } from '@/hooks/usePreciosLista';
+import { ivaDeRenglones, tasaIva } from '@/lib/iva';
 
 const PAYMENT_METHODS = ['EFECTIVO', 'TARJETA', 'TRANSFERENCIA', 'TARJETA_CREDITO'];
 
@@ -241,7 +242,7 @@ export default function SalesPage() {
   usePreciosLista(clienteId, items, setItems);
 
   const subtotal = items.reduce((s, i) => s + i.cantidad * i.precioUnitario - i.descuento, 0);
-  const iva = subtotal * 0.16;
+  const iva = ivaDeRenglones(items);
   const total = subtotal + iva;
   const descuentoTotal = items.reduce((s, i) => s + (i.descuento || 0), 0);
   const paidTotal = payments.reduce((s, p) => s + (p.monto || 0), 0);
@@ -259,7 +260,7 @@ export default function SalesPage() {
     setItems((prev) => {
       const existing = prev.find((i) => i.productoId === product.id);
       if (existing) return prev.map((i) => i.productoId === product.id ? { ...i, cantidad: Math.round((i.cantidad + n) * 1000) / 1000 } : i);
-      return [...prev, { productoId: product.id, descripcion: product.descripcionCorta, cantidad: n, precioUnitario: Number(product.precioMenudeo), descuento: 0 }];
+      return [...prev, { productoId: product.id, descripcion: product.descripcionCorta, cantidad: n, precioUnitario: Number(product.precioMenudeo), descuento: 0, iva: tasaIva(product) }];
     });
     setSearchTerm(''); searchRef.current?.focus();
   };
@@ -343,7 +344,7 @@ export default function SalesPage() {
   const handleHold = () => {
     if (items.length === 0) return toast.error('Agregue productos');
     holdMutation.mutate({
-      items: items.map((i) => ({ productoId: i.productoId, cantidad: i.cantidad, precioUnitario: i.precioUnitario, descuento: i.descuento })),
+      items: items.map((i) => ({ productoId: i.productoId, cantidad: i.cantidad, precioUnitario: i.precioUnitario, descuento: i.descuento, iva: i.iva })),
       pagos: payments.map((p) => ({ metodoPago: p.metodoPago, monto: p.monto })),
       tipoVenta, clienteId, sucursalId: user?.sucursalId || 1,
     });
@@ -482,7 +483,7 @@ export default function SalesPage() {
               <h3 className="font-semibold">Resumen</h3>
               <div className="flex justify-between text-sm"><span>Subtotal</span><span>${subtotal.toFixed(2)}</span></div>
               <div className="flex justify-between text-sm"><span>Descuento</span><span className="text-red-600">-${descuentoTotal.toFixed(2)}</span></div>
-              <div className="flex justify-between text-sm"><span>IVA (16%)</span><span>${iva.toFixed(2)}</span></div>
+              <div className="flex justify-between text-sm"><span>IVA</span><span>${iva.toFixed(2)}</span></div>
               <div className="flex justify-between text-lg font-bold border-t pt-2"><span>Total</span><span className="text-primary-600">${total.toFixed(2)}</span></div>
             </div>
 
@@ -609,7 +610,8 @@ export default function SalesPage() {
             {heldSales.length === 0 && <p className="text-gray-400 text-sm">No hay ventas pausadas</p>}
             {heldSales.map((h: any) => {
               const d = h.data;
-              const total = d.items?.reduce((s: number, i: any) => s + i.cantidad * i.precioUnitario, 0) * 1.16 || 0;
+              const renglones = d.items || [];
+              const total = renglones.reduce((s: number, i: any) => s + i.cantidad * i.precioUnitario - (i.descuento || 0), 0) + ivaDeRenglones(renglones);
               return (
                 <button key={h.id} onClick={() => recallHeld(d)} className="w-full text-left px-3 py-2 hover:bg-gray-50 rounded flex justify-between items-center border-b">
                   <div><span className="text-sm font-medium">{h.id}</span><span className="text-xs text-gray-400 ml-2">{d.items?.length || 0} items</span></div>

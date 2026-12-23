@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { exportToPdf } from '@/services/pdf';
 import SignaturePad from '@/components/ui/SignaturePad';
 import { usePreciosLista } from '@/hooks/usePreciosLista';
+import { tasaIva } from '@/lib/iva';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'Todos los estatus' },
@@ -87,7 +88,7 @@ export default function CotizacionesPage() {
       cantidad: 1,
       precioUnitario: Number(p.precioMenudeo),
       descuento: 0,
-      iva: 16,
+      iva: tasaIva(p),
     }]);
     setProductSearch('');
   };
