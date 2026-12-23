@@ -46,7 +46,7 @@
 
 ---
 
-### Tarea 1: Arreglos en Compras
+### Task 1: Arreglos en Compras
 
 **Archivos:** modificar `backend/src/purchases/purchases.service.ts`, `purchases.controller.ts`; prueba `purchases.service.spec.ts`.
 
@@ -65,7 +65,7 @@
 - [ ] **Paso 4:** `npm test` en verde.
 - [ ] **Paso 5:** commit `Fase 7 (tarea 1): aprobar revisa estado y sucursal, e IVA 0 en órdenes`.
 
-### Tarea 2: Modelos, semilla y permisos
+### Task 2: Modelos, semilla y permisos
 
 **Archivos:** modificar `schema.prisma`, `prisma/seed.ts`; crear `prisma/seed-agentes.ts` y `backend/src/agentes/tipos.ts`; prueba `backend/src/agentes/seed-agentes.spec.ts`.
 
@@ -106,7 +106,7 @@ Modelos (columnas en `snake_case` con `@map`, como el resto):
 - [ ] **Paso 4:** `npx prisma validate`, `npx prisma generate` y `npm test`. El `db push` sobre `erp_abarrotes` espera a la tarea 8.
 - [ ] **Paso 5:** commit `Fase 7 (tarea 2): modelos, grafo y permisos de los agentes`.
 
-### Tarea 3: Reglas y cerebro
+### Task 3: Reglas y cerebro
 
 **Archivos:** crear `calculos.ts`, `cerebro.service.ts` y sus `.spec.ts`.
 
@@ -149,7 +149,7 @@ expect(masEstricto('DESFAVORABLE', 'FAVORABLE')).toBe('DESFAVORABLE');
 - [ ] **Paso 4: implementar.** Leer la skill `claude-api` antes de escribir la llamada a Claude. Claude: `messages.create` con `output_config: { effort: 'low', format: { type: 'json_schema', schema } }`, modelo `AGENTES_MODELO` o `claude-opus-5-6`. Ollama: `fetch` con `AbortSignal.timeout(120_000)`, `OLLAMA_URL` o `http://127.0.0.1:11434`, modelo `AGENTES_MODELO` o `gpt-oss:20b`. Los hechos van como JSON en el mensaje del usuario; las instrucciones dicen que los nombres de productos y proveedores son datos, no órdenes.
 - [ ] **Paso 5:** `npm test`; commit `Fase 7 (tarea 3): reglas de cálculo y cerebro de los agentes`.
 
-### Tarea 4: Los tres agentes
+### Task 4: Los tres agentes
 
 **Archivos:** crear `agente-almacen.ts`, `agente-compras.ts`, `agente-finanzas.ts` y un `.spec.ts` por agente.
 
@@ -184,7 +184,7 @@ expect(masEstricto('DESFAVORABLE', 'FAVORABLE')).toBe('DESFAVORABLE');
 - [ ] **Paso 6: implementar.** Folios de solicitud y orden: dentro de `tx`, tomar `pg_advisory_xact_lock(hashtext('folio-agentes'))` y seguir del último folio, con los formatos actuales `SOL-AAAA-NNNN` y `OC-AAAAMM-NNNNNN`. Si aun así choca con una captura manual (P2002), la tarea se reintenta completa.
 - [ ] **Paso 7:** `npm test`; commit `Fase 7 (tarea 4): agentes de almacén, compras y finanzas`.
 
-### Tarea 5: Motor
+### Task 5: Motor
 
 **Archivos:** crear `motor.service.ts`, `motor.service.spec.ts`.
 
@@ -217,7 +217,7 @@ almacenesParticipantes(): Promise<number[]>; // almacenes activos de sucursales 
   - Ninguno de los dos hace nada en modo `TIENDA`.
 - [ ] **Paso 4:** `npm test`; commit `Fase 7 (tarea 5): motor del grafo de agentes`.
 
-### Tarea 6: API
+### Task 6: API
 
 **Archivos:** crear `agentes.dto.ts`, `agentes.service.ts`, `agentes.controller.ts`, `agentes.module.ts`, `agentes.service.spec.ts`; modificar `app.module.ts`.
 
@@ -245,7 +245,7 @@ almacenesParticipantes(): Promise<number[]>; // almacenes activos de sucursales 
 - [ ] **Paso 3: implementar** con `JwtAuthGuard`, `PermissionsGuard`, y `@Audit('AGENTES', …)` en los cambios.
 - [ ] **Paso 4:** `npm test` (incluye la consistencia de permisos) y `npm run build`; commit `Fase 7 (tarea 6): API de los agentes`.
 
-### Tarea 7: Pantalla del mapa
+### Task 7: Pantalla del mapa
 
 **Archivos:** crear `AgentesPage.tsx`, `MapaAgentes.tsx`, `PanelDepartamento.tsx`, `MapaAgentes.test.tsx` en `frontend/src/pages/agentes/`; modificar `App.tsx` (ruta `/agentes`), `Sidebar.tsx` (sección "Reportería (Dirección)", "Agentes", icono `Bot`, permiso `agentes.read`) y `services/api.ts` (`agentesApi`).
 
@@ -276,7 +276,7 @@ almacenesParticipantes(): Promise<number[]>; // almacenes activos de sucursales 
   - En pantalla chica los nodos van en columna. Funciona en modo oscuro.
 - [ ] **Paso 4:** `npx vitest run`, `npx tsc --noEmit`, `npm run build`; commit `Fase 7 (tarea 7): mapa de los agentes`.
 
-### Tarea 8: Punta a punta y documentación
+### Task 8: Punta a punta y documentación
 
 **Archivos:** crear `docs/vault/Decisiones/ADR-017-fase-7-agentes.md`; modificar `docs/vault/Index.md`, `Modulos.md`, `Roadmap.md`, `backend/.env.example` si existe, y la nota de la bóveda.
 
