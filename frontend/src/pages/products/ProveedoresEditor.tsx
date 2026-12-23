@@ -106,7 +106,7 @@ function Liga({ productoId, descripcion, proveedor, gana, editable, enfocar, onQ
   const celdas = useCeldas<'costo'>({ costo }, async (nuevos) => {
     await resurtidoApi.guardarProveedor(productoId, proveedorId, nuevos);
     await cambiar(nuevos);
-  });
+  }, () => `el costo de ${razonSocial} para ${descripcion}`);
 
   const marcar = (valor: boolean) => {
     setMarca(valor);
@@ -115,23 +115,27 @@ function Liga({ productoId, descripcion, proveedor, gana, editable, enfocar, onQ
         await resurtidoApi.guardarProveedor(productoId, proveedorId, { preferido: valor });
         await cambiar({ preferido: valor });
       } catch (e) {
-        toast.error(errorDe(e));
+        toast.error(`No se guardó «Preferido» de ${razonSocial} para ${descripcion}: ${errorDe(e)}`);
       }
       setMarca(null);
     });
   };
 
-  const quitar = async () => {
+  const quitar = () => {
     if (!window.confirm(`¿Quitar a ${razonSocial} de ${descripcion}?`)) return;
     setOcupado(true);
-    try {
-      await resurtidoApi.quitarProveedor(productoId, proveedorId);
-      onQuitado();
-      await actualizar({ proveedores: (antes) => antes.filter((p) => p.proveedorId !== proveedorId) });
-    } catch (e) {
-      toast.error(errorDe(e));
-      setOcupado(false);
-    }
+    // Detrás de lo que se esté guardando: un costo que llegara después reviviría la liga
+    celdas.enFila(async () => {
+      try {
+        await resurtidoApi.quitarProveedor(productoId, proveedorId);
+        celdas.cancelar('costo');
+        onQuitado();
+        await actualizar({ proveedores: (antes) => antes.filter((p) => p.proveedorId !== proveedorId) });
+      } catch (e) {
+        toast.error(`No se pudo quitar a ${razonSocial} de ${descripcion}: ${errorDe(e)}`);
+        setOcupado(false);
+      }
+    });
   };
 
   return (

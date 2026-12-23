@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { providersApi, resurtidoApi } from '@/services/api';
+import toast from 'react-hot-toast';
 import { useAuthStore } from '@/stores/authStore';
 import ResurtidoPage from './ResurtidoPage';
 import ResurtidoCard from './ResurtidoCard';
@@ -109,6 +110,7 @@ describe('Pantalla Resurtido: la tabla', () => {
     expect(within(renglon('Frijol')).queryByText(/Falta/)).not.toBeInTheDocument();
     expect(screen.getByText(/vacío o en 0, se llena hasta el doble/)).toBeInTheDocument();
     expect(screen.getByText(/se le pide al más barato/)).toBeInTheDocument();
+    expect(screen.getByText(/se prefiere a otro que sí lo tenga \(entre tus preferidos, si marcaste alguno\)/)).toBeInTheDocument();
   });
 
   it('pagina', async () => {
@@ -352,5 +354,178 @@ describe('Tarjeta de Resurtido en la ficha', () => {
     escribir(max, '');
     salir(max);
     await waitFor(() => expect(api.guardarMinimos).toHaveBeenCalledWith(1, 1, { puntoReorden: 2, existenciaMaxima: 0 }));
+  });
+});
+
+/** Una respuesta que llega cuando la prueba lo diga. */
+const pendiente = () => {
+  let ok!: (v: unknown) => void;
+  let mal!: (e: unknown) => void;
+  const promesa = new Promise<any>((a, b) => { ok = a; mal = b; });
+  return { promesa, ok, mal };
+};
+const rechazo = (message: string) => ({ response: { data: { message } } });
+const avisos = () => vi.mocked(toast.error).mock.calls.map((c) => String(c[0]));
+
+describe('Un guardado que no entró no se pierde de vista', () => {
+  const dosPaginas = () => api.list.mockImplementation((({ page }: { page: number }) => Promise.resolve(
+    pagina([page === 1 ? fila(1, 'Arroz') : fila(2, 'Frijol')], { total: 40, totalPages: 2 }),
+  )) as any);
+  const siguiente = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    await screen.findByText('Frijol');
+  };
+
+  it('al cambiar de página con un valor inválido avisa qué producto y qué campo', async () => {
+    dosPaginas();
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    escribir(campo('Pedir cuando baje a de Arroz'), 'abc');
+    salir(campo('Pedir cuando baje a de Arroz'));
+    await screen.findByRole('alert');
+    await siguiente();
+    await waitFor(() => expect(avisos()).toEqual([expect.stringMatching(/«Pedir cuando baje a» de Arroz.*Escribe un número/)]));
+  });
+
+  it('si el servidor rechaza cuando la celda ya no está, avisa', async () => {
+    dosPaginas();
+    const envio = pendiente();
+    api.guardarMinimos.mockReturnValue(envio.promesa);
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    escribir(campo('Llenar hasta de Arroz'), '4');
+    salir(campo('Llenar hasta de Arroz'));
+    await waitFor(() => expect(api.guardarMinimos).toHaveBeenCalled());
+    await siguiente();
+    expect(toast.error).not.toHaveBeenCalled();
+    envio.mal(rechazo('No se pudo'));
+    await waitFor(() => expect(avisos()).toEqual([expect.stringMatching(/«Llenar hasta» de Arroz.*No se pudo/)]));
+  });
+
+  it('también con el costo de un proveedor', async () => {
+    api.list.mockImplementation((({ page }: { page: number }) => Promise.resolve(pagina(
+      [page === 1 ? fila(1, 'Arroz', { proveedores: [la(7, 'La Central', true, 12)] }) : fila(2, 'Frijol')], { total: 40, totalPages: 2 },
+    ))) as any);
+    api.guardarProveedor.mockRejectedValue(rechazo('No se pudo'));
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    escribir(campo('Costo de La Central para Arroz'), '15');
+    salir(campo('Costo de La Central para Arroz'));
+    await screen.findByRole('alert');
+    await siguiente();
+    await waitFor(() => expect(avisos()).toEqual([expect.stringMatching(/costo de La Central para Arroz.*No se pudo/)]));
+  });
+
+  it('no avisa si lo pendiente sí se guardó después de cambiar de página', async () => {
+    dosPaginas();
+    const envio = pendiente();
+    api.guardarMinimos.mockRejectedValueOnce(rechazo('no puede ser menor')).mockReturnValueOnce(envio.promesa);
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    escribir(campo('Pedir cuando baje a de Arroz'), '10');
+    salir(campo('Pedir cuando baje a de Arroz'));
+    await screen.findByRole('alert');
+    escribir(campo('Llenar hasta de Arroz'), '40');
+    salir(campo('Llenar hasta de Arroz'));
+    await waitFor(() => expect(api.guardarMinimos).toHaveBeenCalledTimes(2));
+    await siguiente();
+    envio.ok({ data: {} });
+    await waitFor(() => expect(api.detalle).toHaveBeenCalled());
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
+describe('Respuestas que llegan tarde', () => {
+  it('una consulta vieja del producto no revierte a la nueva', async () => {
+    api.list.mockResolvedValue(pagina([fila(1, 'Arroz', { proveedores: [la(7, 'La Central', true, 12), la(8, 'El Sol', true, 0)] })]) as any);
+    const vieja = pendiente();
+    api.detalle.mockReturnValueOnce(vieja.promesa)
+      .mockResolvedValue(detalle([la(8, 'El Sol', true, 9), la(7, 'La Central', true, 13)]) as any);
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    escribir(campo('Costo de La Central para Arroz'), '13');
+    salir(campo('Costo de La Central para Arroz'));
+    await waitFor(() => expect(api.detalle).toHaveBeenCalledTimes(1));
+    escribir(campo('Costo de El Sol para Arroz'), '9');
+    salir(campo('Costo de El Sol para Arroz'));
+    const ganaElSol = () => expect(within(screen.getByRole('listitem', { name: 'El Sol' })).getByText('Se le pide a este')).toBeInTheDocument();
+    await waitFor(ganaElSol);
+    vieja.ok(detalle([la(7, 'La Central', true, 13), la(8, 'El Sol', true, 0)]));
+    await act(() => new Promise<void>((r) => { setTimeout(r, 20); }));
+    ganaElSol();
+    expect(campo('Costo de El Sol para Arroz').value).toBe('9');
+  });
+
+  it('«Ver los que faltan» no pisa con datos viejos lo que se guarda mientras carga', async () => {
+    const vieja = pendiente();
+    api.list.mockResolvedValueOnce(pagina([fila(1, 'Arroz'), fila(2, 'Frijol')]) as any)
+      .mockReturnValueOnce(vieja.promesa)
+      .mockResolvedValue(pagina([fila(2, 'Frijol', { puntoReorden: 7 })]) as any);
+    montar(<ResurtidoPage />, '/products/resurtido?filtro=sin-reorden');
+    await screen.findByText('Arroz');
+    escribir(campo('Pedir cuando baje a de Arroz'), '5');
+    salir(campo('Pedir cuando baje a de Arroz'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver los que faltan' }));
+    escribir(campo('Pedir cuando baje a de Frijol'), '7');
+    salir(campo('Pedir cuando baje a de Frijol'));
+    await waitFor(() => expect(screen.queryByText('Arroz')).not.toBeInTheDocument());
+    vieja.ok(pagina([fila(2, 'Frijol')]));
+    await act(() => new Promise<void>((r) => { setTimeout(r, 20); }));
+    expect(campo('Pedir cuando baje a de Frijol').value).toBe('7');
+  });
+});
+
+describe('Orden de los guardados y marcas de error', () => {
+  it('quitar espera al costo pendiente, para que no reviva la liga', async () => {
+    api.list.mockResolvedValue(pagina([fila(1, 'Arroz', { proveedores: [la(7, 'La Central', true, 12)] })]) as any);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const envio = pendiente();
+    api.guardarProveedor.mockReturnValue(envio.promesa);
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    escribir(campo('Costo de La Central para Arroz'), '15');
+    salir(campo('Costo de La Central para Arroz'));
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar La Central de Arroz' }));
+    await act(() => new Promise<void>((r) => { setTimeout(r, 20); }));
+    expect(api.quitarProveedor).not.toHaveBeenCalled();
+    envio.ok({ data: {} });
+    await waitFor(() => expect(api.quitarProveedor).toHaveBeenCalledWith(1, 7));
+    await waitFor(() => expect(screen.queryByRole('listitem')).not.toBeInTheDocument());
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('si falla un guardado de dos celdas, las dos quedan marcadas', async () => {
+    api.guardarMinimos.mockRejectedValue(rechazo('No se pudo'));
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    const min = campo('Pedir cuando baje a de Arroz');
+    const max = campo('Llenar hasta de Arroz');
+    escribir(min, '10');
+    salir(min);
+    await screen.findByRole('alert');
+    escribir(max, '40');
+    salir(max);
+    await waitFor(() => expect(max).toHaveAttribute('aria-invalid', 'true'));
+    expect(min).toHaveAttribute('aria-invalid', 'true');
+    expect(min.value).toBe('10');
+  });
+
+  it.each([['con éxito', false], ['con error', true]])('Enter y después salir manda una sola petición (%s)', async (_, falla) => {
+    if (falla) api.guardarMinimos.mockRejectedValue(rechazo('No se pudo'));
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    const min = campo('Pedir cuando baje a de Arroz');
+    escribir(min, '5');
+    fireEvent.keyDown(min, { key: 'Enter' });
+    await waitFor(() => expect(api.guardarMinimos).toHaveBeenCalledTimes(1));
+    if (falla) await screen.findByRole('alert');
+    salir(min);
+    await act(() => new Promise<void>((r) => { setTimeout(r, 20); }));
+    expect(api.guardarMinimos).toHaveBeenCalledTimes(1);
+    // Enter otra vez sí reintenta
+    if (falla) {
+      fireEvent.keyDown(min, { key: 'Enter' });
+      await waitFor(() => expect(api.guardarMinimos).toHaveBeenCalledTimes(2));
+    }
   });
 });

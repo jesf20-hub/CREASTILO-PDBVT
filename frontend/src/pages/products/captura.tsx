@@ -10,7 +10,7 @@ export interface Minimos { puntoReorden: number; existenciaMaxima: number }
 export interface MinimosAlmacen extends Minimos { almacenId: number; nombre: string; existencia: number; soloLectura: boolean }
 
 export const AYUDA = 'Entre tus preferidos se le pide al más barato; si no marcas ninguno, al más barato de todos. '
-  + 'Al que le falta el costo pierde contra otro de su grupo que sí lo tiene. '
+  + 'Si a uno le falta el costo, se prefiere a otro que sí lo tenga (entre tus preferidos, si marcaste alguno). '
   + 'Si dejas «Llenar hasta» vacío o en 0, se llena hasta el doble de «Pedir cuando baje a».';
 export const SOLO_SERVIDOR = 'Esta sucursal tiene su propio servidor: aquí sus mínimos sólo se consultan.';
 export const SIN_PERMISO = 'No tienes permiso para cambiar estos datos; sólo puedes verlos.';
@@ -38,9 +38,17 @@ type Textos<K extends string> = Partial<Record<K, string>>;
  * Celdas que se guardan al salir o con Enter. Los guardados van en fila, así que dos celdas
  * seguidas no se pisan, y lo que no se pudo guardar se queda escrito para volver a mandarse.
  */
-export function useCeldas<K extends string>(guardados: Record<K, number>, enviar: (valores: Record<K, number>) => Promise<unknown>) {
+export function useCeldas<K extends string>(
+  guardados: Record<K, number>,
+  enviar: (valores: Record<K, number>) => Promise<unknown>,
+  /** Cómo se llama cada celda, para avisar de ella cuando ya no está a la vista. */
+  nombrar: (campo: K) => string,
+) {
   const [borrador, setBorrador] = useState<Textos<K>>({});
   const [errores, setErrores] = useState<Textos<K>>({});
+  const fallos = useRef<Textos<K>>({});
+  const nombres = useRef(nombrar);
+  nombres.current = nombrar;
   const escrito = useRef<Textos<K>>({});
   /** Lo que la persona ya dejó: lo que todavía está tecleando no se manda. */
   const listo = useRef<Textos<K>>({});
@@ -52,6 +60,20 @@ export function useCeldas<K extends string>(guardados: Record<K, number>, enviar
 
   const enFila = (tarea: () => Promise<void>) => { fila.current = fila.current.then(tarea); };
 
+  const marcar = (nuevos: Textos<K>) => {
+    fallos.current = nuevos;
+    setErrores(nuevos);
+  };
+
+  // Si la tabla se va con algo sin guardar, se avisa; después de lo que todavía esté en la fila
+  useEffect(() => () => {
+    enFila(async () => {
+      for (const [campo, mensaje] of Object.entries(fallos.current) as [K, string | undefined][]) {
+        if (mensaje) toast.error(`No se guardó ${nombres.current(campo)}: ${mensaje}`);
+      }
+    });
+  }, []);
+
   const soltar = (campo: K) => {
     delete escrito.current[campo];
     delete listo.current[campo];
@@ -62,16 +84,17 @@ export function useCeldas<K extends string>(guardados: Record<K, number>, enviar
     escrito.current[campo] = texto;
     delete listo.current[campo];
     setBorrador({ ...escrito.current });
-    setErrores((e) => ({ ...e, [campo]: undefined }));
+    marcar({ ...fallos.current, [campo]: undefined });
   };
 
   const cancelar = (campo: K) => {
     soltar(campo);
-    setErrores((e) => ({ ...e, [campo]: undefined }));
+    marcar({ ...fallos.current, [campo]: undefined });
   };
 
-  const guardar = (campo: K) => {
-    if (escrito.current[campo] === undefined) return;
+  /** `alSalir`: lo que ya se mandó con Enter no se repite al dejar la celda. */
+  const guardar = (campo: K, alSalir = false) => {
+    if (escrito.current[campo] === undefined || (alSalir && listo.current[campo] === escrito.current[campo])) return;
     listo.current[campo] = escrito.current[campo];
     enFila(async () => {
       const valores: Record<K, number> = { ...actual.current };
@@ -92,9 +115,11 @@ export function useCeldas<K extends string>(guardados: Record<K, number>, enviar
           actual.current = valores;
         }
         limpiar();
-        setErrores(malos);
+        marcar(malos);
       } catch (e) {
-        setErrores({ ...malos, [campo]: errorDe(e) });
+        // Todo lo que iba en el envío sigue sin guardar, salvo lo que ya se está reescribiendo
+        const sinGuardar = enviados.filter(([c, texto]) => listo.current[c] === texto && valores[c] !== actual.current[c]);
+        marcar({ ...malos, ...Object.fromEntries(sinGuardar.map(([c]) => [c, errorDe(e)])) });
       }
     });
   };
@@ -122,7 +147,7 @@ export function CeldaCantidad<K extends string>({ celdas, campo, etiqueta, vacio
         placeholder={vacio}
         value={celdas.borrador[campo] ?? (guardado ? String(guardado) : '')}
         onChange={(e) => celdas.escribir(campo, e.target.value)}
-        onBlur={() => celdas.guardar(campo)}
+        onBlur={() => celdas.guardar(campo, true)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') { e.preventDefault(); celdas.guardar(campo); }
           if (e.key === 'Escape') { e.preventDefault(); celdas.cancelar(campo); }
@@ -158,6 +183,9 @@ function parchar(qc: QueryClient, productoId: number, { proveedores, minimos }: 
   });
 }
 
+/** La última consulta pedida de cada producto: las respuestas de las anteriores ya no valen. */
+const consultas = new WeakMap<QueryClient, Map<number, number>>();
+
 /**
  * Después de guardar: pone lo enviado y vuelve a consultar el producto, porque la API sólo
  * devuelve ids y los proveedores cambian de orden.
@@ -166,20 +194,22 @@ export function useActualizar(productoId: number) {
   const qc = useQueryClient();
   return async (parche: Parche) => {
     parchar(qc, productoId, parche);
+    // Una consulta que venía en camino trae datos de antes de guardar: se vuelve a pedir
+    for (const { queryKey, state } of qc.getQueryCache().findAll({ queryKey: ['resurtido'] })) {
+      if (state.fetchStatus === 'fetching') void qc.refetchQueries({ queryKey, exact: true });
+    }
+    const turnos = consultas.get(qc) ?? new Map<number, number>();
+    consultas.set(qc, turnos);
+    const turno = (turnos.get(productoId) ?? 0) + 1;
+    turnos.set(productoId, turno);
     try {
       const { data } = await resurtidoApi.detalle(productoId);
-      const almacen = data.almacenes.find((a: MinimosAlmacen) => a.almacenId === parche.minimos?.almacenId);
-      parchar(qc, productoId, {
-        ...(parche.proveedores && { proveedores: () => data.proveedores }),
-        ...(almacen && {
-          minimos: {
-            almacenId: almacen.almacenId,
-            existencia: almacen.existencia,
-            puntoReorden: almacen.puntoReorden,
-            existenciaMaxima: almacen.existenciaMaxima,
-          },
-        }),
-      });
+      if (turnos.get(productoId) !== turno) return;
+      // La última respuesta trae todo: también lo de las consultas que se descartaron
+      parchar(qc, productoId, { proveedores: () => data.proveedores });
+      for (const { almacenId, existencia, puntoReorden, existenciaMaxima } of data.almacenes as MinimosAlmacen[]) {
+        parchar(qc, productoId, { minimos: { almacenId, existencia, puntoReorden, existenciaMaxima } });
+      }
     } catch {
       toast.error('Se guardó, pero no se pudo actualizar la pantalla. Vuelve a cargarla.');
     }
@@ -203,6 +233,7 @@ export function CeldasMinimos({ productoId, almacenId, valores, editable, sufijo
       await resurtidoApi.guardarMinimos(productoId, almacenId, nuevos);
       await actualizar({ minimos: { almacenId, ...nuevos } });
     },
+    (campo) => `«${campo === 'puntoReorden' ? 'Pedir cuando baje a' : 'Llenar hasta'}» ${sufijo}`,
   );
   const falta = !valores.puntoReorden && <span className="badge-warning mt-1">Falta</span>;
   return (
