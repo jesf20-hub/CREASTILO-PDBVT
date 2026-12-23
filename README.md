@@ -3,8 +3,23 @@
 ERP para una comercializadora de abarrotes al mayoreo en México: punto de venta, inventario
 por lotes, compras, crédito y cobranza, reparto, facturación CFDI 4.0, finanzas y sucursales.
 
-**Versión actual: v3.0** (2026-12-22). Notas completas en el
-[release v3.0](https://github.com/jesf20-hub/CREASTILO-PDBVT/releases/tag/v3.0).
+**Versión actual: v3.1** (2026-12-22). Notas completas en el
+[release v3.1](https://github.com/jesf20-hub/CREASTILO-PDBVT/releases/tag/v3.1).
+
+## Novedades de v3.1
+
+La v3.1 agrega la **Fase 5, mermas**, para que lo que se pierde se descuente de la utilidad, como
+en el CRM:
+
+- Reporte de utilidad real después de merma, en total y por producto.
+- Devoluciones con renglón revendible o en merma con motivo, también en la caja.
+- Catálogo de 8 motivos de merma; robo o faltante cuenta como evitable.
+- Botón **Dar de baja** en Lotes para lotes caducados o dañados.
+- Faltantes de traspaso y lo que no regresa de una ruta se registran como merma.
+- Reporte "Ajustes y mermas", merma del día y utilidad real en el dashboard, costo estimado
+  antes de guardar y **Shift+F8** en la caja para registrar una merma.
+
+Si vienes de v3.0, sigue los pasos de [Actualizar desde v3.0](#actualizar-desde-v30).
 
 ## Novedades de v3.0
 
@@ -56,14 +71,25 @@ npm run dev               # http://localhost:5173, manda /api al backend
 
 Con Docker: `docker compose up` levanta la base, el backend (3000) y el frontend (5173).
 
-## Actualizar desde v2.0
+## Actualizar desde v3.0
 
 El esquema de la base cambió. Después de bajar el código, en `backend/`:
 
 ```bash
-npx prisma db push
+npx prisma db push --accept-data-loss   # aviso por una restricción nueva en una columna vacía; no se pierden datos
 npx prisma generate
-npm run prisma:seed                                # agrega los permisos nuevos; se puede repetir
+npm run prisma:seed                     # crea y liga los 8 motivos de merma; se puede repetir
+```
+
+No hay permisos nuevos.
+
+## Actualizar desde v2.0
+
+Haz los pasos de [Actualizar desde v3.0](#actualizar-desde-v30), que también agregan los
+permisos nuevos de v3.0. Si la base ya tenía datos, corrige además la sucursal de los registros
+viejos:
+
+```bash
 npx ts-node prisma/backfill-sucursal.ts --dry-run  # revisa qué corregiría
 npx ts-node prisma/backfill-sucursal.ts            # una sola vez, si la base ya tenía datos
 ```
@@ -88,4 +114,5 @@ cd frontend && npm test           # Vitest
 - [Índice de la documentación](docs/vault/Index.md)
 - [Documentación del sistema](DOCUMENTACION_SISTEMA.md)
 - Decisiones: de [ADR-011](docs/vault/Decisiones/ADR-011-fase-1-caja-y-ventas.md) a
-  [ADR-014](docs/vault/Decisiones/ADR-014-fase-4-avanzado.md) cubren las fases de v3.0.
+  [ADR-014](docs/vault/Decisiones/ADR-014-fase-4-avanzado.md) cubren las fases de v3.0, y
+  [ADR-015](docs/vault/Decisiones/ADR-015-fase-5-mermas.md) la fase de mermas de v3.1.
