@@ -38,3 +38,31 @@ describe('importe de lo devuelto (ADR-016)', () => {
     expect(r.reembolso).toBe(104.4);
   });
 });
+
+describe('importeDevuelto — devolver de una en una', () => {
+  // 3 a $3.33 con IVA: la venta cobró $11.59. Antes cada pieza regresaba $3.86 y quedaba
+  // un centavo de deuda (ADR-016).
+  const detalle = { cantidad: 3, precioUnitario: 3.33, descuento: 0, iva: 16 };
+
+  it('la suma de las devoluciones da el total del renglón, al centavo', () => {
+    const partes = [0, 1, 2].map((ya) => importeDevuelto(detalle, 1, ya));
+    const suma = (k: 'subtotal' | 'iva' | 'total') => Math.round(partes.reduce((s, x) => s + x[k], 0) * 100) / 100;
+    expect(suma('total')).toBe(11.59);
+    expect(suma('subtotal')).toBe(9.99);
+    expect(suma('iva')).toBe(1.6);
+  });
+
+  it('cada parte va en centavos', () => {
+    for (const ya of [0, 1, 2]) {
+      const x = importeDevuelto(detalle, 1, ya);
+      for (const v of [x.subtotal, x.iva, x.total]) expect(Math.round(v * 100)).toBeCloseTo(v * 100, 6);
+    }
+  });
+
+  it('con descuento también cuadra', () => {
+    const d = { cantidad: 7, precioUnitario: 9.99, descuento: 5, iva: 16 };
+    const completo = importeDevuelto(d, 7);
+    const sumado = [0, 1, 2, 3, 4, 5, 6].reduce((s, ya) => s + importeDevuelto(d, 1, ya).total, 0);
+    expect(Math.round(sumado * 100) / 100).toBe(completo.total);
+  });
+});

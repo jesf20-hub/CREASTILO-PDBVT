@@ -72,11 +72,11 @@ No hay permisos nuevos.
 ## Límites conocidos
 
 - **Descuadres viejos.** Los lotes que ya no coincidían con la existencia no se corrigen solos: hay que contar y ajustar.
-- **Número de lote reutilizado.** Si un lote se vende todo, se vuelve a comprar con el mismo número y luego regresa mercancía vieja, ésta queda con la caducidad nueva.
-- **Centavos en la caja.** Devolver a crédito de una en una puede dejar un centavo de deuda, por el redondeo de cada devolución.
-- **Movimientos simultáneos.** Un ajuste por lote o una devolución a crédito al mismo tiempo que otra venta, abono o devolución de lo mismo no se bloquean entre sí del todo.
-- **Tablero ejecutivo (BI).** Sus cifras de hoy, mes y año todavía usan el día del servidor.
-- **Pedidos.** Surtir un pedido baja la existencia sin tocar los lotes.
+- **Número de lote reutilizado.** Resuelto: si entra un número de lote cuya fila está vacía y con otra caducidad, la fila vieja se queda como `número·id` (AGOTADO) y la mercancía que regresa vuelve a ella con su caducidad.
+- **Centavos en la caja.** Resuelto: cada devolución vale lo acumulado hasta ella menos lo acumulado antes, así que devolver de una en una suma lo mismo que devolver todo junto.
+- **Movimientos simultáneos.** Resuelto: el ajuste bloquea la existencia y el lote (en el orden de `salida`), y el abono y la devolución a crédito bloquean las cuentas por cobrar antes de leer el saldo.
+- **Tablero ejecutivo (BI).** Resuelto en la v3.3: usa el día de la tienda.
+- **Pedidos.** Resuelto en la v3.3: surtir un pedido saca de los lotes por PEPS.
 - **Devoluciones de la tienda.** Siguen como documento en la tienda; suben la mercancía y las mermas, no la devolución.
 - **Crédito entre sucursales.** Sigue sin compartirse.
 

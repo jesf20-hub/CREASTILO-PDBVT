@@ -87,10 +87,11 @@ export class DevolucionesService {
       const cantidad = Number(item.cantidad);
       const libre = Number(detalleVenta.cantidad) - (devuelto.get(detalleVenta.id) ?? 0);
       if (cantidad > libre + 0.00001) throw new BadRequestException(`Solo se pueden devolver ${libre} del renglón ${detalleVenta.id}`);
-      devuelto.set(detalleVenta.id, (devuelto.get(detalleVenta.id) ?? 0) + cantidad);
+      const ya = devuelto.get(detalleVenta.id) ?? 0;
+      devuelto.set(detalleVenta.id, ya + cantidad);
       const condicion = condicionDe(item);
 
-      const importe = importeDevuelto(detalleVenta, cantidad);
+      const importe = importeDevuelto(detalleVenta, cantidad, ya);
       subtotal += importe.subtotal;
       ivaTotal += importe.iva;
 

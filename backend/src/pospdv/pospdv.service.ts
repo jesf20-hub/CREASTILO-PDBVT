@@ -450,9 +450,10 @@ ${venta.pagos?.map((p:any)=>`<div>${e(p.metodoPago)}: $${Number(p.monto).toFixed
           if (libre <= 0) continue;
           const cant = Math.min(resta, libre);
           resta -= cant;
-          devuelto.set(d.id, (devuelto.get(d.id) ?? 0) + cant);
+          const ya = devuelto.get(d.id) ?? 0;
+          devuelto.set(d.id, ya + cant);
 
-          const importe = importeDevuelto(d, cant);
+          const importe = importeDevuelto(d, cant, ya);
           subtotal += importe.subtotal;
           iva += importe.iva;
           dets.push({

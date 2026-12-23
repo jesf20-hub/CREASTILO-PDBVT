@@ -16,6 +16,7 @@ describe('ajustes de conteo con lotes (ADR-016)', () => {
     tx = {
       inventario: { findUnique: jest.fn().mockResolvedValue({ id: 1, existenciaActual: 9, ultimoCosto: 10, costoPromedio: 9 }) },
       productoLote: { findUnique: jest.fn().mockResolvedValue(lote) },
+      $queryRawUnsafe: jest.fn().mockResolvedValue([]),
     };
     lotes = { salida: jest.fn().mockResolvedValue([]), entrada: jest.fn().mockResolvedValue(4) };
     service = new InventoryService({ ...tx, $transaction: (fn: any) => fn(tx) } as any, {} as any, lotes);
@@ -92,5 +93,34 @@ describe('ajustes de conteo con lotes (ADR-016)', () => {
       tipoMovimiento: 'AJUSTE_NEGATIVO', loteId: null, cantidad: 4, costoUnitario: 10, existenciaAntes: 9, existenciaDespues: 5,
     });
     expect(tx.$executeRawUnsafe.mock.calls.some((c: any[]) => String(c[0]).includes('producto_lotes'))).toBe(false);
+  });
+});
+
+// Una venta del mismo lote al mismo tiempo dejaba pasar el ajuste con lo que ya no había (ADR-016).
+describe('ajuste por lote con una venta al mismo tiempo', () => {
+  it('bloquea la existencia y luego el lote antes de revisar cuánto tiene', async () => {
+    const tx: any = {
+      $queryRawUnsafe: jest.fn().mockResolvedValue([]),
+      inventario: { findUnique: jest.fn().mockResolvedValue({ id: 1, existenciaActual: 9, ultimoCosto: 10, costoPromedio: 9 }) },
+      productoLote: { findUnique: jest.fn().mockResolvedValue({ id: 11, productoId: 1, almacenId: 2, numeroLote: 'L1', cantidadActual: 5, costoUnitario: 8 }) },
+    };
+    const lotes: any = { salida: jest.fn().mockResolvedValue([]) };
+    const service = new InventoryService({ $transaction: (fn: any) => fn(tx) } as any, {} as any, lotes);
+    await service.adjust({ productoId: 1, almacenId: 2, cantidad: 4, tipoMovimiento: 'AJUSTE_NEGATIVO', loteId: 11 } as any, 7);
+    const sqls = tx.$queryRawUnsafe.mock.calls.map((c: any[]) => [String(c[0]).replace(/\s+/g, ' '), ...c.slice(1)]);
+    expect(sqls[0]).toEqual([expect.stringMatching(/FROM "inventario" WHERE "producto_id" = \$1 AND "almacen_id" = \$2 FOR UPDATE/), 1, 2]);
+    expect(sqls[1]).toEqual([expect.stringMatching(/FROM "producto_lotes" WHERE "id" = \$1 FOR UPDATE/), 11]);
+    expect(tx.$queryRawUnsafe.mock.invocationCallOrder[1]).toBeLessThan(tx.productoLote.findUnique.mock.invocationCallOrder[0]);
+  });
+
+  it('sin lote elegido sólo bloquea la existencia', async () => {
+    const tx: any = {
+      $queryRawUnsafe: jest.fn().mockResolvedValue([]),
+      inventario: { findUnique: jest.fn().mockResolvedValue({ id: 1, existenciaActual: 9, ultimoCosto: 10, costoPromedio: 9 }) },
+      productoLote: { findUnique: jest.fn() },
+    };
+    const service = new InventoryService({ $transaction: (fn: any) => fn(tx) } as any, {} as any, { salida: jest.fn() } as any);
+    await service.adjust({ productoId: 1, almacenId: 2, cantidad: 4, tipoMovimiento: 'AJUSTE_NEGATIVO' } as any, 7);
+    expect(tx.$queryRawUnsafe).toHaveBeenCalledTimes(1);
   });
 });

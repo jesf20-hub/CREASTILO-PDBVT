@@ -13,6 +13,11 @@ export async function aplicarDevolucionACredito(
   totalCentavos: number,
 ): Promise<number> {
   if (venta.tipoVenta !== 'CREDITO' || !venta.clienteId) return 0;
+  // Un abono simultáneo esperaría aquí; sin el bloqueo los dos leían el mismo saldo.
+  await tx.$queryRawUnsafe(
+    `SELECT "id" FROM "cuentas_cobrar" WHERE "venta_id" = $1 ORDER BY "id" FOR UPDATE`,
+    venta.id,
+  );
   const cuentas = await tx.cuentaCobrar.findMany({
     where: { ventaId: venta.id, saldoPendiente: { gt: 0 }, estatus: { notIn: ['CANCELADA', 'PAGADA_TOTAL'] } },
     orderBy: { id: 'asc' },

@@ -127,6 +127,13 @@ export class InventoryService {
     const llave = { productoId_almacenId: { productoId, almacenId } };
 
     return this.prisma.$transaction(async (tx) => {
+      // Mismo orden que salida(): existencia y luego lote. Una venta del mismo lote espera
+      // y lo que se revisa abajo ya es lo que hay (ADR-016).
+      await tx.$queryRawUnsafe(
+        `SELECT "id" FROM "inventario" WHERE "producto_id" = $1 AND "almacen_id" = $2 FOR UPDATE`,
+        productoId, almacenId,
+      );
+      if (dto.loteId) await tx.$queryRawUnsafe(`SELECT "id" FROM "producto_lotes" WHERE "id" = $1 FOR UPDATE`, dto.loteId);
       const inv = await tx.inventario.findUnique({ where: llave });
       if (!inv) throw new NotFoundException('Producto no encontrado en el almacén');
       const costoBase = Number(inv.ultimoCosto) || Number(inv.costoPromedio) || 0;

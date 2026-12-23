@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
-import { caducidadAlUnir } from '../common/services/inventario-lotes.service';
+import { caducidadAlUnir, liberarNumeroDeLote } from '../common/services/inventario-lotes.service';
 import { CreatePurchaseOrderDto, ReceivePurchaseDto } from './dto/purchase.dto';
 
 @Injectable()
@@ -169,10 +169,12 @@ export class PurchasesService {
         if (item.loteNumero && item.cantidadAceptada > 0) {
           // Si el lote ya existe se le suma, a costo promedio. Antes la recepción fallaba
           // por el número repetido (Fase 6, ADR-016).
+          const caducidad = item.loteFechaCaducidad ? new Date(item.loteFechaCaducidad) : null;
+          // Un lote vacío con otra caducidad se archiva: lo vendido antes regresa a su fila.
+          await liberarNumeroDeLote(tx, { productoId: item.productoId, almacenId: orden.almacenDestinoId, numeroLote: item.loteNumero }, caducidad);
           const llave = { productoId_almacenId_numeroLote: { productoId: item.productoId, almacenId: orden.almacenDestinoId, numeroLote: item.loteNumero } };
           const previo = await tx.productoLote.findUnique({ where: llave });
           const habia = Math.max(0, Number(previo?.cantidadActual ?? 0));
-          const caducidad = item.loteFechaCaducidad ? new Date(item.loteFechaCaducidad) : null;
           const lote = await tx.productoLote.upsert({
             where: llave,
             create: {
