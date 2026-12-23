@@ -26,7 +26,16 @@ function cumple(fila: any, where: any = {}): boolean {
   });
 }
 
-function tabla(filas: any[]) {
+/** Escribe `data` en la fila, con los `increment` y `decrement` de Prisma. */
+function escribir(fila: any, data: any) {
+  for (const [campo, x] of Object.entries<any>(data)) {
+    if (x?.increment !== undefined) fila[campo] += x.increment;
+    else if (x?.decrement !== undefined) fila[campo] -= x.decrement;
+    else if (x !== undefined) fila[campo] = x;
+  }
+}
+
+function tabla(filas: any[], porOmision: any = {}) {
   let id = Math.max(0, ...filas.map((f) => f.id ?? 0));
   const buscar = async ({ where, orderBy }: any = {}) => {
     const halladas = filas.filter((f) => cumple(f, where));
@@ -34,20 +43,26 @@ function tabla(filas: any[]) {
     if (campo) halladas.sort((a, b) => (valor(a[campo]) - valor(b[campo])) * (sentido === 'desc' ? -1 : 1));
     return halladas;
   };
+  const primera = async (q: any) => {
+    const [fila] = await buscar(q);
+    return fila ? { ...fila } : null;
+  };
   const sumar = (grupo: any[], campos: any) =>
     Object.fromEntries(Object.keys(campos).map((k) => [k, grupo.length ? grupo.reduce((s, f) => s + Number(f[k]), 0) : null]));
   return {
     filas,
-    findMany: jest.fn(buscar),
-    findUnique: jest.fn(async (q: any) => (await buscar(q))[0] ?? null),
+    // Copias, como Prisma: una escritura posterior no cambia lo ya leído
+    findMany: jest.fn(async (q: any) => (await buscar(q)).map((f) => ({ ...f }))),
+    findUnique: jest.fn(primera),
+    findFirst: jest.fn(primera),
     create: jest.fn(async ({ data }: any) => {
-      const fila = { id: ++id, ...data };
+      const fila = { id: ++id, ...porOmision, ...data };
       filas.push(fila);
       return fila;
     }),
     updateMany: jest.fn(async ({ where, data }: any) => {
       const halladas = await buscar({ where });
-      halladas.forEach((f) => Object.assign(f, data));
+      halladas.forEach((f) => escribir(f, data));
       return { count: halladas.length };
     }),
     aggregate: jest.fn(async ({ where, _sum }: any) => ({ _sum: sumar(await buscar({ where }), _sum) })),
@@ -67,13 +82,32 @@ function tabla(filas: any[]) {
 
 const TABLAS = [
   'inventario', 'solicitudCompra', 'ordenCompra', 'ordenCompraDetalle', 'cuentaBancaria', 'movimientoBancario', 'cuentaPagar',
+  'almacen', 'sucursalSync', 'agenteDepartamento', 'agenteConexion', 'agenteFlujo', 'agenteTarea', 'agenteBitacora',
 ] as const;
+const POR_OMISION: Partial<Record<(typeof TABLAS)[number], any>> = {
+  agenteFlujo: { estatus: 'EN_CURSO' },
+  agenteTarea: { estatus: 'PENDIENTE', intentos: 0 },
+};
 
-export type BaseFalsa = Record<(typeof TABLAS)[number], ReturnType<typeof tabla>> & { $executeRaw: jest.Mock };
+export type BaseFalsa = Record<(typeof TABLAS)[number], ReturnType<typeof tabla>> & {
+  $executeRaw: jest.Mock;
+  $transaction: jest.Mock;
+};
 
 export function baseFalsa(datos: Partial<Record<(typeof TABLAS)[number], any[]>> = {}): BaseFalsa {
-  const tablas = Object.fromEntries(TABLAS.map((t) => [t, tabla(datos[t] ?? [])]));
-  return { ...tablas, $executeRaw: jest.fn().mockResolvedValue(1) } as any;
+  const tablas = Object.fromEntries(TABLAS.map((t) => [t, tabla(datos[t] ?? [], POR_OMISION[t])]));
+  const db: any = { ...tablas, $executeRaw: jest.fn().mockResolvedValue(1) };
+  // Si la transacción falla, todas las tablas regresan a como estaban
+  db.$transaction = jest.fn(async (hacer: (tx: any) => Promise<unknown>) => {
+    const antes = TABLAS.map((t) => db[t].filas.map((f: any) => ({ ...f })));
+    try {
+      return await hacer(db);
+    } catch (e) {
+      TABLAS.forEach((t, i) => db[t].filas.splice(0, Infinity, ...antes[i]));
+      throw e;
+    }
+  });
+  return db;
 }
 
 /** Hace que Ollama "conteste" `respuesta`, sin red. El CerebroService que valida es el real. */
