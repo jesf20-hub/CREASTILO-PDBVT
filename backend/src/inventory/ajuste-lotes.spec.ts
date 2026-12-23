@@ -64,6 +64,13 @@ describe('ajustes de conteo con lotes (ADR-016)', () => {
     await expect(service.adjust(dto({ tipoMovimiento: 'SALIDA_VENTA' }), 7)).rejects.toThrow('Tipo de ajuste no válido');
   });
 
+  it('la lista de lotes convierte los filtros de la URL a número (antes daba error 500)', async () => {
+    const productoLote = { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) };
+    const s = new InventoryService({ productoLote } as any, {} as any, lotes);
+    await s.findLotes({ productoId: '9', almacenId: '2', estatus: 'DISPONIBLE' } as any);
+    expect(productoLote.findMany.mock.calls[0][0].where).toEqual({ productoId: 9, almacenId: 2, estatus: 'DISPONIBLE' });
+  });
+
   it('un producto sin lote se ajusta igual que antes', async () => {
     tx.producto = { findUnique: jest.fn().mockResolvedValue({ id: 1, descripcionCorta: 'Sal', aplicaLote: false }) };
     tx.$queryRawUnsafe = jest.fn().mockResolvedValue([{ existencia_actual: 9, ultimo_costo: 10 }]);

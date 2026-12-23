@@ -197,8 +197,9 @@ export class InventoryService {
     const skip = (page - 1) * limit;
 
     const where: any = {};
-    if (query.productoId) where.productoId = query.productoId;
-    if (query.almacenId) where.almacenId = query.almacenId;
+    // El controlador no tipa el query: llegan como texto y Prisma los rechazaba (ADR-016).
+    if (query.productoId) where.productoId = Number(query.productoId);
+    if (query.almacenId) where.almacenId = Number(query.almacenId);
     if (query.estatus) where.estatus = query.estatus;
 
     const [data, total] = await Promise.all([
