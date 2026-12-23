@@ -127,12 +127,13 @@ export function useCeldas<K extends string>(
   return { guardados, borrador, errores, escribir, cancelar, guardar, enFila };
 }
 
-export function CeldaCantidad<K extends string>({ celdas, campo, etiqueta, vacio, enfocar }: {
+export function CeldaCantidad<K extends string>({ celdas, campo, etiqueta, vacio, enfocar, inactiva }: {
   celdas: ReturnType<typeof useCeldas<K>>;
   campo: K;
   etiqueta: string;
   vacio: string;
   enfocar?: boolean;
+  inactiva?: boolean;
 }) {
   const error = celdas.errores[campo];
   const guardado = celdas.guardados[campo];
@@ -142,6 +143,7 @@ export function CeldaCantidad<K extends string>({ celdas, campo, etiqueta, vacio
         type="text"
         inputMode="decimal"
         autoFocus={enfocar}
+        disabled={inactiva}
         aria-label={etiqueta}
         aria-invalid={!!error}
         placeholder={vacio}
@@ -194,9 +196,12 @@ export function useActualizar(productoId: number) {
   const qc = useQueryClient();
   return async (parche: Parche) => {
     parchar(qc, productoId, parche);
-    // Una consulta que venía en camino trae datos de antes de guardar: se vuelve a pedir
+    // Una consulta que venía en camino trae datos de antes de guardar: se vuelve a pedir. Hay que
+    // cancelarla aparte porque `refetchQueries` no cancela una primera carga.
     for (const { queryKey, state } of qc.getQueryCache().findAll({ queryKey: ['resurtido'] })) {
-      if (state.fetchStatus === 'fetching') void qc.refetchQueries({ queryKey, exact: true });
+      if (state.fetchStatus !== 'fetching') continue;
+      const esa = { queryKey, exact: true };
+      void qc.cancelQueries(esa).then(() => qc.refetchQueries(esa));
     }
     const turnos = consultas.get(qc) ?? new Map<number, number>();
     consultas.set(qc, turnos);
@@ -211,6 +216,7 @@ export function useActualizar(productoId: number) {
         parchar(qc, productoId, { minimos: { almacenId, existencia, puntoReorden, existenciaMaxima } });
       }
     } catch {
+      if (turnos.get(productoId) !== turno) return; // la pantalla la pone al día la más nueva
       toast.error('Se guardó, pero no se pudo actualizar la pantalla. Vuelve a cargarla.');
     }
   };

@@ -99,6 +99,7 @@ function Liga({ productoId, descripcion, proveedor, gana, editable, enfocar, onQ
   const { proveedorId, razonSocial, preferido, costo } = proveedor;
   const actualizar = useActualizar(productoId);
   const [marca, setMarca] = useState<boolean | null>(null);
+  /** Mientras se quita: un cambio que llegara después reviviría la liga. */
   const [ocupado, setOcupado] = useState(false);
   const cambiar = (dato: { costo?: number; preferido?: boolean }) => actualizar({
     proveedores: (antes) => antes.map((p) => (p.proveedorId === proveedorId ? { ...p, ...dato } : p)),
@@ -152,13 +153,14 @@ function Liga({ productoId, descripcion, proveedor, gana, editable, enfocar, onQ
         <>
           <div className="flex items-start gap-1">
             <span aria-hidden="true" className="py-1 text-gray-500 dark:text-gray-400">$</span>
-            <div><CeldaCantidad celdas={celdas} campo="costo" etiqueta={`Costo de ${razonSocial} para ${descripcion}`} vacio="Costo" enfocar={enfocar} /></div>
+            <div><CeldaCantidad celdas={celdas} campo="costo" etiqueta={`Costo de ${razonSocial} para ${descripcion}`} vacio="Costo" enfocar={enfocar} inactiva={ocupado} /></div>
           </div>
           <label className="flex items-center gap-1 py-1 text-sm">
             <input
               type="checkbox"
               aria-label={`Preferido: ${razonSocial} para ${descripcion}`}
               checked={marca ?? preferido}
+              disabled={ocupado}
               onChange={(e) => marcar(e.target.checked)}
               className="h-4 w-4"
             />

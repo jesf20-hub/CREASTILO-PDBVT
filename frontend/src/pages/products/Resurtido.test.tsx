@@ -473,6 +473,54 @@ describe('Respuestas que llegan tarde', () => {
     await act(() => new Promise<void>((r) => { setTimeout(r, 20); }));
     expect(campo('Pedir cuando baje a de Frijol').value).toBe('7');
   });
+
+  it('una vista que cargaba por primera vez al guardar se vuelve a pedir y no enseña lo viejo', async () => {
+    const vieja = pendiente();
+    const envio = pendiente();
+    api.list.mockResolvedValueOnce(pagina([fila(1, 'Arroz', { existenciaMaxima: 40 })]) as any)
+      .mockReturnValueOnce(vieja.promesa)
+      .mockResolvedValue(pagina([fila(1, 'Arroz', { puntoReorden: 5, existenciaMaxima: 40 })]) as any);
+    api.guardarMinimos.mockReturnValueOnce(envio.promesa);
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    escribir(campo('Pedir cuando baje a de Arroz'), '5');
+    salir(campo('Pedir cuando baje a de Arroz'));
+    await waitFor(() => expect(api.guardarMinimos).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Sin proveedor' }));
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+    envio.ok({ data: {} });
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(3));
+    vieja.ok(pagina([fila(1, 'Arroz', { existenciaMaxima: 40 })]));
+    await waitFor(() => expect(campo('Pedir cuando baje a de Arroz').value).toBe('5'));
+    // La otra celda no reenvía el valor viejo
+    escribir(campo('Llenar hasta de Arroz'), '50');
+    salir(campo('Llenar hasta de Arroz'));
+    await waitFor(() => expect(api.guardarMinimos).toHaveBeenLastCalledWith(1, 1, { puntoReorden: 5, existenciaMaxima: 50 }));
+  });
+
+  it.each([['superada por otra no avisa', true], ['si es la última sí avisa', false]])('consulta que falla: %s', async (_, superada) => {
+    api.list.mockResolvedValue(pagina([fila(1, 'Arroz')]) as any);
+    const primera = pendiente();
+    api.detalle.mockReturnValueOnce(primera.promesa)
+      .mockResolvedValue(detalle([], [{ almacenId: 1, existencia: 3, puntoReorden: 6, existenciaMaxima: 0 }]) as any);
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    const min = campo('Pedir cuando baje a de Arroz');
+    escribir(min, '5');
+    salir(min);
+    await waitFor(() => expect(api.detalle).toHaveBeenCalledTimes(1));
+    if (superada) {
+      // Otra parte de la pantalla guarda el mismo producto: aquí, un proveedor
+      vi.mocked(providersApi.list).mockResolvedValue({ data: { data: [{ id: 9, razonSocial: 'Don Pepe' }] } } as any);
+      fireEvent.click(screen.getByRole('button', { name: 'Agregar proveedor a Arroz' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Don Pepe' }));
+      await waitFor(() => expect(api.detalle).toHaveBeenCalledTimes(2));
+    }
+    primera.mal(rechazo('Se cayó'));
+    await act(() => new Promise<void>((r) => { setTimeout(r, 20); }));
+    if (superada) expect(toast.error).not.toHaveBeenCalled();
+    else expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Se guardó, pero no se pudo actualizar'));
+  });
 });
 
 describe('Orden de los guardados y marcas de error', () => {
@@ -527,5 +575,21 @@ describe('Orden de los guardados y marcas de error', () => {
       fireEvent.keyDown(min, { key: 'Enter' });
       await waitFor(() => expect(api.guardarMinimos).toHaveBeenCalledTimes(2));
     }
+  });
+
+  it('mientras se quita un proveedor, su costo y «Preferido» no se pueden tocar; si falla, vuelven', async () => {
+    api.list.mockResolvedValue(pagina([fila(1, 'Arroz', { proveedores: [la(7, 'La Central', true, 12)] })]) as any);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const baja = pendiente();
+    api.quitarProveedor.mockReturnValue(baja.promesa);
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar La Central de Arroz' }));
+    await waitFor(() => expect(api.quitarProveedor).toHaveBeenCalled());
+    expect(campo('Costo de La Central para Arroz')).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Preferido: La Central para Arroz' })).toBeDisabled();
+    baja.mal(rechazo('No se pudo'));
+    await waitFor(() => expect(campo('Costo de La Central para Arroz')).toBeEnabled());
+    expect(screen.getByRole('checkbox', { name: 'Preferido: La Central para Arroz' })).toBeEnabled();
   });
 });
