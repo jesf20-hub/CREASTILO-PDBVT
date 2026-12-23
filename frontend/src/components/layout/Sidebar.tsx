@@ -8,7 +8,7 @@ import {
   Globe,   PieChart, XCircle, Moon, Sun, UserCircle, ArrowRightLeft, Brain,
   GitBranch, Mail, Scan, Map, ListChecks, ShieldCheck, CalendarCheck, Trash2,
   Landmark, Contact, FileCode2,
-  Shuffle, Printer, ScanBarcode, RefreshCw, Bot,
+  Shuffle, Printer, ScanBarcode, RefreshCw, Bot, PackagePlus,
 } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { useAuthStore } from '@/stores/authStore';
@@ -83,6 +83,7 @@ const sections: Section[] = [
         icon: Package, label: 'Productos',
         children: [
           { to: '/products', icon: ClipboardList, label: 'Catálogo', permiso: 'products.read' },
+          { to: '/products/resurtido', icon: PackagePlus, label: 'Resurtido', permiso: 'products.read' },
           { to: '/products/prices', icon: DollarSign, label: 'Precios Masivos', permiso: 'products.update' },
           { to: '/products/etiquetas', icon: ScanBarcode, label: 'Etiquetas de anaquel', permiso: 'products.read' },
           { to: '/products/categories', icon: Store, label: 'Categorías', permiso: 'products.categories' },

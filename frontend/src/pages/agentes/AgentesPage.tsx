@@ -32,6 +32,8 @@ interface Orden {
   renglones: { descripcion: string; cantidad: number; costoUnitario: number; total: number }[];
   sinProveedor: Producto[];
   sinCosto: Producto[];
+  /** Hay un proveedor no preferido que cobra menos: se avisa, no se cambia solo. */
+  masBaratos?: { productoId: number; descripcion: string; proveedor: string; costo: number; costoElegido: number }[];
 }
 
 type Accion = { tipo: 'autorizar' | 'rechazar'; orden: Orden };
@@ -61,6 +63,20 @@ function avisoPausa(nodos: Nodo[], departamento: string | null): string {
 }
 
 const pesos = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
+
+function MasBaratos({ orden }: { orden: Orden }) {
+  if (!orden.masBaratos?.length) return null;
+  return (
+    <div className="mt-2 rounded-lg bg-yellow-100 px-3 py-2 text-sm text-yellow-900 dark:bg-yellow-900 dark:text-yellow-100">
+      <p className="font-medium">Más barato con otro proveedor:</p>
+      <ul className="break-words">
+        {orden.masBaratos.map((m) => (
+          <li key={m.productoId}>{`${m.descripcion} con ${m.proveedor} a ${pesos.format(m.costo)} (en esta orden, ${pesos.format(m.costoElegido)})`}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 export default function AgentesPage() {
   const qc = useQueryClient();
@@ -250,6 +266,7 @@ function PorAutorizar({ puedeAutorizar, puedeRechazar }: { puedeAutorizar: boole
                 )}
               </div>
               {avisoDictamen(o) && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{avisoDictamen(o)}</p>}
+              <MasBaratos orden={o} />
               {abierta && <DetalleOrden orden={o} />}
             </li>
           );
@@ -323,6 +340,7 @@ function Confirmacion({ accion: { tipo, orden }, ocupado, onCerrar, onConfirmar 
           <dd><span className={dictamenDe(orden.dictamen).clase}>{dictamenDe(orden.dictamen).texto}</span></dd>
         </dl>
         {avisoDictamen(orden) && <p className="text-xs text-gray-500 dark:text-gray-400">{avisoDictamen(orden)}</p>}
+        <MasBaratos orden={orden} />
         {rechazar && (
           <label className="block text-sm">
             Motivo del rechazo

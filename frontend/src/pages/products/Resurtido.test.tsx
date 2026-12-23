@@ -1,0 +1,356 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { providersApi, resurtidoApi } from '@/services/api';
+import { useAuthStore } from '@/stores/authStore';
+import ResurtidoPage from './ResurtidoPage';
+import ResurtidoCard from './ResurtidoCard';
+
+vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+
+vi.mock('@/services/api', () => ({
+  authApi: {},
+  providersApi: { list: vi.fn() },
+  resurtidoApi: {
+    list: vi.fn(), almacenes: vi.fn(), detalle: vi.fn(),
+    guardarProveedor: vi.fn(), quitarProveedor: vi.fn(), guardarMinimos: vi.fn(),
+  },
+}));
+
+const usuario = (...permisos: string[]) => ({
+  id: 1, username: 'u', email: '', nombre: 'U', apellidos: '', estatus: 'ACTIVO',
+  roles: [{ id: 2, nombre: 'Compras', nivel: 5, permisos: permisos.map((nombre) => ({ nombre })) }],
+}) as any;
+
+const la = (proveedorId: number, razonSocial: string, preferido = false, costo = 0) => ({ proveedorId, razonSocial, preferido, costo });
+
+const fila = (productoId: number, descripcion: string, extra: Record<string, unknown> = {}) => ({
+  productoId, codigoInterno: `C${productoId}`, descripcion, precioCompra: 10,
+  existencia: 3, puntoReorden: 0, existenciaMaxima: 0, proveedores: [] as ReturnType<typeof la>[], ...extra,
+});
+
+const pagina = (data: unknown[], extra: Record<string, unknown> = {}) =>
+  ({ data: { data, total: data.length, page: 1, limit: 20, totalPages: data.length ? 1 : 0, soloLectura: false, ...extra } });
+
+const detalle = (proveedores: unknown[] = [], almacenes: unknown[] = []) => ({ data: { proveedores, almacenes } });
+
+const api = vi.mocked(resurtidoApi);
+let ubicacion = '';
+function Ubicacion() {
+  const l = useLocation();
+  ubicacion = l.pathname + l.search;
+  return null;
+}
+
+const montar = (nodo: JSX.Element, ruta = '/products/resurtido') => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 120_000 } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[ruta]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{nodo}<Ubicacion /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+};
+
+const renglon = (nombre: string) => screen.getByText(nombre).closest('tr')!;
+const campo = (etiqueta: string) => screen.getByRole('textbox', { name: etiqueta }) as HTMLInputElement;
+const escribir = (input: HTMLElement, value: string) => fireEvent.change(input, { target: { value } });
+const salir = (input: HTMLElement) => fireEvent.blur(input);
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  useAuthStore.setState({ user: usuario('products.read', 'products.update', 'providers.read') });
+  api.almacenes.mockResolvedValue({ data: [
+    { id: 1, nombre: 'Bodega', sucursal: 'Centro', soloLectura: false },
+    { id: 2, nombre: 'Norte', sucursal: 'Norte', soloLectura: true },
+  ] } as any);
+  api.list.mockResolvedValue(pagina([fila(1, 'Arroz'), fila(2, 'Frijol')]) as any);
+  api.detalle.mockResolvedValue(detalle() as any);
+  api.guardarMinimos.mockResolvedValue({ data: {} } as any);
+  api.guardarProveedor.mockResolvedValue({ data: {} } as any);
+  api.quitarProveedor.mockResolvedValue({ data: {} } as any);
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+describe('Pantalla Resurtido: la tabla', () => {
+  it('lee almacén, filtro, búsqueda y página de la URL', async () => {
+    montar(<ResurtidoPage />, '/products/resurtido?almacen=2&filtro=sin-proveedor&q=arr&page=3');
+    await waitFor(() => expect(api.list).toHaveBeenCalledWith({ almacenId: 2, search: 'arr', filtro: 'sin-proveedor', page: 3, limit: 20 }));
+  });
+
+  it('en «Todos» no manda filtro ni búsqueda', async () => {
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    expect(api.list).toHaveBeenCalledWith({ almacenId: 1, page: 1, limit: 20 });
+  });
+
+  it('el filtro, el almacén y la búsqueda quedan en la URL y regresan a la primera página', async () => {
+    api.list.mockResolvedValue(pagina([fila(1, 'Arroz')], { page: 2, totalPages: 3, total: 41 }) as any);
+    montar(<ResurtidoPage />, '/products/resurtido?page=2');
+    await screen.findByText('Arroz');
+    fireEvent.click(screen.getByRole('button', { name: 'Sin punto de reorden' }));
+    expect(ubicacion).toBe('/products/resurtido?filtro=sin-reorden');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Almacén' }), { target: { value: '2' } });
+    expect(ubicacion).toContain('almacen=2');
+    escribir(screen.getByRole('searchbox', { name: 'Buscar producto' }), 'sal de mesa');
+    await waitFor(() => expect(ubicacion).toContain('q=sal+de+mesa'));
+    expect(ubicacion).not.toContain('page');
+  });
+
+  it('señala lo que falta y explica «Llenar hasta»', async () => {
+    api.list.mockResolvedValue(pagina([
+      fila(1, 'Arroz'),
+      fila(2, 'Frijol', { puntoReorden: 5, existenciaMaxima: 20, proveedores: [la(7, 'La Central', true, 12)] }),
+    ]) as any);
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    expect(within(renglon('Arroz')).getByText('Falta proveedor')).toBeInTheDocument();
+    expect(within(renglon('Arroz')).getByText('Falta')).toBeInTheDocument();
+    expect(within(renglon('Frijol')).queryByText(/Falta/)).not.toBeInTheDocument();
+    expect(screen.getByText(/vacío o en 0, se llena hasta el doble/)).toBeInTheDocument();
+    expect(screen.getByText(/se le pide al más barato/)).toBeInTheDocument();
+  });
+
+  it('pagina', async () => {
+    api.list.mockResolvedValue(pagina([fila(1, 'Arroz')], { total: 41, totalPages: 3 }) as any);
+    montar(<ResurtidoPage />);
+    await screen.findByText('Página 1 de 3');
+    expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    await waitFor(() => expect(api.list).toHaveBeenLastCalledWith({ almacenId: 1, page: 2, limit: 20 }));
+  });
+});
+
+describe('Pantalla Resurtido: mínimo y máximo', () => {
+  it('guarda al salir de la celda, sin volver a pedir la lista ni mover el renglón, aunque deje de cumplir el filtro', async () => {
+    api.detalle.mockResolvedValue(detalle([], [{ almacenId: 1, existencia: 3, puntoReorden: 5, existenciaMaxima: 0 }]) as any);
+    montar(<ResurtidoPage />, '/products/resurtido?filtro=sin-reorden');
+    await screen.findByText('Arroz');
+    escribir(campo('Pedir cuando baje a de Frijol'), '8');
+    escribir(campo('Pedir cuando baje a de Arroz'), '5');
+    salir(campo('Pedir cuando baje a de Arroz'));
+    await waitFor(() => expect(api.guardarMinimos).toHaveBeenCalledWith(1, 1, { puntoReorden: 5, existenciaMaxima: 0 }));
+    await waitFor(() => expect(within(renglon('Arroz')).queryByText('Falta')).not.toBeInTheDocument());
+    expect(campo('Pedir cuando baje a de Arroz').value).toBe('5');
+    // Lo escrito y no guardado en otra celda sigue ahí
+    expect(campo('Pedir cuando baje a de Frijol').value).toBe('8');
+    expect(api.list).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole('row').map((r) => r.textContent)).toEqual([
+      expect.stringContaining('Producto'), expect.stringContaining('Arroz'), expect.stringContaining('Frijol'),
+    ]);
+  });
+
+  it('guarda con Enter y Escape cancela', async () => {
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    const min = campo('Pedir cuando baje a de Arroz');
+    escribir(min, '9');
+    fireEvent.keyDown(min, { key: 'Escape' });
+    expect(min.value).toBe('');
+    salir(min);
+    expect(api.guardarMinimos).not.toHaveBeenCalled();
+    escribir(min, '2.5');
+    fireEvent.keyDown(min, { key: 'Enter' });
+    await waitFor(() => expect(api.guardarMinimos).toHaveBeenCalledWith(1, 1, { puntoReorden: 2.5, existenciaMaxima: 0 }));
+  });
+
+  it.each([['abc', 'Escribe un número'], ['-2', 'No puede ser negativo'], ['1.23456', 'Usa hasta 4 decimales'], ['10000000', 'No puede ser mayor que 9,999,999']])(
+    'con «%s» avisa junto a la celda, no guarda y conserva lo escrito', async (texto, mensaje) => {
+      montar(<ResurtidoPage />);
+      await screen.findByText('Arroz');
+      const min = campo('Pedir cuando baje a de Arroz');
+      escribir(min, texto);
+      salir(min);
+      expect(await within(min.closest('td')!).findByRole('alert')).toHaveTextContent(mensaje);
+      expect(min.value).toBe(texto);
+      expect(min).toHaveAttribute('aria-invalid', 'true');
+      expect(api.guardarMinimos).not.toHaveBeenCalled();
+    });
+
+  it('si el servidor rechaza, el error sale junto a la celda y al corregir la otra se mandan las dos', async () => {
+    api.list.mockResolvedValue(pagina([fila(1, 'Arroz', { puntoReorden: 2, existenciaMaxima: 5 })]) as any);
+    api.guardarMinimos.mockRejectedValueOnce({ response: { data: { message: '«Llenar hasta» no puede ser menor que «Pedir cuando baje a»' } } });
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    const min = campo('Pedir cuando baje a de Arroz');
+    const max = campo('Llenar hasta de Arroz');
+    escribir(min, '10');
+    salir(min);
+    expect(await within(min.closest('td')!).findByRole('alert')).toHaveTextContent('no puede ser menor');
+    expect(min.value).toBe('10');
+    escribir(max, '40');
+    salir(max);
+    await waitFor(() => expect(api.guardarMinimos).toHaveBeenLastCalledWith(1, 1, { puntoReorden: 10, existenciaMaxima: 40 }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  });
+
+  it('muestra el detalle de `errors[]`', async () => {
+    api.guardarMinimos.mockRejectedValue({ response: { data: { message: 'Error de validación', errors: ['El número no sirve'] } } });
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    const min = campo('Pedir cuando baje a de Arroz');
+    escribir(min, '1');
+    salir(min);
+    expect(await screen.findByRole('alert')).toHaveTextContent('El número no sirve');
+  });
+
+  it('dos celdas seguidas se guardan en orden y la segunda lleva ambas', async () => {
+    let soltar!: () => void;
+    api.guardarMinimos.mockImplementationOnce(() => new Promise<any>((ok) => { soltar = () => ok({ data: {} }); }));
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    const min = campo('Pedir cuando baje a de Arroz');
+    const max = campo('Llenar hasta de Arroz');
+    escribir(min, '10');
+    salir(min);
+    escribir(max, '40');
+    salir(max);
+    await waitFor(() => expect(api.guardarMinimos).toHaveBeenCalledTimes(1));
+    soltar();
+    await waitFor(() => expect(api.guardarMinimos).toHaveBeenLastCalledWith(1, 1, { puntoReorden: 10, existenciaMaxima: 40 }));
+    await waitFor(() => expect(max.value).toBe('40'));
+    expect(min.value).toBe('10');
+  });
+
+  it('sucursal con servidor propio: sólo lectura, con el motivo', async () => {
+    api.list.mockResolvedValue(pagina([fila(1, 'Arroz')], { soloLectura: true }) as any);
+    montar(<ResurtidoPage />, '/products/resurtido?almacen=2');
+    await screen.findByText('Arroz');
+    expect(screen.getByText(/tiene su propio servidor/)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /Pedir cuando baje a/ })).not.toBeInTheDocument();
+    // Los proveedores son del producto, no de la sucursal
+    expect(screen.getByRole('button', { name: 'Agregar proveedor a Arroz' })).toBeInTheDocument();
+  });
+
+  it('sin permiso para cambiar no hay ningún control de edición', async () => {
+    useAuthStore.setState({ user: usuario('products.read') });
+    api.list.mockResolvedValue(pagina([fila(1, 'Arroz', { puntoReorden: 4, proveedores: [la(7, 'La Central', true, 12)] })]) as any);
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    expect(screen.getByText(/No tienes permiso para cambiar/)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Agregar|Quitar/ })).not.toBeInTheDocument();
+    expect(within(renglon('Arroz')).getByText('La Central')).toBeInTheDocument();
+    expect(within(renglon('Arroz')).getByText('$12.00')).toBeInTheDocument();
+  });
+
+  it('al terminar renglones bajo un filtro, avanzar primero trae los que faltan sin saltárselos', async () => {
+    api.list.mockResolvedValue(pagina([fila(1, 'Arroz')], { total: 41, totalPages: 3 }) as any);
+    api.detalle.mockResolvedValue(detalle([], [{ almacenId: 1, existencia: 3, puntoReorden: 5, existenciaMaxima: 0 }]) as any);
+    montar(<ResurtidoPage />, '/products/resurtido?filtro=sin-reorden');
+    await screen.findByText('Arroz');
+    escribir(campo('Pedir cuando baje a de Arroz'), '5');
+    salir(campo('Pedir cuando baje a de Arroz'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver los que faltan' }));
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+    expect(api.list).toHaveBeenLastCalledWith({ almacenId: 1, filtro: 'sin-reorden', page: 1, limit: 20 });
+  });
+});
+
+describe('Proveedores de un producto', () => {
+  const conDos = () => api.list.mockResolvedValue(pagina([
+    fila(1, 'Arroz', { proveedores: [la(7, 'La Central', true, 12), la(8, 'El Sol', true, 0)] }),
+  ]) as any);
+
+  it('señala a quién se le pide según el orden de la API y el preferido sin costo', async () => {
+    conDos();
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    const primero = screen.getByRole('listitem', { name: 'La Central' });
+    const segundo = screen.getByRole('listitem', { name: 'El Sol' });
+    expect(within(primero).getByText('Se le pide a este')).toBeInTheDocument();
+    expect(within(segundo).queryByText('Se le pide a este')).not.toBeInTheDocument();
+    expect(within(segundo).getByText('Falta costo')).toBeInTheDocument();
+  });
+
+  it('guarda sólo el costo que se cambió; quién gana sigue a la API sin reacomodar la lista', async () => {
+    conDos();
+    api.detalle.mockResolvedValue(detalle([la(8, 'El Sol', true, 9), la(7, 'La Central', true, 12)]) as any);
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    const costo = campo('Costo de El Sol para Arroz');
+    salir(costo);
+    expect(api.guardarProveedor).not.toHaveBeenCalled();
+    escribir(costo, '9');
+    salir(costo);
+    await waitFor(() => expect(api.guardarProveedor).toHaveBeenCalledWith(1, 8, { costo: 9 }));
+    await waitFor(() => expect(within(screen.getByRole('listitem', { name: 'El Sol' })).getByText('Se le pide a este')).toBeInTheDocument());
+    expect(screen.getAllByRole('listitem').map((li) => li.getAttribute('aria-label'))).toEqual(['La Central', 'El Sol']);
+    expect(api.list).toHaveBeenCalledTimes(1);
+  });
+
+  it('marcar preferido manda sólo «preferido»', async () => {
+    api.list.mockResolvedValue(pagina([fila(1, 'Arroz', { proveedores: [la(7, 'La Central', false, 12)] })]) as any);
+    api.detalle.mockResolvedValue(detalle([la(7, 'La Central', true, 15)]) as any);
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Preferido: La Central para Arroz' }));
+    await waitFor(() => expect(api.guardarProveedor).toHaveBeenCalledWith(1, 7, { preferido: true }));
+    await waitFor(() => expect(screen.getByRole('checkbox')).toBeChecked());
+    // El costo que llegó con una recepción se ve, sin haberlo pisado
+    expect(campo('Costo de La Central para Arroz').value).toBe('15');
+  });
+
+  it('quitar pide confirmación', async () => {
+    conDos();
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    api.detalle.mockResolvedValue(detalle([la(7, 'La Central', true, 12)]) as any);
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar El Sol de Arroz' }));
+    expect(api.quitarProveedor).not.toHaveBeenCalled();
+    confirmar.mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar El Sol de Arroz' }));
+    await waitFor(() => expect(api.quitarProveedor).toHaveBeenCalledWith(1, 8));
+    await waitFor(() => expect(screen.queryByRole('listitem', { name: 'El Sol' })).not.toBeInTheDocument());
+  });
+
+  it('agrega buscando entre los activos, sin ofrecer los que ya tiene, y deja listo el costo', async () => {
+    conDos();
+    vi.mocked(providersApi.list).mockResolvedValue({ data: { data: [{ id: 7, razonSocial: 'La Central' }, { id: 9, razonSocial: 'Don Pepe' }] } } as any);
+    api.detalle.mockResolvedValue(detalle([la(7, 'La Central', true, 12), la(8, 'El Sol', true, 0), la(9, 'Don Pepe')]) as any);
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar proveedor a Arroz' }));
+    escribir(screen.getByRole('searchbox', { name: 'Buscar proveedor para Arroz' }), 'don');
+    await waitFor(() => expect(providersApi.list).toHaveBeenLastCalledWith({ search: 'don', estatus: 'ACTIVO', limit: 20 }));
+    expect(screen.queryByRole('button', { name: 'La Central' })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Don Pepe' }));
+    await waitFor(() => expect(api.guardarProveedor).toHaveBeenCalledWith(1, 9, {}));
+    await waitFor(() => expect(campo('Costo de Don Pepe para Arroz')).toHaveFocus());
+  });
+
+  it('sin proveedores dados de alta manda a Proveedores', async () => {
+    vi.mocked(providersApi.list).mockResolvedValue({ data: { data: [] } } as any);
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar proveedor a Arroz' }));
+    expect(await screen.findByRole('link', { name: 'Proveedores' })).toHaveAttribute('href', '/providers');
+  });
+});
+
+describe('Tarjeta de Resurtido en la ficha', () => {
+  const almacenes = [
+    { almacenId: 1, nombre: 'Bodega', existencia: 4, puntoReorden: 2, existenciaMaxima: 8, soloLectura: false },
+    { almacenId: 2, nombre: 'Norte', existencia: 0, puntoReorden: 0, existenciaMaxima: 0, soloLectura: true },
+  ];
+
+  it('muestra proveedores y mínimos por almacén, con sólo lectura donde toque', async () => {
+    api.detalle.mockResolvedValue(detalle([la(7, 'La Central', true, 12)], almacenes) as any);
+    montar(<ResurtidoCard productoId={1} descripcion="Arroz" />);
+    expect(await screen.findByRole('listitem', { name: 'La Central' })).toBeInTheDocument();
+    expect(campo('Pedir cuando baje a en Bodega').value).toBe('2');
+    expect(screen.queryByRole('textbox', { name: 'Pedir cuando baje a en Norte' })).not.toBeInTheDocument();
+    expect(within(renglon('Norte')).getByText(/tiene su propio servidor/)).toBeInTheDocument();
+  });
+
+  it('guarda los mínimos del almacén', async () => {
+    api.detalle.mockResolvedValue(detalle([], almacenes) as any);
+    montar(<ResurtidoCard productoId={1} descripcion="Arroz" />);
+    const max = await screen.findByRole('textbox', { name: 'Llenar hasta en Bodega' });
+    escribir(max, '');
+    salir(max);
+    await waitFor(() => expect(api.guardarMinimos).toHaveBeenCalledWith(1, 1, { puntoReorden: 2, existenciaMaxima: 0 }));
+  });
+});

@@ -187,7 +187,7 @@ describe('AgentesPage', () => {
     expect(screen.queryByText(/Opinión del/)).not.toBeInTheDocument();
   });
 
-  it('lista por nombre lo que no se pudo pedir, sin mandar a una ficha donde no se captura', async () => {
+  it('lista lo que no se pudo pedir y enlaza cada producto a Resurtido', async () => {
     vi.mocked(agentesApi.departamento).mockResolvedValue({
       data: {
         tareas: [],
@@ -197,13 +197,33 @@ describe('AgentesPage', () => {
         }],
       },
     } as any);
-    dibujarPagina('agentes.read');
+    dibujarPagina('agentes.read', 'products.read');
     fireEvent.click(await screen.findByRole('button', { name: /^Compras/ }));
     expect(await screen.findByText('Vela blanca')).toBeInTheDocument();
     expect(screen.getByText('Cerillos')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /OC-202612-000007/ }));
     expect(screen.getByText('Sal 1 kg')).toBeInTheDocument();
-    for (const nombre of ['Vela blanca', 'Cerillos', 'Sal 1 kg']) expect(screen.queryByRole('link', { name: nombre })).not.toBeInTheDocument();
+    for (const nombre of ['Vela blanca', 'Cerillos', 'Sal 1 kg']) {
+      expect(screen.getByRole('link', { name: nombre })).toHaveAttribute('href', `/products/resurtido?q=${new URLSearchParams({ q: nombre }).toString().slice(2)}`);
+    }
+  });
+
+  it('sin permiso para ver productos, lo que falta va sin enlace', async () => {
+    dibujarPagina('agentes.read');
+    fireEvent.click(await screen.findByRole('button', { name: /OC-202612-000007/ }));
+    expect(screen.getByText('Sal 1 kg')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Sal 1 kg' })).not.toBeInTheDocument();
+  });
+
+  it('avisa que hay un proveedor más barato, en la orden y al confirmar', async () => {
+    const masBaratos = [{ productoId: 1, descripcion: 'Arroz 1 kg', proveedor: 'El Sol', costo: 20, costoElegido: 24.8 }];
+    vi.mocked(agentesApi.porAutorizar).mockResolvedValue({ data: [{ ...orden, masBaratos }] } as any);
+    dibujarPagina('agentes.read', 'purchases.approve');
+    const aviso = 'Arroz 1 kg con El Sol a $20.00 (en esta orden, $24.80)';
+    expect(await screen.findByText(aviso)).toBeInTheDocument();
+    expect(screen.getByText('Más barato con otro proveedor:')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Autorizar' }));
+    expect(within(screen.getByRole('dialog')).getByText(aviso)).toBeInTheDocument();
   });
 
   it.each([['ALMACEN', /Días antes de volver a pedir/], ['FINANZAS', /Días de cuentas por pagar/]])('%s no acepta más de 365 días', async (clave, etiqueta) => {

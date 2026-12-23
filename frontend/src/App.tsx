@@ -61,6 +61,7 @@ const ExecutiveDashboard = React.lazy(() => import('@/pages/dashboard/ExecutiveD
 const CartaPortePage = React.lazy(() => import('@/pages/CartaPorte/CartaPortePage'));
 const CajasPage = React.lazy(() => import('@/pages/cajas/CajasPage'));
 const EquipoCajaPage = React.lazy(() => import('@/pages/cajas/EquipoCajaPage'));
+const ResurtidoPage = React.lazy(() => import('@/pages/products/ResurtidoPage'));
 const EtiquetasAnaquelPage = React.lazy(() => import('@/pages/products/EtiquetasAnaquelPage'));
 const SeguridadPage = React.lazy(() => import('@/pages/seguridad/SeguridadPage'));
 const CuentasPage = React.lazy(() => import('@/pages/Contable/CuentasPage'));
@@ -105,6 +106,7 @@ export default function App() {
         <Route path="/" element={<DashboardPage />} />
         <Route path="/products" element={<ProductsPage />} />
         <Route path="/products/prices" element={<PreciosMasivosPage />} />
+        <Route path="/products/resurtido" element={<ResurtidoPage />} />
         <Route path="/products/:id" element={<ProductDetailPage />} />
         <Route path="/products/categories" element={<CategoriesPage />} />
         <Route path="/catalog/brands" element={<BrandsPage />} />

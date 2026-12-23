@@ -497,3 +497,14 @@ export const agentesApi = {
   parametros: (clave: string, parametros: Record<string, number>) => api.put(`/agentes/departamentos/${clave}/parametros`, { parametros }),
   reintentar: (tareaId: number) => api.post(`/agentes/tareas/${tareaId}/reintentar`),
 };
+
+export const resurtidoApi = {
+  list: (params: any) => api.get('/products/resurtido', { params }),
+  almacenes: () => api.get('/products/resurtido/almacenes'),
+  detalle: (productoId: number) => api.get(`/products/${productoId}/resurtido`),
+  guardarProveedor: (productoId: number, proveedorId: number, data: { costo?: number; preferido?: boolean }) =>
+    api.put(`/products/${productoId}/proveedores/${proveedorId}`, data),
+  quitarProveedor: (productoId: number, proveedorId: number) => api.delete(`/products/${productoId}/proveedores/${proveedorId}`),
+  guardarMinimos: (productoId: number, almacenId: number, data: { puntoReorden: number; existenciaMaxima: number }) =>
+    api.put(`/products/${productoId}/resurtido/${almacenId}`, data),
+};

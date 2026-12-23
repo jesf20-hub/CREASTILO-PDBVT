@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { agentesApi } from '@/services/api';
+import { useAuthStore } from '@/stores/authStore';
+import { hasPermiso } from '@/components/layout/Sidebar';
 import { estadoDe, type Nodo } from './MapaAgentes';
 
 // El panel de un departamento: encender, ajustar y ver qué hizo su agente (ADR-017).
@@ -32,10 +35,11 @@ export interface Producto { productoId: number; descripcion: string }
 
 /** Lo que Compras no pudo pedir, y qué le falta a cada producto. */
 export function NoPedidos({ sinProveedor = [], sinCosto = [] }: { sinProveedor?: Producto[]; sinCosto?: Producto[] }) {
+  const user = useAuthStore((s) => s.user);
+  const puedeVer = hasPermiso(user, 'products.read');
   const grupos = [
-    // Ninguna pantalla captura el proveedor de un producto (ADR-017), así que no hay a dónde mandar
-    { titulo: 'No se pidieron por no tener proveedor', ayuda: 'El ERP todavía no tiene pantalla para capturarlo: avisa a quien administra el sistema.', productos: sinProveedor },
-    { titulo: 'No se pidieron por no tener costo', ayuda: 'Ponles precio de compra en Productos.', productos: sinCosto },
+    { titulo: 'No se pidieron por no tener proveedor', ayuda: 'Captúralo en Resurtido.', productos: sinProveedor },
+    { titulo: 'No se pidieron por no tener costo', ayuda: 'Captura su costo en Resurtido.', productos: sinCosto },
   ];
   return (
     <>
@@ -43,7 +47,13 @@ export function NoPedidos({ sinProveedor = [], sinCosto = [] }: { sinProveedor?:
         <div key={g.titulo} className="text-sm">
           <p className="font-medium">{g.titulo}:</p>
           <ul className="list-disc pl-5 break-words">
-            {g.productos.map((p) => <li key={p.productoId}>{p.descripcion}</li>)}
+            {g.productos.map((p) => (
+              <li key={p.productoId}>
+                {puedeVer
+                  ? <Link to={`/products/resurtido?${new URLSearchParams({ q: p.descripcion })}`} className="text-primary-600 underline dark:text-primary-400">{p.descripcion}</Link>
+                  : p.descripcion}
+              </li>
+            ))}
           </ul>
           <p className="text-gray-600 dark:text-gray-300">{g.ayuda}</p>
         </div>
