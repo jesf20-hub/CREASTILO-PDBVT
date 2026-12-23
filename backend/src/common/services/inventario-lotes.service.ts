@@ -29,6 +29,17 @@ const EPS = 0.00001;
 const fecha = (d: unknown): string | null => (d ? new Date(d as string).toISOString().slice(0, 10) : null);
 
 /**
+ * Caducidad de un lote cuando le vuelve a entrar mercancía: la más próxima, para que PEPS
+ * lo venda primero y una caducidad corta no quede escondida. Si el lote ya estaba vacío,
+ * manda la de lo que entra. Antes nunca cambiaba (Fase 6, ADR-016).
+ */
+export function caducidadAlUnir(lote: { cantidad: number; fechaCaducidad: Date | null } | null, entrante: Date | null): Date | null {
+  const actual = lote?.fechaCaducidad ?? null;
+  if (!lote || lote.cantidad <= EPS || !actual || !entrante) return entrante ?? actual;
+  return entrante < actual ? entrante : actual;
+}
+
+/**
  * Movimientos de inventario que respetan los lotes (Fase 2).
  *
  * La salida reparte PEPS (primero lo que caduca antes) y devuelve de qué lotes
@@ -229,15 +240,21 @@ export class InventarioLotesService {
     for (const p of porciones) {
       let loteId: number | null = null;
       if (p.numeroLote) {
+        const llave = { productoId_almacenId_numeroLote: { productoId: a.productoId, almacenId: a.almacenId, numeroLote: p.numeroLote } };
+        const previo = await tx.productoLote.findUnique({ where: llave, select: { cantidadActual: true, fechaCaducidad: true } });
+        const caducidad = p.fechaCaducidad ? new Date(p.fechaCaducidad) : null;
         const lote = await tx.productoLote.upsert({
-          where: { productoId_almacenId_numeroLote: { productoId: a.productoId, almacenId: a.almacenId, numeroLote: p.numeroLote } },
+          where: llave,
           create: {
             productoId: a.productoId, almacenId: a.almacenId, numeroLote: p.numeroLote, proveedorId: p.proveedorId,
             fechaIngreso: p.fechaIngreso ? new Date(p.fechaIngreso) : new Date(),
-            fechaCaducidad: p.fechaCaducidad ? new Date(p.fechaCaducidad) : null,
+            fechaCaducidad: caducidad,
             cantidadInicial: p.cantidad, cantidadActual: p.cantidad, costoUnitario: p.costo, estatus: 'DISPONIBLE',
           },
-          update: { cantidadActual: { increment: p.cantidad }, estatus: 'DISPONIBLE' },
+          update: {
+            cantidadActual: { increment: p.cantidad }, estatus: 'DISPONIBLE',
+            fechaCaducidad: caducidadAlUnir(previo && { cantidad: Number(previo.cantidadActual), fechaCaducidad: previo.fechaCaducidad }, caducidad),
+          },
         });
         loteId = lote.id;
       }

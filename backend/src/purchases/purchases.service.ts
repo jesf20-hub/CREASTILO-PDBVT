@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
+import { caducidadAlUnir } from '../common/services/inventario-lotes.service';
 import { CreatePurchaseOrderDto, ReceivePurchaseDto } from './dto/purchase.dto';
 
 @Injectable()
@@ -162,9 +163,17 @@ export class PurchasesService {
         totalRecibido += item.cantidadRecibida;
         totalAceptado += item.cantidadAceptada;
 
-        if (item.loteNumero) {
-          await tx.productoLote.create({
-            data: {
+        let loteId: number | null = null;
+        if (item.loteNumero && item.cantidadAceptada > 0) {
+          // Si el lote ya existe se le suma, a costo promedio. Antes la recepción fallaba
+          // por el número repetido (Fase 6, ADR-016).
+          const llave = { productoId_almacenId_numeroLote: { productoId: item.productoId, almacenId: orden.almacenDestinoId, numeroLote: item.loteNumero } };
+          const previo = await tx.productoLote.findUnique({ where: llave });
+          const habia = Math.max(0, Number(previo?.cantidadActual ?? 0));
+          const caducidad = item.loteFechaCaducidad ? new Date(item.loteFechaCaducidad) : null;
+          const lote = await tx.productoLote.upsert({
+            where: llave,
+            create: {
               productoId: item.productoId,
               proveedorId: orden.proveedorId,
               almacenId: orden.almacenDestinoId,
@@ -175,12 +184,21 @@ export class PurchasesService {
               cantidadActual: item.cantidadAceptada,
               costoUnitario: item.costoUnitario,
             },
+            update: {
+              cantidadActual: { increment: item.cantidadAceptada },
+              cantidadInicial: { increment: item.cantidadAceptada },
+              costoUnitario: (habia * Number(previo?.costoUnitario ?? 0) + item.cantidadAceptada * item.costoUnitario) / (habia + item.cantidadAceptada),
+              fechaCaducidad: caducidadAlUnir(previo && { cantidad: habia, fechaCaducidad: previo.fechaCaducidad }, caducidad),
+              estatus: 'DISPONIBLE',
+            },
           });
+          loteId = lote.id;
         }
 
         await tx.movimientoInventario.create({
           data: {
             productoId: item.productoId,
+            loteId,
             almacenId: orden.almacenDestinoId,
             tipoMovimiento: 'ENTRADA_COMPRA',
             referenciaTipo: 'COMPRA',

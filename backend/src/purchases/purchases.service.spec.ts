@@ -31,7 +31,7 @@ describe('PurchasesService.receive — factura y CxP correctas', () => {
 
   beforeEach(async () => {
     tx = {
-      productoLote: { create: jest.fn() },
+      productoLote: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn(async () => ({ id: 77 })) },
       movimientoInventario: { create: jest.fn() },
       inventario: { upsert: jest.fn() },
       ordenCompraDetalle: { update: jest.fn() },
@@ -63,6 +63,26 @@ describe('PurchasesService.receive — factura y CxP correctas', () => {
     expect(tx.cuentaPagar.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ facturaProveedorId: 555 }) }),
     );
+  });
+
+  it('recibir un lote que ya existe lo suma con la caducidad más próxima y costo promedio (ADR-016)', async () => {
+    // Antes tronaba por el único (producto, almacén, número de lote).
+    tx.productoLote.findUnique.mockResolvedValue({ id: 77, cantidadActual: 10, costoUnitario: 8, fechaCaducidad: new Date('2027-01-10') });
+    const items = [{ ...dto.items[0], costoUnitario: 12, loteNumero: 'L1', loteFechaCaducidad: new Date('2027-01-05') }];
+    await service.receive({ ...dto, items } as any, 42);
+    const { where, update } = tx.productoLote.upsert.mock.calls[0][0];
+    expect(where).toEqual({ productoId_almacenId_numeroLote: { productoId: 501, almacenId: 7, numeroLote: 'L1' } });
+    expect(update).toEqual({
+      cantidadActual: { increment: 10 }, cantidadInicial: { increment: 10 }, costoUnitario: 10,
+      fechaCaducidad: new Date('2027-01-05'), estatus: 'DISPONIBLE',
+    });
+    expect(tx.movimientoInventario.create.mock.calls[0][0].data.loteId).toBe(77);
+  });
+
+  it('si no se aceptó nada, no crea un lote vacío (ADR-016)', async () => {
+    const items = [{ ...dto.items[0], cantidadAceptada: 0, cantidadRechazada: 10, loteNumero: 'L1' }];
+    await service.receive({ ...dto, items } as any, 42);
+    expect(tx.productoLote.upsert).not.toHaveBeenCalled();
   });
 
   it('atribuye la CxP a la sucursal de la orden de compra', async () => {

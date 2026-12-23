@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { InventarioLotesService, Porcion } from './inventario-lotes.service';
+import { InventarioLotesService, Porcion, caducidadAlUnir } from './inventario-lotes.service';
 
 // Fase 2 (ADR-012): los traspasos, la carga de la camioneta y las mermas mueven
 // la mercancía por lote, sin perder costo ni caducidad.
@@ -17,7 +17,7 @@ function txFalso(opts: { aplicaLote: boolean; existencia: number; lotes?: any[] 
     $executeRawUnsafe: jest.fn().mockResolvedValue(1),
     movimientoInventario: { create: jest.fn().mockResolvedValue({}) },
     inventario: { upsert: jest.fn().mockResolvedValue({}) },
-    productoLote: { upsert: jest.fn().mockImplementation(({ where }: any) => Promise.resolve({ id: where.productoId_almacenId_numeroLote.numeroLote === 'L1' ? 101 : 102 })) },
+    productoLote: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn().mockImplementation(({ where }: any) => Promise.resolve({ id: where.productoId_almacenId_numeroLote.numeroLote === 'L1' ? 101 : 102 })) },
   };
   return tx;
 }
@@ -87,6 +87,34 @@ describe('InventarioLotesService', () => {
     expect(up.create.costoUnitario).toBe(8);
     expect(tx.movimientoInventario.create.mock.calls.map((c: any) => c[0].data.loteId)).toEqual([101, null]);
     expect(tx.$executeRawUnsafe).toHaveBeenLastCalledWith(expect.stringContaining('+'), 3, 1, 5);
+  });
+
+  it('caducidadAlUnir se queda con la más próxima (ADR-016)', () => {
+    const cerca = new Date('2027-01-05'), lejos = new Date('2027-01-10');
+    expect(caducidadAlUnir({ cantidad: 3, fechaCaducidad: lejos }, cerca)).toBe(cerca);
+    expect(caducidadAlUnir({ cantidad: 3, fechaCaducidad: cerca }, lejos)).toBe(cerca);
+    expect(caducidadAlUnir({ cantidad: 3, fechaCaducidad: null }, cerca)).toBe(cerca);
+    expect(caducidadAlUnir({ cantidad: 3, fechaCaducidad: cerca }, null)).toBe(cerca);
+    expect(caducidadAlUnir({ cantidad: 3, fechaCaducidad: null }, null)).toBeNull();
+    expect(caducidadAlUnir(null, cerca)).toBe(cerca);
+  });
+
+  it('si el lote ya estaba vacío, manda la caducidad de lo que entra (ADR-016)', () => {
+    const vieja = new Date('2026-01-05'), nueva = new Date('2027-01-10');
+    expect(caducidadAlUnir({ cantidad: 0, fechaCaducidad: vieja }, nueva)).toBe(nueva);
+    expect(caducidadAlUnir({ cantidad: 0, fechaCaducidad: vieja }, null)).toBe(vieja);
+  });
+
+  it('entrada a un lote existente conserva la caducidad más próxima y lo deja DISPONIBLE (ADR-016)', async () => {
+    const tx = txFalso({ aplicaLote: true, existencia: 1 });
+    tx.productoLote.findUnique.mockResolvedValue({ id: 101, cantidadActual: 4, fechaCaducidad: new Date('2027-01-10') });
+    await svc.entrada(tx, {
+      ...base, tipo: 'TRASPASO_ENTRADA',
+      porciones: [{ loteId: null, numeroLote: 'L1', cantidad: 2, costo: 8, fechaCaducidad: '2027-01-05', fechaIngreso: null, proveedorId: null }],
+    });
+    const { update } = tx.productoLote.upsert.mock.calls[0][0];
+    expect(update.fechaCaducidad).toEqual(new Date('2027-01-05'));
+    expect(update.estatus).toBe('DISPONIBLE');
   });
 
   it('traspasar no acepta el mismo almacén', async () => {
