@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { CreatePedidoDto } from './dto/pedido.dto';
 import { VisitasService } from '../visitas/visitas.service';
+import { AHORA_UTC } from '../common/utils/lotes-sql';
 
 @Injectable()
 export class PedidosService {
@@ -178,7 +179,7 @@ export class PedidosService {
         });
 
         await tx.$executeRawUnsafe(
-          `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" - $1 WHERE "producto_id" = $2 AND "almacen_id" = $3`,
+          `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" - $1, "updated_at" = ${AHORA_UTC} WHERE "producto_id" = $2 AND "almacen_id" = $3`,
           Number(det.cantidad), det.productoId, pedido.sucursalId
         );
 

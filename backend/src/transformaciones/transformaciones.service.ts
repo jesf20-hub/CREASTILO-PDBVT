@@ -5,6 +5,7 @@ import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { InventarioLotesService, Porcion, siguienteFolio } from '../common/services/inventario-lotes.service';
 import { diaDeColumna, hoy, inicioDelDia, sumarDias } from '../common/utils/fechas';
 import { CancelarTransformacionDto, CrearTransformacionDto } from './transformaciones.dto';
+import { AHORA_UTC, sacarDeLote } from '../common/utils/lotes-sql';
 
 const EPS = 0.00001;
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -210,13 +211,13 @@ export class TransformacionesService {
           if (!lote || Number(lote.cantidad_actual) < cant - 0.001) {
             throw new BadRequestException(`No se puede cancelar: ya se movió mercancía del lote ${lote?.numero_lote ?? r.loteId} de "${r.producto.descripcionCorta}"`);
           }
-          await tx.$executeRawUnsafe(`UPDATE "producto_lotes" SET "cantidad_actual" = "cantidad_actual" - $1 WHERE "id" = $2`, cant, r.loteId);
+          await sacarDeLote(tx, r.loteId, cant);
         }
         if (existencia < cant - 0.001) {
           throw new BadRequestException(`No se puede cancelar: ya no hay ${cant} de "${r.producto.descripcionCorta}" (quedan ${existencia})`);
         }
         await tx.$executeRawUnsafe(
-          `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" - $1 WHERE "producto_id" = $2 AND "almacen_id" = $3`,
+          `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" - $1, "updated_at" = ${AHORA_UTC} WHERE "producto_id" = $2 AND "almacen_id" = $3`,
           cant, r.productoId, t.almacenId,
         );
         await tx.movimientoInventario.create({

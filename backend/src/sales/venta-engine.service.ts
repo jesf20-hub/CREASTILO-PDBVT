@@ -5,6 +5,7 @@ import { SupervisorService } from '../common/services/supervisor.service';
 import { CreateSaleDto } from './dto/sale.dto';
 import { DetalleCreateInput } from './interfaces/sale.types';
 import { diaDeColumna, hoy } from '../common/utils/fechas';
+import { AHORA_UTC, sacarDeLote } from '../common/utils/lotes-sql';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -138,10 +139,7 @@ export class VentaEngineService {
     let vendido = 0;
     for (const p of porciones) {
       if (p.loteId) {
-        await tx.$executeRawUnsafe(
-          `UPDATE "producto_lotes" SET "cantidad_actual" = "cantidad_actual" - $1 WHERE "id" = $2`,
-          p.cantidad, p.loteId,
-        );
+        await sacarDeLote(tx, p.loteId, p.cantidad);
       }
       movimientos.push({
         productoId,
@@ -160,7 +158,7 @@ export class VentaEngineService {
       vendido += p.cantidad;
     }
     await tx.$executeRawUnsafe(
-      `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" - $1 WHERE "producto_id" = $2 AND "almacen_id" = $3`,
+      `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" - $1, "updated_at" = ${AHORA_UTC} WHERE "producto_id" = $2 AND "almacen_id" = $3`,
       cantidad, productoId, almacenId,
     );
     return porciones;

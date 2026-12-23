@@ -1,6 +1,7 @@
 import { pisoFolio, prefijoFolio } from '../../sync/modo';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma, TipoMovimientoInventario, TipoReferenciaMovimiento } from '@prisma/client';
+import { AHORA_UTC, sacarDeLote } from '../utils/lotes-sql';
 
 type Tx = Prisma.TransactionClient;
 
@@ -163,9 +164,7 @@ export class InventarioLotesService {
             loteId: l.id, numeroLote: l.numero_lote, cantidad: toma, costo: d.costo,
             fechaCaducidad: fecha(l.fecha_caducidad), fechaIngreso: fecha(l.fecha_ingreso), proveedorId: l.proveedor_id ?? null,
           });
-          await tx.$executeRawUnsafe(
-            `UPDATE "producto_lotes" SET "cantidad_actual" = "cantidad_actual" - $1 WHERE "id" = $2`, toma, l.id,
-          );
+          await sacarDeLote(tx, l.id, toma);
         } else {
           porciones.push({ loteId: null, numeroLote: null, cantidad: toma, costo: d.costo, fechaCaducidad: null, fechaIngreso: null, proveedorId: null });
         }
@@ -188,9 +187,7 @@ export class InventarioLotesService {
           loteId: l.id, numeroLote: l.numero_lote, cantidad: toma, costo,
           fechaCaducidad: fecha(l.fecha_caducidad), fechaIngreso: fecha(l.fecha_ingreso), proveedorId: l.proveedor_id ?? null,
         });
-        await tx.$executeRawUnsafe(
-          `UPDATE "producto_lotes" SET "cantidad_actual" = "cantidad_actual" - $1 WHERE "id" = $2`, toma, l.id,
-        );
+        await sacarDeLote(tx, l.id, toma);
         resta -= toma;
       }
     }
@@ -213,7 +210,7 @@ export class InventarioLotesService {
       antes -= p.cantidad;
     }
     await tx.$executeRawUnsafe(
-      `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" - $1 WHERE "producto_id" = $2 AND "almacen_id" = $3`,
+      `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" - $1, "updated_at" = ${AHORA_UTC} WHERE "producto_id" = $2 AND "almacen_id" = $3`,
       cantidad, a.productoId, a.almacenId,
     );
     return porciones;
@@ -270,7 +267,7 @@ export class InventarioLotesService {
       antes += p.cantidad;
     }
     await tx.$executeRawUnsafe(
-      `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" + $1 WHERE "producto_id" = $2 AND "almacen_id" = $3`,
+      `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" + $1, "updated_at" = ${AHORA_UTC} WHERE "producto_id" = $2 AND "almacen_id" = $3`,
       total, a.productoId, a.almacenId,
     );
     return total;

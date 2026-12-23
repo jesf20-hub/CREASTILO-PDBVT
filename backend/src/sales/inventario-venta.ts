@@ -1,4 +1,5 @@
 import { Prisma, TipoReferenciaMovimiento } from '@prisma/client';
+import { AHORA_UTC, regresarALote } from '../common/utils/lotes-sql';
 
 type Tx = Prisma.TransactionClient;
 
@@ -72,14 +73,11 @@ export async function regresarDetalle(
     );
     const antes = Number(inv?.existencia_actual ?? 0);
     await tx.$executeRawUnsafe(
-      `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" + $1 WHERE "producto_id" = $2 AND "almacen_id" = $3`,
+      `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" + $1, "updated_at" = ${AHORA_UTC} WHERE "producto_id" = $2 AND "almacen_id" = $3`,
       cant, r.productoId, almacenId,
     );
     if (r.loteId) {
-      await tx.$executeRawUnsafe(
-        `UPDATE "producto_lotes" SET "cantidad_actual" = "cantidad_actual" + $1 WHERE "id" = $2`,
-        cant, r.loteId,
-      );
+      await regresarALote(tx, r.loteId, cant);
     }
     await tx.movimientoInventario.create({
       data: {
