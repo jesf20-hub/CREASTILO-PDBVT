@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { almacenDeVenta, regresarDetalle, Regreso } from '../sales/inventario-venta';
 import { condicionDe, darDeBajaLoDevuelto } from '../devoluciones/merma-devolucion';
 import { aplicarDevolucionACredito } from '../devoluciones/credito-devolucion';
+import { importeDevuelto } from '../devoluciones/importe-devolucion';
 import { c, p } from '../common/utils/fechas';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { SupervisorService } from '../common/services/supervisor.service';
@@ -451,13 +452,12 @@ ${venta.pagos?.map((p:any)=>`<div>${e(p.metodoPago)}: $${Number(p.monto).toFixed
           resta -= cant;
           devuelto.set(d.id, (devuelto.get(d.id) ?? 0) + cant);
 
-          const sub = cant * Number(d.precioUnitario) - Number(d.descuento) * (cant / Number(d.cantidad));
-          const ivaLinea = sub * (Number(d.iva) / 100);
-          subtotal += sub;
-          iva += ivaLinea;
+          const importe = importeDevuelto(d, cant);
+          subtotal += importe.subtotal;
+          iva += importe.iva;
           dets.push({
             ventaDetalleId: d.id, productoId: d.productoId, cantidad: cant,
-            precioUnitario: d.precioUnitario, subtotal: sub, iva: ivaLinea, total: sub + ivaLinea, condicion,
+            precioUnitario: d.precioUnitario, ...importe, condicion,
           });
 
           const regresos = await regresarDetalle(tx, {

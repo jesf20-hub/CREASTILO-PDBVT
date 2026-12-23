@@ -5,6 +5,7 @@ import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { aColumna, c, hoy, p } from '../common/utils/fechas';
 import { InventarioLotesService } from '../common/services/inventario-lotes.service';
 import { aplicarDevolucionACredito } from './credito-devolucion';
+import { importeDevuelto } from './importe-devolucion';
 import { condicionDe, darDeBajaLoDevuelto } from './merma-devolucion';
 
 @Injectable()
@@ -89,10 +90,9 @@ export class DevolucionesService {
       devuelto.set(detalleVenta.id, (devuelto.get(detalleVenta.id) ?? 0) + cantidad);
       const condicion = condicionDe(item);
 
-      const itemSubtotal = cantidad * Number(detalleVenta.precioUnitario);
-      const itemIva = itemSubtotal * (Number(detalleVenta.iva) / 100);
-      subtotal += itemSubtotal;
-      ivaTotal += itemIva;
+      const importe = importeDevuelto(detalleVenta, cantidad);
+      subtotal += importe.subtotal;
+      ivaTotal += importe.iva;
 
       return {
         detalleVenta,
@@ -103,9 +103,7 @@ export class DevolucionesService {
           productoId: detalleVenta.productoId,
           cantidad,
           precioUnitario: detalleVenta.precioUnitario,
-          subtotal: itemSubtotal,
-          iva: Number(detalleVenta.iva),
-          total: itemSubtotal + itemIva,
+          ...importe,
           condicion,
         },
       };
