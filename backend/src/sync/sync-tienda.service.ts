@@ -105,7 +105,7 @@ export class SyncTiendaService implements OnModuleInit, OnApplicationShutdown {
   async estado() {
     if (!esTienda()) return { modo: 'NUBE' as const };
     const e = await this.leer<EstadoGuardado>('estado', {});
-    let servidor = '';
+    let servidor: string;
     try {
       servidor = new URL(process.env.ERP_NUBE_URL || '').host;
     } catch {
@@ -179,7 +179,7 @@ export class SyncTiendaService implements OnModuleInit, OnApplicationShutdown {
       throw new ErrorNube(`Sin conexión con el servidor principal (${e?.cause?.code ?? e?.name ?? 'error de red'})`, 0);
     }
     const texto = await resp.text();
-    let json: any = null;
+    let json: any;
     try {
       json = texto ? JSON.parse(texto) : null;
     } catch {

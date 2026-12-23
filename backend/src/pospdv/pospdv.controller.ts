@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Delete, Param, Body, Query, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Param, Body, Query, Res, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { PospdvService } from './pospdv.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';

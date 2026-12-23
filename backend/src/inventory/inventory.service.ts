@@ -1,6 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { Prisma } from '@prisma/client';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { InventarioLotesService } from '../common/services/inventario-lotes.service';
 import { diaDeColumna } from '../common/utils/fechas';

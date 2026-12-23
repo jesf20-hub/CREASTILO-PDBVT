@@ -1,6 +1,6 @@
 import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const pdfParse = require('pdf-parse');
 
 interface ExtractedInvoice {
@@ -30,7 +30,7 @@ export class OcrService {
     // no hay una sucursal explícita en el flujo. Ver ADR-007.
     const usuario = await this.prisma.usuario.findUnique({ where: { id: userId }, select: { sucursalId: true } });
 
-    let rawContent = '';
+    let rawContent: string;
     let extracted: ExtractedInvoice;
 
     if (file.mimetype === 'text/xml' || file.mimetype === 'application/xml' || file.originalname?.endsWith('.xml')) {
