@@ -15,9 +15,9 @@ Al cerrar la Fase 5 quedaron anotados huecos que podían mostrar cifras equivoca
 | 2 | La devolución de la caja baja la cuenta por cobrar | `e8a5c89` |
 | 3 | `/devoluciones` considera el descuento del renglón | `2204697` |
 | 4 | Ventas del dashboard por día de la tienda | `c569eb7` |
-| 5 | Los ajustes de conteo mueven los lotes | `39257cb` |
+| 5 | Los ajustes de conteo mueven los lotes | `39257cb` y `280883a` |
 | 6 | Caducidad al volver a entrar a un lote; compras con lote repetido | `377dd2b` |
-| 7 | Los lotes vacíos quedan AGOTADO; `updated_at` en el SQL directo | `58c2eac` y el siguiente |
+| 7 | Los lotes vacíos quedan AGOTADO; `updated_at` en el SQL directo | `58c2eac` y `3dbbc79` |
 
 No hay permisos nuevos.
 
@@ -27,6 +27,7 @@ No hay permisos nuevos.
 
 - `mermas` entra a las tablas de subida. La merma tiene ahora `updatedAt`, y con esa fecha la tienda sabe qué subir. Una merma que ya subió y se cancela después vuelve a subir y cambia de estatus en la nube.
 - El principal revisa que el id esté en el rango de la sucursal y que el almacén sea suyo, igual que con las ventas.
+- El principal no cancela la merma de una tienda que se sincroniza: la tienda es dueña de su inventario y no se enteraría. Se cancela en la tienda.
 - Si la tienda se reinstala, sus folios `S{n}-MR-…` siguen adelante, como los de venta.
 
 ### Devolución a crédito y con descuento (2 y 3)
@@ -45,6 +46,8 @@ No hay permisos nuevos.
 
 - El faltante sale del lote elegido o, si no se elige, del que caduca antes. No se puede sacar de un lote más de lo que tiene.
 - El sobrante entra al lote elegido o, si no se elige, sin lote y al último costo.
+- Para un sobrante, la pantalla ofrece también los últimos lotes agotados.
+- La lista de lotes fallaba al filtrar por producto o almacén, también en la pantalla de Lotes: los filtros llegaban como texto. Corregido.
 - Un ajuste que toca varios lotes deja un movimiento por lote, cada uno a su costo.
 - La pantalla de Inventario ajusta y traspasa desde el almacén de la tarjeta. Antes, sin filtro de almacén, siempre usaba el almacén 1.
 
@@ -69,6 +72,9 @@ No hay permisos nuevos.
 ## Límites conocidos
 
 - **Descuadres viejos.** Los lotes que ya no coincidían con la existencia no se corrigen solos: hay que contar y ajustar.
+- **Número de lote reutilizado.** Si un lote se vende todo, se vuelve a comprar con el mismo número y luego regresa mercancía vieja, ésta queda con la caducidad nueva.
+- **Centavos en la caja.** Devolver a crédito de una en una puede dejar un centavo de deuda, por el redondeo de cada devolución.
+- **Movimientos simultáneos.** Un ajuste por lote o una devolución a crédito al mismo tiempo que otra venta, abono o devolución de lo mismo no se bloquean entre sí del todo.
 - **Tablero ejecutivo (BI).** Sus cifras de hoy, mes y año todavía usan el día del servidor.
 - **Pedidos.** Surtir un pedido baja la existencia sin tocar los lotes.
 - **Devoluciones de la tienda.** Siguen como documento en la tienda; suben la mercancía y las mermas, no la devolución.
@@ -76,5 +82,6 @@ No hay permisos nuevos.
 
 ## Pruebas
 
-- Backend: 46 suites, 305 pruebas. Frontend: tsc limpio y 19 pruebas de vitest.
-- Prueba de punta a punta: 23 de 23, con un principal y una tienda en copias desechables de la base.
+- Backend: 47 suites, 310 pruebas. Frontend: tsc limpio y 19 pruebas de vitest.
+- Prueba de punta a punta: 24 de 24, con un principal y una tienda en copias desechables de la base.
+- Navegador: el formulario de ajuste carga los lotes y ajusta el almacén de la tarjeta.

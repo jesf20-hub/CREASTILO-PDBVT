@@ -71,6 +71,15 @@ describe('ajustes de conteo con lotes (ADR-016)', () => {
     expect(productoLote.findMany.mock.calls[0][0].where).toEqual({ productoId: 9, almacenId: 2, estatus: 'DISPONIBLE' });
   });
 
+  it('la lista de lotes puede venir de lo más reciente a lo más viejo', async () => {
+    const productoLote = { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) };
+    const s = new InventoryService({ productoLote } as any, {} as any, lotes);
+    await s.findLotes({ estatus: 'AGOTADO', orden: 'recientes' } as any);
+    expect(productoLote.findMany.mock.calls[0][0].orderBy).toEqual({ updatedAt: 'desc' });
+    await s.findLotes({});
+    expect(productoLote.findMany.mock.calls[1][0].orderBy).toEqual({ fechaCaducidad: 'asc' });
+  });
+
   it('un producto sin lote se ajusta igual que antes', async () => {
     tx.producto = { findUnique: jest.fn().mockResolvedValue({ id: 1, descripcionCorta: 'Sal', aplicaLote: false }) };
     tx.$queryRawUnsafe = jest.fn().mockResolvedValue([{ existencia_actual: 9, ultimo_costo: 10 }]);

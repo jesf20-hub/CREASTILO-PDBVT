@@ -191,7 +191,7 @@ export class InventoryService {
     return { message: 'Traspaso exitoso' };
   }
 
-  async findLotes(query: { page?: number; limit?: number; productoId?: number; almacenId?: number; estatus?: string }) {
+  async findLotes(query: { page?: number; limit?: number; productoId?: number; almacenId?: number; estatus?: string; orden?: string }) {
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 30;
     const skip = (page - 1) * limit;
@@ -212,7 +212,7 @@ export class InventoryService {
           almacen: { select: { id: true, nombre: true } },
           proveedor: { select: { id: true, razonSocial: true } },
         },
-        orderBy: { fechaCaducidad: 'asc' },
+        orderBy: query.orden === 'recientes' ? { updatedAt: 'desc' } : { fechaCaducidad: 'asc' },
       }),
       this.prisma.productoLote.count({ where }),
     ]);

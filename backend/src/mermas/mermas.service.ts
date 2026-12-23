@@ -5,6 +5,7 @@ import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { InventarioLotesService, Porcion, siguienteFolio } from '../common/services/inventario-lotes.service';
 import { motivoPorCodigo, resolverMotivo } from '../motivos/resolver-motivo';
 import { diaDeColumna, hoy } from '../common/utils/fechas';
+import { enRango, esTienda } from '../sync/modo';
 import { BajaLoteDto, CancelarMermaDto, CreateMermaDto } from './mermas.dto';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -181,6 +182,14 @@ export class MermasService {
       if (!merma) throw new NotFoundException('Merma no encontrada');
       await this.asegurarAlcance(merma.almacenId, tenantId);
       if (merma.estatus === 'CANCELADA') throw new BadRequestException('Esta merma ya está cancelada');
+      // La tienda es dueña de su inventario y no baja mermas: cancelarla aquí dejaría dos cifras (ADR-016).
+      if (!esTienda()) {
+        const almacen = await tx.almacen.findUnique({ where: { id: merma.almacenId }, select: { sucursalId: true } });
+        const sync = almacen && (await tx.sucursalSync.findUnique({ where: { sucursalId: almacen.sucursalId }, select: { activo: true } }));
+        if (sync?.activo && enRango(merma.id, almacen.sucursalId)) {
+          throw new BadRequestException(`La merma ${merma.folio} es de una tienda con servidor propio: se cancela en la tienda`);
+        }
+      }
 
       const movs = await tx.movimientoInventario.findMany({
         where: { referenciaTipo: 'MERMA', referenciaId: merma.id, tipoMovimiento: 'MERMA' },

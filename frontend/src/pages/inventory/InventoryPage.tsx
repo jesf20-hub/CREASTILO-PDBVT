@@ -35,8 +35,13 @@ export default function InventoryPage() {
   });
 
   const { data: lotesAjuste } = useQuery({
-    queryKey: ['lotes', 'ajuste', adjProductoId, almacenSel],
-    queryFn: () => inventoryApi.lotes({ productoId: adjProductoId, almacenId: almacenSel, estatus: 'DISPONIBLE', limit: 100 }).then((r) => r.data?.data ?? []),
+    queryKey: ['lotes', 'ajuste', adjProductoId, almacenSel, adjTipo],
+    queryFn: async () => {
+      const pedir = (extra: any) => inventoryApi.lotes({ productoId: adjProductoId, almacenId: almacenSel, ...extra }).then((r) => r.data?.data ?? []);
+      const disponibles = await pedir({ estatus: 'DISPONIBLE', limit: 100 });
+      // Un sobrante puede ser de un lote que ya se dio por agotado (ADR-016).
+      return adjTipo === 'AJUSTE_POSITIVO' ? [...disponibles, ...(await pedir({ estatus: 'AGOTADO', orden: 'recientes', limit: 20 }))] : disponibles;
+    },
     enabled: showAdjust && adjAplicaLote && !!adjProductoId && !!almacenSel,
   });
 
@@ -121,7 +126,7 @@ export default function InventoryPage() {
           <div className="bg-white rounded-xl p-6 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
             <h3 className="font-semibold mb-4">Ajuste de Inventario</h3>
             <div className="space-y-3">
-              <select value={adjTipo} onChange={(e) => setAdjTipo(e.target.value)} className="input-field">
+              <select value={adjTipo} onChange={(e) => { setAdjTipo(e.target.value); setAdjLoteId(''); }} className="input-field">
                 <option value="AJUSTE_POSITIVO">Entrada (Ajuste +)</option>
                 <option value="AJUSTE_NEGATIVO">Salida (Ajuste -)</option>
               </select>
