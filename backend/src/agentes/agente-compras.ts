@@ -55,7 +55,8 @@ const ESQUEMA = {
 
 const INSTRUCCIONES =
   'Eres el comprador de una tienda de abarrotes en México y eliges a qué proveedor pedirle cada producto. ' +
-  'Cada producto trae el proveedor elegido por las reglas ("proveedorSugeridoId") y sus opciones con costo. ' +
+  'Cada producto trae el proveedor elegido por las reglas ("proveedorSugeridoId"), el de menor costo ("proveedorMasBaratoId") ' +
+  'y sus opciones con costo. ' +
   'En "cambios" pon sólo los productos en los que convenga otro proveedor, con un proveedorId de las opciones ' +
   'de ese mismo producto. Si todo está bien, deja "cambios" vacío.';
 
@@ -124,6 +125,8 @@ export class AgenteCompras implements Agente<{ solicitudId: number }, HechosComp
           producto: r.descripcion,
           cantidad: r.cantidad,
           proveedorSugeridoId: r.sugerido,
+          // Ya calculado: comparando por su cuenta, el modelo a veces decía que el sugerido era el más barato
+          proveedorMasBaratoId: masBarato(r.opciones).proveedorId,
           opciones: r.opciones.map(({ costoPropio, ...o }) => ({ ...o, costoEsDelProveedor: costoPropio > 0 })),
         })),
       },
@@ -203,6 +206,11 @@ function preferencia(a: Opcion, b: Opcion): number {
     a.costoPropio - b.costoPropio ||
     a.proveedorId - b.proveedorId
   );
+}
+
+/** Un costo general no dice cuánto cobra ese proveedor: sólo cuenta si nadie tiene costo propio. */
+function masBarato(opciones: Opcion[]): Opcion {
+  return [...opciones].sort((a, b) => Number(b.costoPropio > 0) - Number(a.costoPropio > 0) || a.costo - b.costo)[0];
 }
 
 function renglonesConTotales(compras: { renglon: Renglon; costo: number }[]) {

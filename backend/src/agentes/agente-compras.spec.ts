@@ -122,6 +122,16 @@ describe('AgenteCompras (ADR-017)', () => {
       expect((await correr(sinCosto())).decision.origen).toBe('REGLAS');
     });
 
+    it('le dice ya calculado cuál es el más barato, primero entre los que tienen costo propio', async () => {
+      ia = responderIA(respuesta([]));
+      await correr([
+        renglon(1, [liga(10, 9, { esPrincipal: true }), liga(11, 8), liga(12, 0)], { producto: { precioCompra: 3 } }),
+        renglon(2, [liga(10, 0, { esPrincipal: true }), liga(11, 0)], { producto: { precioCompra: 3 } }),
+      ]);
+      const { productos } = JSON.parse(JSON.parse(ia.mock.calls[0][1].body).messages[1].content);
+      expect(productos.map((x: any) => x.proveedorMasBaratoId)).toEqual([11, 10]);
+    });
+
     it('no se llama si cada producto tiene un solo proveedor', async () => {
       ia = responderIA(respuesta([]));
       const { decision } = await correr([renglon(1, [liga(10, 5)]), renglon(2, [])]);
