@@ -79,7 +79,7 @@ export default function PurchaseOrdersPage() {
 
   const addItem = (p: any) => {
     if (orderItems.find((i) => i.productoId === p.id)) return toast.error('Producto ya agregado');
-    setOrderItems([...orderItems, { productoId: p.id, descripcion: p.descripcionCorta, cantidad: 1, costoUnitario: Number(p.precioCompra), iva: 16 }]);
+    setOrderItems([...orderItems, { productoId: p.id, descripcion: p.descripcionCorta, cantidad: 1, costoUnitario: Number(p.precioCompra), iva: p.iva != null ? Number(p.iva) : 16 }]);
     setProductSearch('');
   };
 

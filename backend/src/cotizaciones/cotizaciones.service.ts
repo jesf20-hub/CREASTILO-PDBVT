@@ -60,7 +60,7 @@ export class CotizacionesService {
 
     const detallesData = (dto.items || []).map((item: any) => {
       const itemSubtotal = item.cantidad * item.precioUnitario;
-      const itemIva = itemSubtotal * ((item.iva || 16) / 100);
+      const itemIva = itemSubtotal * (tasaIva(item) / 100);
       subtotal += itemSubtotal;
       ivaTotal += itemIva;
       return {
@@ -69,7 +69,7 @@ export class CotizacionesService {
         precioUnitario: item.precioUnitario,
         descuento: item.descuento || 0,
         subtotal: itemSubtotal,
-        iva: item.iva || 16,
+        iva: tasaIva(item),
         total: itemSubtotal + itemIva,
       };
     });
@@ -100,7 +100,7 @@ export class CotizacionesService {
       let subtotal = 0, ivaTotal = 0;
       const detallesData = dto.items.map((item: any) => {
         const itemSubtotal = item.cantidad * item.precioUnitario;
-        const itemIva = itemSubtotal * ((item.iva || 16) / 100);
+        const itemIva = itemSubtotal * (tasaIva(item) / 100);
         subtotal += itemSubtotal;
         ivaTotal += itemIva;
         return {
@@ -109,7 +109,7 @@ export class CotizacionesService {
           precioUnitario: item.precioUnitario,
           descuento: item.descuento || 0,
           subtotal: itemSubtotal,
-          iva: item.iva || 16,
+          iva: tasaIva(item),
           total: itemSubtotal + itemIva,
         };
       });
@@ -191,4 +191,9 @@ export class CotizacionesService {
     }
     return `V${anioMes}${consecutivo.toString().padStart(6, '0')}`;
   }
+}
+
+/** Tasa del renglón en por ciento: 0 es válida (abarrotes exentos); 16 si no la trae. */
+function tasaIva(item: { iva?: unknown }): number {
+  return item.iva != null ? Number(item.iva) : 16;
 }

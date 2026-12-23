@@ -114,7 +114,7 @@ export class ReportsController {
     @Res() res: any,
     @CurrentUser('tenantId') tenantId: number | null,
   ) {
-    let data: any[] = [];
+    let data: any[];
 
     switch (type) {
       case 'inventory':

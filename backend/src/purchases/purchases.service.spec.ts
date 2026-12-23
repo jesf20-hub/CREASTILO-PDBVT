@@ -29,8 +29,10 @@ describe('PurchasesService.receive — factura y CxP correctas', () => {
   };
 
   let tx: any;
+  let prisma: any;
 
   beforeEach(async () => {
+    orden.detalles = [{ id: 100, productoId: 501, cantidadOrdenada: 10, cantidadRecibida: 0 }] as any;
     tx = {
       productoLote: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn(async () => ({ id: 77 })) },
       movimientoInventario: { create: jest.fn() },
@@ -43,11 +45,12 @@ describe('PurchasesService.receive — factura y CxP correctas', () => {
     };
 
     const mockPrisma = {
-      ordenCompra: { findUnique: jest.fn().mockResolvedValue(orden) },
+      ordenCompra: { findUnique: jest.fn().mockResolvedValue(orden), findFirst: jest.fn().mockResolvedValue(null), create: jest.fn() },
       recepcionCompra: { findFirst: jest.fn().mockResolvedValue(null) }, // usado por generateFolio()
       $transaction: jest.fn((cb: any) => cb(tx)),
     };
 
+    prisma = mockPrisma;
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PurchasesService,
@@ -84,6 +87,28 @@ describe('PurchasesService.receive — factura y CxP correctas', () => {
     const items = [{ ...dto.items[0], cantidadAceptada: 0, cantidadRechazada: 10, loteNumero: 'L1' }];
     await service.receive({ ...dto, items } as any, 42);
     expect(tx.productoLote.upsert).not.toHaveBeenCalled();
+  });
+
+  it('usa la tasa de IVA del renglón de la orden: 0 en exentos, 16 en los demás', async () => {
+    orden.detalles = [
+      { id: 100, productoId: 501, cantidadOrdenada: 10, cantidadRecibida: 0, iva: 0 },
+      { id: 101, productoId: 502, cantidadOrdenada: 10, cantidadRecibida: 0, iva: 16 },
+    ] as any;
+    const items = [dto.items[0], { ...dto.items[0], productoId: 502 }];
+    await service.receive({ ...dto, items } as any, 42);
+
+    const data = tx.recepcionCompra.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({ subtotal: 200, iva: 16, total: 216 });
+    expect(data.detalles.create[0]).toMatchObject({ productoId: 501, subtotal: 100, iva: 0, total: 100 });
+    expect(data.detalles.create[1]).toMatchObject({ productoId: 502, subtotal: 100, iva: 16, total: 116 });
+  });
+
+  it('la orden guarda IVA 0 cuando el renglón es exento', async () => {
+    const base = { sucursalId: 3, proveedorId: 5, almacenDestinoId: 7 };
+    await service.createOrder({ ...base, items: [{ productoId: 501, cantidad: 2, costoUnitario: 50, iva: 0 }] } as any, 42);
+    const data = prisma.ordenCompra.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({ subtotal: 100, iva: 0, total: 100 });
+    expect(data.detalles.create[0]).toMatchObject({ iva: 0, total: 100 });
   });
 
   it('atribuye la CxP a la sucursal de la orden de compra', async () => {

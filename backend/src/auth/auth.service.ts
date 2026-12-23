@@ -1,7 +1,8 @@
-import { Injectable, UnauthorizedException, ConflictException, BadRequestException, Logger } from '@nestjs/common';
+import { Injectable, UnauthorizedException, BadRequestException, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
+import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto, ChangePasswordDto } from './dto/login.dto';
 import { verifyTotpToken } from '../common/utils/totp.util';
@@ -216,7 +217,7 @@ export class AuthService {
     });
     if (!user) return { message: 'Si el usuario existe, recibira un enlace de recuperacion' };
 
-    const token = require('crypto').randomBytes(32).toString('hex');
+    const token = randomBytes(32).toString('hex');
     const expires = new Date(Date.now() + 30 * 60 * 1000);
 
     await this.prisma.usuario.update({
@@ -256,7 +257,7 @@ export class AuthService {
   }
 
   private async generateRefreshToken(userId: number): Promise<string> {
-    const token = require('crypto').randomBytes(64).toString('hex');
+    const token = randomBytes(64).toString('hex');
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 7);
 
