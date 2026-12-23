@@ -3,7 +3,7 @@
 Ver también: [[../Index]] · [[Decisiones/ADR-015-fase-5-mermas]] · [[Decisiones/ADR-014-fase-4-avanzado]] · [[Decisiones/ADR-013-fase-3-finanzas]]
 
 **Fecha**: 2026-12-22
-**Estado**: Implementado (rama `fase-6-huecos`, un commit por punto)
+**Estado**: Implementado (un commit por punto; unido a `main` por fast-forward y subido)
 
 ## Contexto
 
