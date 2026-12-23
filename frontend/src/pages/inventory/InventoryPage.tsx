@@ -12,6 +12,10 @@ export default function InventoryPage() {
   const [showAdjust, setShowAdjust] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
   const [adjProductoId, setAdjProductoId] = useState<number | null>(null);
+  // Almacén de la tarjeta elegida: antes, sin filtro, todo iba al almacén 1 (ADR-016).
+  const [almacenSel, setAlmacenSel] = useState<number | null>(null);
+  const [adjAplicaLote, setAdjAplicaLote] = useState(false);
+  const [adjLoteId, setAdjLoteId] = useState<number | ''>('');
   const [adjCantidad, setAdjCantidad] = useState('');
   const [adjTipo, setAdjTipo] = useState('AJUSTE_POSITIVO');
   const [adjObs, setAdjObs] = useState('');
@@ -30,9 +34,15 @@ export default function InventoryPage() {
     queryFn: () => warehousesApi.list().then((r) => r.data),
   });
 
+  const { data: lotesAjuste } = useQuery({
+    queryKey: ['lotes', 'ajuste', adjProductoId, almacenSel],
+    queryFn: () => inventoryApi.lotes({ productoId: adjProductoId, almacenId: almacenSel, estatus: 'DISPONIBLE', limit: 100 }).then((r) => r.data?.data ?? []),
+    enabled: showAdjust && adjAplicaLote && !!adjProductoId && !!almacenSel,
+  });
+
   const adjustMutation = useMutation({
     mutationFn: (d: any) => inventoryApi.adjust(d),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['inventory'] }); toast.success('Ajuste registrado'); setShowAdjust(false); },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['inventory'] }); queryClient.invalidateQueries({ queryKey: ['lotes'] }); toast.success('Ajuste registrado'); setShowAdjust(false); },
     onError: (err: any) => toast.error(err.response?.data?.message || 'Error'),
   });
 
@@ -43,13 +53,16 @@ export default function InventoryPage() {
   });
 
   const handleAdjust = () => {
-    if (!adjProductoId || !adjCantidad) return toast.error('Complete los datos');
-    adjustMutation.mutate({ productoId: adjProductoId, almacenId: almacenId || 1, cantidad: parseFloat(adjCantidad), tipoMovimiento: adjTipo, observaciones: adjObs });
+    if (!adjProductoId || !almacenSel || !adjCantidad) return toast.error('Complete los datos');
+    adjustMutation.mutate({
+      productoId: adjProductoId, almacenId: almacenSel, cantidad: parseFloat(adjCantidad), tipoMovimiento: adjTipo, observaciones: adjObs,
+      ...(adjLoteId ? { loteId: adjLoteId } : {}),
+    });
   };
 
   const handleTransfer = () => {
-    if (!transProductoId || !transDestino || !transCantidad) return toast.error('Complete los datos');
-    transferMutation.mutate({ productoId: transProductoId, almacenOrigenId: almacenId || 1, almacenDestinoId: transDestino, cantidad: parseFloat(transCantidad) });
+    if (!transProductoId || !almacenSel || !transDestino || !transCantidad) return toast.error('Complete los datos');
+    transferMutation.mutate({ productoId: transProductoId, almacenOrigenId: almacenSel, almacenDestinoId: transDestino, cantidad: parseFloat(transCantidad) });
   };
 
   return (
@@ -96,8 +109,8 @@ export default function InventoryPage() {
               )}
             </div>
             <div className="flex gap-2">
-              <button onClick={() => { setAdjProductoId(item.productoId); setShowAdjust(true); }} className="text-xs btn-secondary py-1">Ajustar</button>
-              <button onClick={() => { setTransProductoId(item.productoId); setShowTransfer(true); }} className="text-xs btn-secondary py-1">Traspasar</button>
+              <button onClick={() => { setAdjProductoId(item.productoId); setAlmacenSel(item.almacenId); setAdjAplicaLote(!!item.producto?.aplicaLote); setAdjLoteId(''); setShowAdjust(true); }} className="text-xs btn-secondary py-1">Ajustar</button>
+              <button onClick={() => { setTransProductoId(item.productoId); setAlmacenSel(item.almacenId); setTransDestino(''); setShowTransfer(true); }} className="text-xs btn-secondary py-1">Traspasar</button>
             </div>
           </div>
         ))}
@@ -112,6 +125,14 @@ export default function InventoryPage() {
                 <option value="AJUSTE_POSITIVO">Entrada (Ajuste +)</option>
                 <option value="AJUSTE_NEGATIVO">Salida (Ajuste -)</option>
               </select>
+              {adjAplicaLote && (
+                <select aria-label="Lote" value={adjLoteId} onChange={(e) => setAdjLoteId(e.target.value ? Number(e.target.value) : '')} className="input-field">
+                  <option value="">{adjTipo === 'AJUSTE_NEGATIVO' ? 'Lote sin elegir (sale el que caduca antes)' : 'Lote sin elegir (entra sin lote)'}</option>
+                  {lotesAjuste?.map((l: any) => (
+                    <option key={l.id} value={l.id}>{l.numeroLote} · {Number(l.cantidadActual)}{l.fechaCaducidad ? ` · caduca ${String(l.fechaCaducidad).slice(0, 10)}` : ''}</option>
+                  ))}
+                </select>
+              )}
               <input type="number" step="0.001" placeholder="Cantidad" value={adjCantidad} onChange={(e) => setAdjCantidad(e.target.value)} className="input-field" />
               <input type="text" placeholder="Observaciones" value={adjObs} onChange={(e) => setAdjObs(e.target.value)} className="input-field" />
               <button onClick={handleAdjust} className="btn-primary w-full" disabled={adjustMutation.isPending}>
@@ -129,7 +150,7 @@ export default function InventoryPage() {
             <div className="space-y-3">
               <select value={transDestino} onChange={(e) => setTransDestino(e.target.value ? Number(e.target.value) : '')} className="input-field">
                 <option value="">Seleccionar destino</option>
-                {warehouses?.filter((w: any) => w.id !== almacenId).map((w: any) => <option key={w.id} value={w.id}>{w.nombre}</option>)}
+                {warehouses?.filter((w: any) => w.id !== almacenSel).map((w: any) => <option key={w.id} value={w.id}>{w.nombre}</option>)}
               </select>
               <input type="number" step="0.001" placeholder="Cantidad" value={transCantidad} onChange={(e) => setTransCantidad(e.target.value)} className="input-field" />
               <button onClick={handleTransfer} className="btn-primary w-full" disabled={transferMutation.isPending}>

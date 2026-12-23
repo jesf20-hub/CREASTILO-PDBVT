@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { InventarioLotesService } from '../common/services/inventario-lotes.service';
+import { diaDeColumna } from '../common/utils/fechas';
 import { AdjustInventoryDto, TransferInventoryDto, InventoryFilterDto, MovementFilterDto } from './dto/inventory.dto';
 
 @Injectable()
@@ -110,54 +111,56 @@ export class InventoryService {
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
+  /**
+   * Ajuste de conteo. Mueve también los lotes: el faltante sale del lote elegido o por PEPS;
+   * el sobrante entra al lote elegido o sin lote. Antes sólo cambiaba la existencia y los
+   * lotes dejaban de coincidir con ella (Fase 6, ADR-016).
+   */
   async adjust(dto: AdjustInventoryDto, userId: number) {
-    const inventory = await this.prisma.inventario.findUnique({
-      where: {
-        productoId_almacenId: {
-          productoId: dto.productoId,
-          almacenId: dto.almacenId,
-        },
-      },
-    });
-
-    if (!inventory) throw new NotFoundException('Producto no encontrado en el almacén');
-
     // La merma tiene su módulo (motivo, costo y cancelación); aquí solo ajustes.
     if (dto.tipoMovimiento === 'MERMA') {
       throw new BadRequestException('Registra la merma en Inventarios → Mermas, con su motivo');
     }
-    const isReduction = dto.tipoMovimiento === 'AJUSTE_NEGATIVO';
-    if (isReduction && dto.cantidad > Number(inventory.existenciaActual)) {
-      throw new BadRequestException('Cantidad insuficiente en inventario');
+    if (dto.tipoMovimiento !== 'AJUSTE_NEGATIVO' && dto.tipoMovimiento !== 'AJUSTE_POSITIVO') {
+      throw new BadRequestException('Tipo de ajuste no válido');
     }
-
-    const cantidad = isReduction ? -dto.cantidad : dto.cantidad;
-    const nuevaExistencia = Math.max(0, Number(inventory.existenciaActual) + cantidad);
+    const { productoId, almacenId, cantidad } = dto;
+    const llave = { productoId_almacenId: { productoId, almacenId } };
 
     return this.prisma.$transaction(async (tx) => {
-      await tx.movimientoInventario.create({
-        data: {
-          productoId: dto.productoId,
-          almacenId: dto.almacenId,
-          tipoMovimiento: dto.tipoMovimiento as any,
-          cantidad: dto.cantidad,
-          costoUnitario: inventory.ultimoCosto || 0,
-          costoTotal: (inventory.ultimoCosto?.toNumber() || 0) * dto.cantidad,
-          existenciaAntes: inventory.existenciaActual,
-          existenciaDespues: nuevaExistencia,
-          usuarioId: userId,
-          observaciones: dto.observaciones,
-        },
-      });
+      const inv = await tx.inventario.findUnique({ where: llave });
+      if (!inv) throw new NotFoundException('Producto no encontrado en el almacén');
+      const costoBase = Number(inv.ultimoCosto) || Number(inv.costoPromedio) || 0;
 
-      return tx.inventario.update({
-        where: {
-          productoId_almacenId: {
-            productoId: dto.productoId,
-            almacenId: dto.almacenId,
-          },
-        },
-        data: { existenciaActual: nuevaExistencia },
+      const lote = dto.loteId ? await tx.productoLote.findUnique({ where: { id: dto.loteId } }) : null;
+      if (dto.loteId && (!lote || lote.productoId !== productoId || lote.almacenId !== almacenId)) {
+        throw new BadRequestException('El lote no es de este producto y almacén');
+      }
+      const costo = Number(lote?.costoUnitario ?? 0) || costoBase;
+      const comun = { productoId, almacenId, referenciaTipo: 'AJUSTE' as const, usuarioId: userId, observaciones: dto.observaciones };
+
+      if (dto.tipoMovimiento === 'AJUSTE_NEGATIVO') {
+        if (lote && cantidad > Number(lote.cantidadActual) + 0.00001) {
+          throw new BadRequestException(`El lote ${lote.numeroLote} sólo tiene ${Number(lote.cantidadActual)}`);
+        }
+        await this.lotes.salida(tx, {
+          ...comun, tipo: 'AJUSTE_NEGATIVO', cantidad,
+          deLotes: lote ? [{ loteId: lote.id, cantidad, costo }] : undefined,
+        });
+      } else {
+        await this.lotes.entrada(tx, {
+          ...comun, tipo: 'AJUSTE_POSITIVO',
+          porciones: [{
+            loteId: lote?.id ?? null, numeroLote: lote?.numeroLote ?? null, cantidad, costo,
+            fechaCaducidad: lote?.fechaCaducidad ? diaDeColumna(lote.fechaCaducidad) : null,
+            fechaIngreso: lote ? diaDeColumna(lote.fechaIngreso) : null,
+            proveedorId: lote?.proveedorId ?? null,
+          }],
+        });
+      }
+
+      return tx.inventario.findUnique({
+        where: llave,
         include: {
           producto: { select: { id: true, descripcionCorta: true, codigoInterno: true } },
           almacen: { select: { id: true, nombre: true } },

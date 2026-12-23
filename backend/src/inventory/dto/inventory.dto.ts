@@ -27,6 +27,12 @@ export class AdjustInventoryDto {
   @IsOptional()
   @IsString()
   observaciones?: string;
+
+  @ApiPropertyOptional({ description: 'Lote que se ajusta. Sin él, el faltante sale por PEPS y el sobrante entra sin lote' })
+  @IsOptional()
+  @IsNumber()
+  @Type(() => Number)
+  loteId?: number;
 }
 
 export class TransferInventoryDto {
