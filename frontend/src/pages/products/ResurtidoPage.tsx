@@ -14,6 +14,7 @@ interface Fila extends Minimos {
   productoId: number;
   codigoInterno: string;
   descripcion: string;
+  unidad: string;
   existencia: number;
   proveedores: Proveedor[];
 }
@@ -138,7 +139,7 @@ export default function ResurtidoPage() {
             <thead className="hidden xl:table-header-group">
               <tr className="border-b text-left text-gray-500 dark:text-gray-400">
                 <th className="px-3 py-2 font-medium">Producto</th>
-                <th className="px-3 py-2 font-medium">Proveedores y costo</th>
+                <th className="px-3 py-2 font-medium">Proveedores y costo sin IVA, por unidad</th>
                 <th className="px-3 py-2 text-right font-medium">Existencia</th>
                 <th className="px-3 py-2 font-medium">Pedir cuando baje a</th>
                 <th className="px-3 py-2 font-medium">Llenar hasta</th>
@@ -150,7 +151,9 @@ export default function ResurtidoPage() {
                 <tr key={`${almacenId}-${f.productoId}`} className="grid grid-cols-2 gap-x-3 border-b py-3 last:border-0 xl:table-row xl:py-0">
                   <td className="col-span-2 block py-1 align-top xl:table-cell xl:px-3 xl:py-3">
                     <Link to={`/products/${f.productoId}`} className="font-medium break-words hover:underline">{f.descripcion}</Link>
-                    <span className="block font-mono text-xs text-gray-500 dark:text-gray-400">{f.codigoInterno}</span>
+                    <span className="block text-xs text-gray-500 dark:text-gray-400">
+                      <span className="font-mono">{f.codigoInterno}</span> · <span title="Unidad de medida">{f.unidad}</span>
+                    </span>
                   </td>
                   <td className="col-span-2 block py-1 align-top xl:table-cell xl:px-3 xl:py-3">
                     <ProveedoresEditor productoId={f.productoId} descripcion={f.descripcion} proveedores={f.proveedores} editable={editable} />

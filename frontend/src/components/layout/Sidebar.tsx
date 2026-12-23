@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Package, Warehouse, ShoppingCart, DollarSign,
   Users, Truck, Receipt, CreditCard, BarChart3, Shield, Settings,
@@ -14,7 +14,8 @@ import { useState, useMemo } from 'react';
 import { useAuthStore } from '@/stores/authStore';
 import { useThemeStore } from '@/stores/themeStore';
 
-type NavLinkItem = { to: string; icon: any; label: string; exact?: boolean; permiso?: string };
+/** `ficha`: con `exact`, la página de detalle que también lo marca. */
+type NavLinkItem = { to: string; icon: any; label: string; exact?: boolean; ficha?: RegExp; permiso?: string };
 type NavParentItem = { icon: any; label: string; children: NavItem[]; permiso?: string };
 type NavItem = NavLinkItem | NavParentItem;
 
@@ -82,7 +83,7 @@ const sections: Section[] = [
       {
         icon: Package, label: 'Productos',
         children: [
-          { to: '/products', icon: ClipboardList, label: 'Catálogo', permiso: 'products.read' },
+          { to: '/products', icon: ClipboardList, label: 'Catálogo', exact: true, ficha: /^\/products\/\d+$/, permiso: 'products.read' },
           { to: '/products/resurtido', icon: PackagePlus, label: 'Resurtido', permiso: 'products.read' },
           { to: '/products/prices', icon: DollarSign, label: 'Precios Masivos', permiso: 'products.update' },
           { to: '/products/etiquetas', icon: ScanBarcode, label: 'Etiquetas de anaquel', permiso: 'products.read' },
@@ -214,6 +215,7 @@ function isParent(item: NavItem): item is NavParentItem {
 
 function NavItemRenderer({ item, depth = 0, user }: { item: NavItem; depth?: number; user: any }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const { pathname } = useLocation();
   const toggle = (label: string) => setExpanded((p) => ({ ...p, [label]: !p[label] }));
 
   if (isParent(item)) {
@@ -252,7 +254,7 @@ function NavItemRenderer({ item, depth = 0, user }: { item: NavItem; depth?: num
       end={linkItem.exact}
       className={({ isActive }) =>
         `flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${depth > 0 ? 'ml-8' : ''} ${
-          isActive ? 'bg-primary-600 text-white' : 'text-gray-400 hover:bg-sidebar-hover'
+          isActive || linkItem.ficha?.test(pathname) ? 'bg-primary-600 text-white' : 'text-gray-400 hover:bg-sidebar-hover'
         }`
       }
     >

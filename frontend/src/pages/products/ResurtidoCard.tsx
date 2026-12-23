@@ -8,7 +8,7 @@ import ProveedoresEditor from './ProveedoresEditor';
 import { AYUDA, cantidad, CeldasMinimos, SIN_PERMISO, SOLO_SERVIDOR, type MinimosAlmacen, type Proveedor } from './captura';
 
 /** En la ficha: a quién se le compra el producto y sus mínimos en cada almacén. */
-export default function ResurtidoCard({ productoId, descripcion }: { productoId: number; descripcion: string }) {
+export default function ResurtidoCard({ productoId, descripcion, unidad }: { productoId: number; descripcion: string; unidad?: string }) {
   const user = useAuthStore((s) => s.user);
   const editable = hasPermiso(user, 'products.update');
   const consulta = useQuery<{ proveedores: Proveedor[]; almacenes: MinimosAlmacen[] }>({
@@ -31,7 +31,7 @@ export default function ResurtidoCard({ productoId, descripcion }: { productoId:
       {datos && (
         <>
           <div>
-            <h3 className="mb-2 text-sm font-semibold">Proveedores</h3>
+            <h3 className="mb-2 text-sm font-semibold">Proveedores y costo sin IVA por {unidad ?? 'unidad'}</h3>
             <ProveedoresEditor key={productoId} productoId={productoId} descripcion={descripcion} proveedores={datos.proveedores} editable={editable} />
           </div>
           <table className="block w-full border-t text-sm xl:table">

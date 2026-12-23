@@ -27,7 +27,7 @@ const usuario = (...permisos: string[]) => ({
 const la = (proveedorId: number, razonSocial: string, preferido = false, costo = 0) => ({ proveedorId, razonSocial, preferido, costo });
 
 const fila = (productoId: number, descripcion: string, extra: Record<string, unknown> = {}) => ({
-  productoId, codigoInterno: `C${productoId}`, descripcion, precioCompra: 10,
+  productoId, codigoInterno: `C${productoId}`, descripcion, unidad: 'Pieza', precioCompra: 10,
   existencia: 3, puntoReorden: 0, existenciaMaxima: 0, proveedores: [] as ReturnType<typeof la>[], ...extra,
 });
 
@@ -111,6 +111,26 @@ describe('Pantalla Resurtido: la tabla', () => {
     expect(screen.getByText(/vacío o en 0, se llena hasta el doble/)).toBeInTheDocument();
     expect(screen.getByText(/se le pide al más barato/)).toBeInTheDocument();
     expect(screen.getByText(/se prefiere a otro que sí lo tenga \(entre tus preferidos, si marcaste alguno\)/)).toBeInTheDocument();
+  });
+
+  it('dice que el costo va sin IVA y en qué unidad', async () => {
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    expect(screen.getByRole('columnheader', { name: 'Proveedores y costo sin IVA, por unidad' })).toBeInTheDocument();
+    expect(screen.getByText(/El costo va sin IVA y por la unidad de medida del producto/)).toBeInTheDocument();
+    expect(within(renglon('Arroz')).getByText('Pieza')).toBeInTheDocument();
+  });
+
+  it('avisa cuando «Llenar hasta» guardado es menor que «Pedir cuando baje a»', async () => {
+    api.list.mockResolvedValue(pagina([
+      fila(1, 'Arroz', { puntoReorden: 10, existenciaMaxima: 4 }),
+      fila(2, 'Frijol', { puntoReorden: 10, existenciaMaxima: 10 }),
+      fila(3, 'Sal', { puntoReorden: 10 }),
+    ]) as any);
+    montar(<ResurtidoPage />);
+    await screen.findByText('Arroz');
+    expect(within(campo('Llenar hasta de Arroz').closest('td')!).getByText(/Es menor que «Pedir cuando baje a»: se llenará al doble \(20\)/)).toBeInTheDocument();
+    expect(screen.getAllByText(/se llenará al doble/)).toHaveLength(1);
   });
 
   it('pagina', async () => {
@@ -218,7 +238,7 @@ describe('Pantalla Resurtido: mínimo y máximo', () => {
     api.list.mockResolvedValue(pagina([fila(1, 'Arroz')], { soloLectura: true }) as any);
     montar(<ResurtidoPage />, '/products/resurtido?almacen=2');
     await screen.findByText('Arroz');
-    expect(screen.getByText(/tiene su propio servidor/)).toBeInTheDocument();
+    expect(screen.getByText(/tiene su propio servidor: .*se capturan en la tienda/)).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: /Pedir cuando baje a/ })).not.toBeInTheDocument();
     // Los proveedores son del producto, no de la sucursal
     expect(screen.getByRole('button', { name: 'Agregar proveedor a Arroz' })).toBeInTheDocument();
@@ -340,8 +360,9 @@ describe('Tarjeta de Resurtido en la ficha', () => {
 
   it('muestra proveedores y mínimos por almacén, con sólo lectura donde toque', async () => {
     api.detalle.mockResolvedValue(detalle([la(7, 'La Central', true, 12)], almacenes) as any);
-    montar(<ResurtidoCard productoId={1} descripcion="Arroz" />);
+    montar(<ResurtidoCard productoId={1} descripcion="Arroz" unidad="Pieza" />);
     expect(await screen.findByRole('listitem', { name: 'La Central' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Proveedores y costo sin IVA por Pieza' })).toBeInTheDocument();
     expect(campo('Pedir cuando baje a en Bodega').value).toBe('2');
     expect(screen.queryByRole('textbox', { name: 'Pedir cuando baje a en Norte' })).not.toBeInTheDocument();
     expect(within(renglon('Norte')).getByText(/tiene su propio servidor/)).toBeInTheDocument();
@@ -349,7 +370,7 @@ describe('Tarjeta de Resurtido en la ficha', () => {
 
   it('guarda los mínimos del almacén', async () => {
     api.detalle.mockResolvedValue(detalle([], almacenes) as any);
-    montar(<ResurtidoCard productoId={1} descripcion="Arroz" />);
+    montar(<ResurtidoCard productoId={1} descripcion="Arroz" unidad="Pieza" />);
     const max = await screen.findByRole('textbox', { name: 'Llenar hasta en Bodega' });
     escribir(max, '');
     salir(max);

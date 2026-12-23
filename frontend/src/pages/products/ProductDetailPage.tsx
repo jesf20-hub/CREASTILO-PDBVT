@@ -89,7 +89,10 @@ export default function ProductDetailPage() {
         </div>
       </div>
 
-      <ResurtidoCard key={product.id} productoId={product.id} descripcion={product.descripcionCorta} />
+      {/* Un paquete no tiene existencia propia: se resurten sus componentes (ADR-018) */}
+      {!product.esCompuesto && (
+        <ResurtidoCard key={product.id} productoId={product.id} descripcion={product.descripcionCorta} unidad={product.unidadMedida?.nombre} />
+      )}
     </div>
   );
 }

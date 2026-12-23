@@ -11,8 +11,9 @@ export interface MinimosAlmacen extends Minimos { almacenId: number; nombre: str
 
 export const AYUDA = 'Entre tus preferidos se le pide al más barato; si no marcas ninguno, al más barato de todos. '
   + 'Si a uno le falta el costo, se prefiere a otro que sí lo tenga (entre tus preferidos, si marcaste alguno). '
+  + 'El costo va sin IVA y por la unidad de medida del producto. '
   + 'Si dejas «Llenar hasta» vacío o en 0, se llena hasta el doble de «Pedir cuando baje a».';
-export const SOLO_SERVIDOR = 'Esta sucursal tiene su propio servidor: aquí sus mínimos sólo se consultan.';
+export const SOLO_SERVIDOR = 'Esta sucursal tiene su propio servidor: aquí sus mínimos sólo se consultan; se capturan en la tienda.';
 export const SIN_PERMISO = 'No tienes permiso para cambiar estos datos; sólo puedes verlos.';
 
 export const cantidad = (n: number) => n.toLocaleString('es-MX', { maximumFractionDigits: 4 });
@@ -23,7 +24,7 @@ export function errorDe(e: any): string {
 }
 
 /** El número escrito, o por qué no sirve. Vacío es 0. */
-function leer(texto: string): number | string {
+export function leer(texto: string): number | string {
   const t = texto.trim();
   if (!t) return 0;
   if (/^-\s*[\d.]/.test(t)) return 'No puede ser negativo';
@@ -241,6 +242,8 @@ export function CeldasMinimos({ productoId, almacenId, valores, editable, sufijo
     },
     (campo) => `«${campo === 'puntoReorden' ? 'Pedir cuando baje a' : 'Llenar hasta'}» ${sufijo}`,
   );
+  // Datos de antes de esta pantalla: hoy no se puede guardar así, y los agentes lo ignoran
+  const topeInutil = valores.existenciaMaxima > 0 && valores.existenciaMaxima < valores.puntoReorden;
   const falta = !valores.puntoReorden && <span className="badge-warning mt-1">Falta</span>;
   return (
     <>
@@ -256,6 +259,11 @@ export function CeldasMinimos({ productoId, almacenId, valores, editable, sufijo
         {editable
           ? <CeldaCantidad celdas={celdas} campo="existenciaMaxima" etiqueta={`Llenar hasta ${sufijo}`} vacio="El doble" />
           : valores.existenciaMaxima ? cantidad(valores.existenciaMaxima) : 'El doble'}
+        {topeInutil && (
+          <p className="mt-1 max-w-48 text-xs text-yellow-800 dark:text-yellow-300">
+            Es menor que «Pedir cuando baje a»: se llenará al doble ({cantidad(2 * valores.puntoReorden)}).
+          </p>
+        )}
       </td>
     </>
   );
