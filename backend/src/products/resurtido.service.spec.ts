@@ -11,6 +11,7 @@ import { PaqueteService } from './paquete.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
 import { PERMISSIONS_KEY } from '../common/decorators/permissions.decorator';
+import { conEnv } from '../../test/entorno';
 import { AUDIT_KEY } from '../common/decorators/audit.decorator';
 
 // Las mismas opciones que main.ts
@@ -34,7 +35,7 @@ const almacen = (id: number, sucursalId: number, extra: object = {}) => ({
 function armar({ alcance = null as number[] | null, conServidor = [] as number[] } = {}) {
   const almacenes = [almacen(1, 10), almacen(2, 20)];
   const prisma: any = {
-    producto: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0), findUnique: jest.fn().mockResolvedValue({ id: 5 }) },
+    producto: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0), findUnique: jest.fn().mockResolvedValue({ id: 5, esCompuesto: false }) },
     proveedor: { findUnique: jest.fn().mockResolvedValue({ id: 7, estatus: 'ACTIVO' }) },
     productoProveedor: {
       findMany: jest.fn().mockResolvedValue([]),
@@ -44,7 +45,7 @@ function armar({ alcance = null as number[] | null, conServidor = [] as number[]
     inventario: { findMany: jest.fn().mockResolvedValue([]), upsert: jest.fn().mockResolvedValue({}) },
     almacen: {
       findUnique: jest.fn(async ({ where }: any) => almacenes.find((a) => a.id === where.id) ?? null),
-      findMany: jest.fn(async ({ where }: any) => almacenes.filter((a) => !where.id || where.id.in.includes(a.id))),
+      findMany: jest.fn(async ({ where }: any) => almacenes.filter((a) => (!where.id || where.id.in.includes(a.id)) && (!where.sucursalId || where.sucursalId === a.sucursalId))),
     },
     sucursalSync: { findMany: jest.fn().mockResolvedValue(conServidor.map((sucursalId) => ({ sucursalId }))) },
   };
@@ -185,15 +186,48 @@ describe('Resurtido: alcance del usuario y sucursales con servidor propio', () =
     expect((await servicio.detalle(5, null)).almacenes.map((a) => a.soloLectura)).toEqual([false, true]);
     expect((await servicio.listar({ almacenId: 2 }, null)).soloLectura).toBe(true);
     expect((await servicio.listar({ almacenId: 1 }, null)).soloLectura).toBe(false);
-    await expect(servicio.guardarMinimos(5, 2, { puntoReorden: 1, existenciaMaxima: 0 }, null)).rejects.toMatchObject({ status: 400 });
+    await expect(servicio.guardarMinimos(5, 2, { puntoReorden: 1, existenciaMaxima: 0 }, null))
+      .rejects.toMatchObject({ status: 400, message: expect.stringContaining('se capturan en la tienda') });
     expect(prisma.sucursalSync.findMany.mock.calls[0][0].where).toEqual({ activo: true });
+    sinEscrituras(prisma);
+  });
+});
+
+describe('Resurtido en el servidor de una tienda (ERP_MODO=TIENDA)', () => {
+  const enTienda = (fn: () => unknown) => conEnv({ ERP_MODO: 'TIENDA', ERP_SUCURSAL_ID: '20' }, fn);
+
+  it('ahí sí se capturan los mínimos de su sucursal, aunque la base diga que tiene servidor propio', () => enTienda(async () => {
+    const { servicio, prisma } = armar({ conServidor: [20] });
+    expect(await servicio.almacenes(null)).toEqual([{ id: 2, nombre: 'Almacén 2', sucursal: 'Sucursal 20', soloLectura: false }]);
+    expect((await servicio.listar({ almacenId: 2 }, null)).soloLectura).toBe(false);
+    await servicio.guardarMinimos(5, 2, { puntoReorden: 3, existenciaMaxima: 0 }, null);
+    expect(prisma.inventario.upsert).toHaveBeenCalledTimes(1);
+  }));
+
+  it('los de otra sucursal no se ven ni se guardan: no subirían al principal', () => enTienda(async () => {
+    const { servicio, prisma } = armar();
+    expect((await servicio.detalle(5, null)).almacenes.map((a) => a.almacenId)).toEqual([2]);
+    await expect(servicio.listar({ almacenId: 1 }, null)).rejects.toMatchObject({ status: 400 });
+    await expect(servicio.guardarMinimos(5, 1, { puntoReorden: 3, existenciaMaxima: 0 }, null))
+      .rejects.toMatchObject({ status: 400, message: expect.stringContaining('su propia sucursal') });
+    sinEscrituras(prisma);
+  }));
+});
+
+describe('Resurtido: los paquetes quedan fuera', () => {
+  it('no se les guardan mínimos ni proveedor, con un mensaje claro', async () => {
+    const { servicio, prisma } = armar();
+    prisma.producto.findUnique.mockResolvedValue({ id: 5, esCompuesto: true });
+    const rechazo = { status: 400, message: expect.stringContaining('paquete') };
+    await expect(servicio.guardarMinimos(5, 1, { puntoReorden: 1, existenciaMaxima: 0 }, null)).rejects.toMatchObject(rechazo);
+    await expect(servicio.guardarProveedor(5, 7, { costo: 1 })).rejects.toMatchObject(rechazo);
     sinEscrituras(prisma);
   });
 });
 
 describe('Resurtido: datos', () => {
   const producto = (extra: object = {}) => ({
-    id: 5, codigoInterno: 'P5', descripcionCorta: 'Arroz', precioCompra: D(7.5), inventario: [], proveedores: [], ...extra,
+    id: 5, codigoInterno: 'P5', descripcionCorta: 'Arroz', precioCompra: D(7.5), unidadMedida: { nombre: 'Pieza' }, inventario: [], proveedores: [], ...extra,
   });
 
   it('un producto sin inventario sale con ceros y los proveedores en orden', async () => {
@@ -201,7 +235,7 @@ describe('Resurtido: datos', () => {
     prisma.producto.findMany.mockResolvedValue([producto({ proveedores: [liga(1, 3), liga(2, 9, true), liga(3, 8, true)] })]);
     prisma.producto.count.mockResolvedValue(1);
     expect((await servicio.listar({ almacenId: 1 }, null)).data).toEqual([{
-      productoId: 5, codigoInterno: 'P5', descripcion: 'Arroz', precioCompra: 7.5, existencia: 0, puntoReorden: 0, existenciaMaxima: 0,
+      productoId: 5, codigoInterno: 'P5', descripcion: 'Arroz', unidad: 'Pieza', precioCompra: 7.5, existencia: 0, puntoReorden: 0, existenciaMaxima: 0,
       proveedores: [
         { proveedorId: 3, razonSocial: 'Proveedor 3', preferido: true, costo: 8 },
         { proveedorId: 2, razonSocial: 'Proveedor 2', preferido: true, costo: 9 },
@@ -209,7 +243,7 @@ describe('Resurtido: datos', () => {
       ],
     }]);
     const { include, where, orderBy } = prisma.producto.findMany.mock.calls[0][0];
-    expect(where).toEqual({ estatus: 'ACTIVO' });
+    expect(where).toEqual({ estatus: 'ACTIVO', esCompuesto: false });
     expect(orderBy).toEqual([{ descripcionCorta: 'asc' }, { id: 'asc' }]);
     expect(include.proveedores.where).toEqual({ activo: true, proveedor: { estatus: 'ACTIVO' } });
     expect(include.inventario.where).toEqual({ almacenId: 1 });
@@ -227,7 +261,7 @@ describe('Resurtido: datos', () => {
   ])('el filtro %s va a la base, igual para la página y para el total', async (filtro, condicion) => {
     const { servicio, prisma } = armar();
     await servicio.listar({ almacenId: 1, filtro }, null);
-    const where = { estatus: 'ACTIVO', ...condicion };
+    const where = { estatus: 'ACTIVO', esCompuesto: false, ...condicion };
     expect(prisma.producto.findMany.mock.calls[0][0].where).toEqual(where);
     expect(prisma.producto.count.mock.calls[0][0].where).toEqual(where);
   });

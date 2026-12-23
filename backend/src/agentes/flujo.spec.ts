@@ -19,7 +19,7 @@ const vista = (get: () => unknown) => ({ get, enumerable: true, configurable: tr
 /** Dos productos en cero (reorden 10, máxima 30): el 1 lo vende el proveedor 10 y el 2, el 11. */
 function montar() {
   const producto = (id: number, proveedorId: number) => ({
-    id, descripcionCorta: `Producto ${id}`, estatus: 'ACTIVO', iva: 0, precioCompra: 0,
+    id, descripcionCorta: `Producto ${id}`, estatus: 'ACTIVO', esCompuesto: false, iva: 0, precioCompra: 0,
     proveedores: [{ proveedorId, ultimoCosto: 5, esPrincipal: true, activo: true, proveedor: { razonSocial: `Proveedor ${proveedorId}`, estatus: 'ACTIVO' } }],
   });
   const productos = [producto(1, 10), producto(2, 11)];

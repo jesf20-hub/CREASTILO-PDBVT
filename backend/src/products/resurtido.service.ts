@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { LIGA_VIGENTE, ordenarLigas } from '../common/utils/proveedor-preferido';
+import { esTienda, sucursalDeTienda } from '../sync/modo';
 import { FiltroResurtidoDto, GuardarMinimosDto, GuardarProveedorDto } from './dto/resurtido.dto';
 
 const LIGA = {
@@ -31,7 +32,8 @@ export class ResurtidoService {
     const { almacenId, search, filtro, page = 1, limit = 20 } = query;
     const almacen = await this.exigirAlmacen(almacenId, tenantId);
 
-    const where: Prisma.ProductoWhereInput = { estatus: 'ACTIVO' };
+    // Un paquete no tiene existencia propia: se resurten sus componentes
+    const where: Prisma.ProductoWhereInput = { estatus: 'ACTIVO', esCompuesto: false };
     if (search) {
       const contiene = { contains: search, mode: 'insensitive' as const };
       where.OR = [
@@ -52,6 +54,7 @@ export class ResurtidoService {
         take: limit,
         orderBy: [{ descripcionCorta: 'asc' }, { id: 'asc' }],
         include: {
+          unidadMedida: { select: { nombre: true } },
           proveedores: { where: LIGA_VIGENTE, select: LIGA },
           inventario: { where: { almacenId }, select: MINIMOS },
         },
@@ -65,6 +68,7 @@ export class ResurtidoService {
         productoId: p.id,
         codigoInterno: p.codigoInterno,
         descripcion: p.descripcionCorta,
+        unidad: p.unidadMedida.nombre,
         precioCompra: Number(p.precioCompra),
         ...minimos(p.inventario[0]),
         proveedores: proveedores(p.proveedores),
@@ -77,12 +81,13 @@ export class ResurtidoService {
     };
   }
 
-  /** Almacenes donde se puede ver el punto de reorden: activos, sin vehículos y del alcance. */
+  /** Almacenes con punto de reorden: activos, sin vehículos y del alcance; en una tienda, los suyos. */
   async almacenes(tenantId: number | null | undefined) {
     const ids = await this.tenantScope.getAlmacenIdsForTenant(tenantId);
+    const propia = sucursalDeTienda();
     const [almacenes, conServidor] = await Promise.all([
       this.prisma.almacen.findMany({
-        where: { activo: true, tipo: { not: 'VEHICULO' }, ...(ids && { id: { in: ids } }) },
+        where: { activo: true, tipo: { not: 'VEHICULO' }, ...(ids && { id: { in: ids } }), ...(propia && { sucursalId: propia }) },
         orderBy: { id: 'asc' },
         select: { id: true, nombre: true, sucursalId: true, sucursal: { select: { nombre: true } } },
       }),
@@ -119,7 +124,7 @@ export class ResurtidoService {
 
   /** Liga (o reactiva) al proveedor y cambia sólo lo enviado. */
   async guardarProveedor(productoId: number, proveedorId: number, { costo, preferido }: GuardarProveedorDto) {
-    await this.exigirProducto(productoId);
+    await this.exigirResurtible(productoId);
     const proveedor = await this.prisma.proveedor.findUnique({ where: { id: proveedorId }, select: { estatus: true } });
     if (!proveedor) throw new NotFoundException('Proveedor no encontrado');
     if (proveedor.estatus !== 'ACTIVO') throw new BadRequestException('El proveedor no está activo');
@@ -160,11 +165,11 @@ export class ResurtidoService {
     { puntoReorden, existenciaMaxima }: GuardarMinimosDto,
     tenantId: number | null | undefined,
   ) {
-    await this.exigirProducto(productoId);
+    await this.exigirResurtible(productoId);
     const almacen = await this.exigirAlmacen(almacenId, tenantId);
     // La subida de inventario de la sucursal pisaría lo que se guardara aquí
     if ((await this.sucursalesConServidor()).has(almacen.sucursalId)) {
-      throw new BadRequestException('Esta sucursal tiene su propio servidor: aquí sus mínimos sólo se consultan');
+      throw new BadRequestException('Esta sucursal tiene su propio servidor: aquí sus mínimos sólo se consultan; se capturan en la tienda');
     }
     if (existenciaMaxima > 0 && existenciaMaxima < puntoReorden) {
       throw new BadRequestException('«Llenar hasta» no puede ser menor que «Pedir cuando baje a»');
@@ -179,8 +184,15 @@ export class ResurtidoService {
   }
 
   private async exigirProducto(id: number) {
-    const producto = await this.prisma.producto.findUnique({ where: { id }, select: { id: true } });
+    const producto = await this.prisma.producto.findUnique({ where: { id }, select: { esCompuesto: true } });
     if (!producto) throw new NotFoundException('Producto no encontrado');
+    return producto;
+  }
+
+  private async exigirResurtible(id: number) {
+    if ((await this.exigirProducto(id)).esCompuesto) {
+      throw new BadRequestException('Es un paquete y no tiene existencia propia: captura el resurtido de los productos que lleva');
+    }
   }
 
   private async exigirAlmacen(id: number, tenantId: number | null | undefined) {
@@ -191,13 +203,19 @@ export class ResurtidoService {
     if (!almacen) throw new NotFoundException('Almacén no encontrado');
     const ids = await this.tenantScope.getAlmacenIdsForTenant(tenantId);
     if (ids && !ids.includes(id)) throw new ForbiddenException('No tienes acceso a ese almacén');
+    const propia = sucursalDeTienda();
+    if (propia && almacen.sucursalId !== propia) {
+      throw new BadRequestException('Desde esta tienda sólo se ven y se capturan los mínimos de su propia sucursal');
+    }
     if (!almacen.activo || almacen.tipo === 'VEHICULO') {
       throw new BadRequestException('Ese almacén no lleva punto de reorden');
     }
     return almacen;
   }
 
+  /** Las que capturan sus mínimos en su propio servidor; vistas desde una tienda, ninguna. */
   private async sucursalesConServidor(): Promise<Set<number>> {
+    if (esTienda()) return new Set();
     const filas = await this.prisma.sucursalSync.findMany({ where: { activo: true }, select: { sucursalId: true } });
     return new Set(filas.map((f) => f.sucursalId));
   }

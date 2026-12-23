@@ -27,7 +27,7 @@ export async function buscarFaltantes(
   const deEstos = productoIds ? { productoId: { in: productoIds } } : {};
   const [existencias, porLlegar] = await Promise.all([
     db.inventario.findMany({
-      where: { almacenId, puntoReorden: { gt: 0 }, producto: { estatus: 'ACTIVO' }, ...deEstos },
+      where: { almacenId, puntoReorden: { gt: 0 }, producto: { estatus: 'ACTIVO', esCompuesto: false }, ...deEstos },
       include: { producto: { select: { descripcionCorta: true } } },
     }),
     db.ordenCompraDetalle.findMany({

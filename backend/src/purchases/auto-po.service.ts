@@ -16,6 +16,8 @@ export class AutoPoService {
           lte: this.prisma.inventario.fields.puntoReorden,
           gt: 0,
         },
+        // Un paquete no tiene existencia propia: se compran sus componentes
+        producto: { esCompuesto: false },
       },
       include: {
         producto: {

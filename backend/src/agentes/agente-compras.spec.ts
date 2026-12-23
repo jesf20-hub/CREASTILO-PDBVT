@@ -20,7 +20,7 @@ const solicitud = (detalles: any[], extra: any = {}) =>
 /** Existencia en cero con mucho por surtir, para que no recorte lo pedido. */
 const vacio = (productoId: number, extra: any = {}) => ({
   productoId, almacenId: 5, existenciaActual: 0, existenciaComprometida: 0, puntoReorden: 1000, existenciaMaxima: 0, ultimoCosto: 0,
-  producto: { estatus: 'ACTIVO', descripcionCorta: `Producto ${productoId}` }, ...extra,
+  producto: { estatus: 'ACTIVO', esCompuesto: false, descripcionCorta: `Producto ${productoId}` }, ...extra,
 });
 
 describe('AgenteCompras (ADR-017)', () => {

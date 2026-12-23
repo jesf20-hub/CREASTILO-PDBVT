@@ -6,7 +6,7 @@ const liga = (proveedorId: number, ultimoCosto: number | Prisma.Decimal, extra: 
   proveedor: { razonSocial: `Proveedor ${proveedorId}`, estatus: 'ACTIVO' }, ...extra,
 });
 
-async function generar(proveedores: any[]) {
+async function generar(proveedores: any[], consulta?: (where: any) => void) {
   const prisma = {
     inventario: {
       fields: {},
@@ -17,6 +17,7 @@ async function generar(proveedores: any[]) {
     ordenCompra: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn(async ({ data }: any) => data) },
   };
   await new AutoPoService(prisma as any).generarOrdenesAutomaticas(1, 2, 3);
+  consulta?.(prisma.inventario.findMany.mock.calls[0][0].where);
   return prisma.ordenCompra.create.mock.calls.map(([{ data }]: any) => [data.proveedorId, data.detalles.create[0].costoUnitario]);
 }
 
@@ -39,6 +40,12 @@ describe('AutoPoService: a qué proveedor se le pide', () => {
 
   it('si nadie tiene costo propio usa el precio de compra', async () => {
     expect(await generar([liga(10, new Prisma.Decimal(0), { esPrincipal: true })])).toEqual([[10, 7]]);
+  });
+
+  it('no pide paquetes: no tienen existencia propia', async () => {
+    let where: any;
+    await generar([liga(10, 5)], (w) => { where = w; });
+    expect(where).toMatchObject({ almacenId: 2, producto: { esCompuesto: false } });
   });
 
   it('sin proveedor activo no hace orden', async () => {

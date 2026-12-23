@@ -3,6 +3,9 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { PurchasesService } from './purchases.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { ReceiveItemDto } from './dto/purchase.dto';
 
 // Regresión: `cuentaPagar.create` usaba `recepcion.id` como facturaProveedorId en
 // vez del id de la FacturaProveedor recién creada (nunca se capturaba en variable)
@@ -148,6 +151,17 @@ describe('PurchasesService.receive — factura y CxP correctas', () => {
 });
 
 // ADR-017: la autorización de los agentes pasa por estos métodos.
+describe('ReceiveItemDto: el costo recibido', () => {
+  const errores = async (costoUnitario: unknown) =>
+    (await validate(plainToInstance(ReceiveItemDto, { productoId: 1, cantidadRecibida: 1, cantidadAceptada: 1, costoUnitario }))).map((e) => e.property);
+
+  it('no acepta uno negativo; en 0 sí, porque hay bonificaciones', async () => {
+    expect(await errores(-1)).toEqual(['costoUnitario']);
+    expect(await errores(0)).toEqual([]);
+    expect(await errores(14.25)).toEqual([]);
+  });
+});
+
 describe('PurchasesService — aprobar, cancelar e IVA de órdenes', () => {
   let service: PurchasesService;
   let tx: any;

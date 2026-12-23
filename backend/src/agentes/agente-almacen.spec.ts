@@ -11,7 +11,7 @@ const haceDias = (n: number) => new Date(Date.now() - n * 86_400_000);
 /** Existencia: punto de reorden 10 y máxima 30, salvo que se diga otra cosa. */
 const inv = (productoId: number, actual: number, extra: any = {}) => ({
   id: productoId, productoId, almacenId: 5, existenciaActual: actual, existenciaComprometida: 0, puntoReorden: 10, existenciaMaxima: 30,
-  producto: { id: productoId, descripcionCorta: `Producto ${productoId}`, estatus: 'ACTIVO' }, ...extra,
+  producto: { id: productoId, descripcionCorta: `Producto ${productoId}`, estatus: 'ACTIVO', esCompuesto: false }, ...extra,
 });
 const enOrden = (productoId: number, estatus: string, ordenada: number, recibida = 0, orden: any = {}) => ({
   productoId, cantidadOrdenada: ordenada, cantidadRecibida: recibida,
@@ -40,6 +40,11 @@ describe('AgenteAlmacen (ADR-017)', () => {
   }
 
   describe('candidatos', () => {
+    it('un paquete no se pide: no tiene existencia propia (ADR-018)', async () => {
+      const paquete = inv(2, 0, { producto: { id: 2, descripcionCorta: 'Paquete', estatus: 'ACTIVO', esCompuesto: true } });
+      expect(Object.keys((await correr({ inventario: [inv(1, 0), paquete] })).pedidos)).toEqual(['1']);
+    });
+
     it('incluye un producto en cero y omite el que está arriba del punto de reorden', async () => {
       const { pedidos } = await correr({ inventario: [inv(1, 0), inv(2, 11), inv(3, 10)] });
       expect(pedidos).toEqual({ 1: 30, 3: 20 });

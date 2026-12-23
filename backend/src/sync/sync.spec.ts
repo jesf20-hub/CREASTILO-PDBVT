@@ -5,16 +5,7 @@ import { TABLAS_BAJADA, conTraslape, datosBajada, despuesDe, soloColumnas } from
 import { SyncNubeService, estadoTienda, hashToken } from './sync-nube.service';
 import { SyncTiendaService } from './sync-tienda.service';
 import { siguienteFolio } from '../common/services/inventario-lotes.service';
-
-const conEnv = async (vars: Record<string, string | undefined>, fn: () => unknown) => {
-  const antes = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
-  Object.entries(vars).forEach(([k, v]) => (v === undefined ? delete process.env[k] : (process.env[k] = v)));
-  try {
-    return await fn();
-  } finally {
-    Object.entries(antes).forEach(([k, v]) => (v === undefined ? delete process.env[k] : (process.env[k] = v)));
-  }
-};
+import { conEnv } from '../../test/entorno';
 
 describe('Sincronización de tiendas (ADR-014)', () => {
   describe('modo y rangos de ids', () => {
@@ -67,6 +58,26 @@ describe('Sincronización de tiendas (ADR-014)', () => {
       ['POST', '/api/v1/pospdv/venta', false],
       ['GET', '/api/v1/products', false],
       ['POST', '/api/v1/users?x=1', true],
+      // Resurtido: sólo la captura de mínimos y proveedores de un producto (ADR-018)
+      ['PUT', '/api/v1/products/5/resurtido/2', false],
+      ['PUT', '/api/v1/products/5/resurtido/2/?x=1', false],
+      ['PUT', '/api/v1/products/5/proveedores/7', false],
+      ['DELETE', '/api/v1/products/5/proveedores/7', false],
+      ['DELETE', '/api/v1/products/5/resurtido/2', true],
+      ['POST', '/api/v1/products/5/resurtido/2', true],
+      ['POST', '/api/v1/products/5/proveedores/7', true],
+      ['PATCH', '/api/v1/products/5/proveedores/7', true],
+      ['PUT', '/api/v1/products/5', true],
+      ['PUT', '/api/v1/products/5/resurtido', true],
+      ['PUT', '/api/v1/products/5/proveedores', true],
+      ['PUT', '/api/v1/products/5/resurtido/2/otra', true],
+      ['PUT', '/api/v1/products/x/resurtido/2', true],
+      ['PUT', '/api/v1/products/5/resurtido/2x', true],
+      ['PUT', '/api/v1/products/5/resurtidos/2', true],
+      ['PUT', '/api/v1/products/5/resurtido/2%2F..%2Fpaquete', true],
+      ['PUT', '/api/v1/products/5/paquete?a=/products/5/resurtido/2', true],
+      ['PUT', '/api/v1/warehouses/5/resurtido/2', true],
+      ['PUT', '/api/v1/providers/5/proveedores/7', true],
     ])('%s %s → bloqueado: %s', (m, r, bloqueado) => {
       expect(!!motivoBloqueo(m as string, r as string)).toBe(bloqueado);
     });
@@ -98,6 +109,12 @@ describe('Sincronización de tiendas (ADR-014)', () => {
       expect(datosBajada(tenants, { id: 1, config: null }).create.config).toBe(Prisma.DbNull);
     });
 
+    it('los mínimos y proveedores capturados en la tienda no los pisa la bajada (ADR-018)', () => {
+      const modelos = TABLAS_BAJADA.map((t) => t.modelo);
+      expect(modelos).not.toContain('inventario');
+      expect(modelos).not.toContain('productoProveedor');
+    });
+
     it('cursores: después de (fecha, id) y traslape al empezar el ciclo', () => {
       expect(despuesDe(null)).toEqual({});
       expect(despuesDe({ t: null, id: 50 })).toEqual({ id: { gt: 50 } });
@@ -119,6 +136,17 @@ describe('Sincronización de tiendas (ADR-014)', () => {
       expect(estadoTienda({ activo: true, ultimoContacto: hace(90), ultimoError: null }, ahora)).toBe('SIN_CONEXION');
       expect(estadoTienda({ activo: true, ultimoContacto: hace(1), ultimoError: 'x' }, ahora)).toBe('CON_ERROR');
       expect(estadoTienda({ activo: false, ultimoContacto: hace(1), ultimoError: null }, ahora)).toBe('DESACTIVADA');
+    });
+  });
+
+  it('la tienda sube el inventario que cambió, con sus mínimos (ADR-018)', async () => {
+    await conEnv({ ERP_MODO: 'TIENDA', ERP_SUCURSAL_ID: '1' }, async () => {
+      const fila = { id: 1, productoId: 3, almacenId: 10, puntoReorden: '6', existenciaMaxima: '20', updatedAt: new Date() };
+      const inventario = { findMany: jest.fn().mockResolvedValue([fila]) };
+      const tienda = new SyncTiendaService({ almacen: { findMany: jest.fn().mockResolvedValue([{ id: 10 }]) }, inventario } as any);
+      const t = '2026-12-22T10:00:00.000Z';
+      expect(await tienda.filasSubida('inventario', { t, id: 7 })).toEqual([fila]);
+      expect(inventario.findMany.mock.calls[0][0].where.AND).toEqual([despuesDe({ t, id: 7 }), { almacenId: { in: [10] } }]);
     });
   });
 
@@ -221,8 +249,9 @@ describe('Sincronización de tiendas (ADR-014)', () => {
     });
 
     it('existencias por (producto, almacén), sin el id de la tienda', async () => {
-      await service.subir(1, 'inventario', [{ id: 4, productoId: 3, almacenId: 10, existenciaActual: '5' }]);
+      await service.subir(1, 'inventario', [{ id: 4, productoId: 3, almacenId: 10, existenciaActual: '5', puntoReorden: '6', existenciaMaxima: '20' }]);
       const i = tx.inventario.upsert.mock.calls[0][0];
+      expect(i.update).toEqual({ existenciaActual: '5', puntoReorden: '6', existenciaMaxima: '20' });
       expect(i.where).toEqual({ productoId_almacenId: { productoId: 3, almacenId: 10 } });
       expect(i.create.id).toBeUndefined();
     });
