@@ -28,14 +28,38 @@ export function ErrorConsulta({ error, hayDatos, onReintentar }: { error: unknow
   );
 }
 
+export interface Producto { productoId: number; descripcion: string }
+
+/** Lo que Compras no pudo pedir, y qué le falta a cada producto. */
+export function NoPedidos({ sinProveedor = [], sinCosto = [] }: { sinProveedor?: Producto[]; sinCosto?: Producto[] }) {
+  const grupos = [
+    // Ninguna pantalla captura el proveedor de un producto (ADR-017), así que no hay a dónde mandar
+    { titulo: 'No se pidieron por no tener proveedor', ayuda: 'El ERP todavía no tiene pantalla para capturarlo: avisa a quien administra el sistema.', productos: sinProveedor },
+    { titulo: 'No se pidieron por no tener costo', ayuda: 'Ponles precio de compra en Productos.', productos: sinCosto },
+  ];
+  return (
+    <>
+      {grupos.filter((g) => g.productos.length > 0).map((g) => (
+        <div key={g.titulo} className="text-sm">
+          <p className="font-medium">{g.titulo}:</p>
+          <ul className="list-disc pl-5 break-words">
+            {g.productos.map((p) => <li key={p.productoId}>{p.descripcion}</li>)}
+          </ul>
+          <p className="text-gray-600 dark:text-gray-300">{g.ayuda}</p>
+        </div>
+      ))}
+    </>
+  );
+}
+
 const CAMPOS: Record<string, { nombre: string; etiqueta: string; entero: boolean; min: number; max?: number }[]> = {
   ALMACEN: [
-    { nombre: 'diasEspera', etiqueta: 'Días antes de volver a pedir un producto rechazado', entero: true, min: 0 },
+    { nombre: 'diasEspera', etiqueta: 'Días antes de volver a pedir un producto rechazado (0 a 365)', entero: true, min: 0, max: 365 },
     { nombre: 'maximoProductos', etiqueta: 'Máximo de productos por revisión (1 a 50)', entero: true, min: 1, max: 50 },
   ],
   FINANZAS: [
     { nombre: 'reservaMinima', etiqueta: 'Reserva mínima de dinero (pesos)', entero: false, min: 0 },
-    { nombre: 'diasVencimiento', etiqueta: 'Días de cuentas por pagar que se toman en cuenta', entero: true, min: 0 },
+    { nombre: 'diasVencimiento', etiqueta: 'Días de cuentas por pagar que se toman en cuenta (0 a 365)', entero: true, min: 0, max: 365 },
   ],
 };
 
@@ -220,6 +244,7 @@ function Actividad({ nodo, puedeCambiar }: { nodo: Nodo; puedeCambiar: boolean }
                 </p>
                 <p className="font-medium break-words">{b.accion}</p>
                 <p className="text-gray-600 dark:text-gray-300 break-words">{b.explicacion}</p>
+                <NoPedidos sinProveedor={b.datos?.sinProveedor} sinCosto={b.datos?.sinCosto} />
               </li>
             ))}
           </ul>

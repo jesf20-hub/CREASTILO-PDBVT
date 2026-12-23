@@ -6,6 +6,10 @@ import { agentesApi, purchasesApi } from '@/services/api';
 import { useAuthStore } from '@/stores/authStore';
 import MapaAgentes, { type Nodo } from './MapaAgentes';
 import AgentesPage from './AgentesPage';
+import { fechaHora } from './PanelDepartamento';
+import toast from 'react-hot-toast';
+
+vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 vi.mock('@/services/api', () => ({
   authApi: {},
@@ -35,7 +39,7 @@ const conexiones = [
 
 const orden = {
   ordenId: 8, folio: 'OC-202612-000007', proveedor: 'Abarrotes La Central', almacen: 'Bodega central',
-  total: 12400, dictamen: 'CON_RESERVA', explicacion: 'Quedan $2,600.00.', disponible: 15000, queda: 2600,
+  total: 12400, dictamen: 'CON_RESERVA', explicacion: 'Quedan $2,600.00.', disponible: 15000, queda: 2600, revisadaAt: '2026-12-22T15:30:00.000Z',
   renglones: [{ descripcion: 'Arroz 1 kg', cantidad: 500, costoUnitario: 24.8, total: 12400 }],
   sinProveedor: [{ productoId: 9, descripcion: 'Sal 1 kg' }], sinCosto: [],
 };
@@ -166,6 +170,83 @@ describe('AgentesPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pausar todos' }));
     await waitFor(() => expect(screen.getByLabelText(/Máximo de productos/)).toHaveValue(20));
     expect(dias).toHaveValue(3);
+  });
+
+  it('dice cuándo opinó Finanzas y que no cuenta otras órdenes, en la lista y al confirmar', async () => {
+    dibujarPagina('agentes.read', 'purchases.approve');
+    const aviso = `Opinión del ${fechaHora(orden.revisadaAt)}. No cuenta otras órdenes por autorizar.`;
+    expect(await screen.findByText(aviso)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Autorizar' }));
+    expect(within(screen.getByRole('dialog')).getByText(aviso)).toBeInTheDocument();
+  });
+
+  it('una orden sin dictamen no dice cuándo se opinó', async () => {
+    vi.mocked(agentesApi.porAutorizar).mockResolvedValue({ data: [{ ...orden, dictamen: null, revisadaAt: null }] } as any);
+    dibujarPagina('agentes.read');
+    await screen.findByText('Sin dictamen');
+    expect(screen.queryByText(/Opinión del/)).not.toBeInTheDocument();
+  });
+
+  it('lista por nombre lo que no se pudo pedir, sin mandar a una ficha donde no se captura', async () => {
+    vi.mocked(agentesApi.departamento).mockResolvedValue({
+      data: {
+        tareas: [],
+        bitacora: [{
+          id: 1, almacen: 'Bodega central', accion: 'Solicitud SOL-1 cancelada', explicacion: 'x', origen: 'REGLAS', createdAt: '2026-12-22T15:30:00.000Z',
+          datos: { ordenIds: [], sinProveedor: [{ productoId: 4, descripcion: 'Vela blanca' }], sinCosto: [{ productoId: 5, descripcion: 'Cerillos' }] },
+        }],
+      },
+    } as any);
+    dibujarPagina('agentes.read');
+    fireEvent.click(await screen.findByRole('button', { name: /^Compras/ }));
+    expect(await screen.findByText('Vela blanca')).toBeInTheDocument();
+    expect(screen.getByText('Cerillos')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /OC-202612-000007/ }));
+    expect(screen.getByText('Sal 1 kg')).toBeInTheDocument();
+    for (const nombre of ['Vela blanca', 'Cerillos', 'Sal 1 kg']) expect(screen.queryByRole('link', { name: nombre })).not.toBeInTheDocument();
+  });
+
+  it.each([['ALMACEN', /Días antes de volver a pedir/], ['FINANZAS', /Días de cuentas por pagar/]])('%s no acepta más de 365 días', async (clave, etiqueta) => {
+    dibujarPagina('agentes.read', 'agentes.update');
+    fireEvent.click(await screen.findByRole('button', { name: clave === 'ALMACEN' ? /^Almacén/ : /^Finanzas/ }));
+    const dias = screen.getByLabelText(etiqueta);
+    fireEvent.change(dias, { target: { value: '366' } });
+    expect(screen.getByRole('button', { name: 'Guardar ajustes' })).toBeDisabled();
+    fireEvent.change(dias, { target: { value: '365' } });
+    expect(screen.getByRole('button', { name: 'Guardar ajustes' })).toBeEnabled();
+  });
+
+  describe('Revisar ahora con un agente en pausa', () => {
+    const con = (pausados: string[], pendientes: string[] = []) => vi.mocked(agentesApi.mapa).mockResolvedValue({
+      data: {
+        ia: 'no', disponible: true, conexiones, almacenes: [{ id: 1, nombre: 'Bodega central', sucursal: 'Matriz' }], porAutorizar: 0,
+        nodos: nodos.map((n) => ({ ...n, activo: n.tieneAgente && !pausados.includes(n.clave), pendientes: pendientes.includes(n.clave) ? 1 : 0 })),
+      },
+    } as any);
+    const revisar = async (data: any) => {
+      vi.mocked(agentesApi.revisar).mockResolvedValue({ data } as any);
+      dibujarPagina('agentes.read', 'agentes.update');
+      fireEvent.click(await screen.findByRole('button', { name: 'Revisar ahora' }));
+    };
+
+    it.each([['COMPRAS', 'Compras'], ['FINANZAS', 'Finanzas']])('si la revisión en curso está detenida en %s, lo dice', async (clave, nombre) => {
+      con([clave], [clave]);
+      await revisar({ flujoId: 1, nuevo: false, departamento: clave });
+      await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`Ya hay una revisión.*espera al agente de ${nombre}, que está en pausa`))));
+      expect(screen.getByRole('status')).toHaveTextContent(`el agente de ${nombre}`);
+    });
+
+    it('si es nueva y un departamento de más adelante está en pausa, avisa dónde se detendrá', async () => {
+      con(['FINANZAS']);
+      await revisar({ flujoId: 1, nuevo: true, departamento: 'ALMACEN' });
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/Revisión pedida.*se detendrá.*Finanzas/)));
+    });
+
+    it('si ya pasó por el que está en pausa, no lo menciona', async () => {
+      con(['ALMACEN']);
+      await revisar({ flujoId: 1, nuevo: false, departamento: 'COMPRAS' });
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('Ya hay una revisión en curso para ese almacén.'));
+    });
   });
 
   it('sin almacenes no deja revisar y dice por qué', async () => {

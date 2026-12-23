@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
 import { ChevronDown } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { agentesApi, purchasesApi } from '@/services/api';
 import { useAuthStore } from '@/stores/authStore';
 import { hasPermiso } from '@/components/layout/Sidebar';
 import MapaAgentes, { type Conexion, type Nodo } from './MapaAgentes';
-import PanelDepartamento, { ErrorConsulta, mensajeError, refrescar } from './PanelDepartamento';
+import PanelDepartamento, { ErrorConsulta, fechaHora, mensajeError, NoPedidos, refrescar, type Producto } from './PanelDepartamento';
 
 // La pantalla de los agentes: qué hace cada uno y qué órdenes esperan autorización (ADR-017).
 
@@ -20,8 +19,6 @@ interface Mapa {
   porAutorizar: number;
 }
 
-interface Producto { productoId: number; descripcion: string }
-
 interface Orden {
   ordenId: number;
   folio: string;
@@ -30,6 +27,8 @@ interface Orden {
   total: number;
   dictamen: string | null;
   explicacion: string | null;
+  /** Cuándo dio Finanzas su opinión. */
+  revisadaAt: string | null;
   renglones: { descripcion: string; cantidad: number; costoUnitario: number; total: number }[];
   sinProveedor: Producto[];
   sinCosto: Producto[];
@@ -45,6 +44,21 @@ const DICTAMEN: Record<string, { texto: string; clase: string }> = {
   DESFAVORABLE: { texto: 'No alcanza', clase: 'badge-danger' },
 };
 const dictamenDe = (d: string | null) => DICTAMEN[d ?? ''] ?? { texto: 'Sin dictamen', clase: 'badge-gray' };
+
+/** El dictamen es de ese momento y sólo descuenta lo ya aprobado y las órdenes de su misma revisión. */
+const avisoDictamen = (o: Orden) => o.revisadaAt && `Opinión del ${fechaHora(o.revisadaAt)}. No cuenta otras órdenes por autorizar.`;
+
+const RECORRIDO = ['ALMACEN', 'COMPRAS', 'FINANZAS'];
+
+/** Dónde se detiene una revisión que va en `departamento`, si falta pasar por un agente en pausa. */
+function avisoPausa(nodos: Nodo[], departamento: string | null): string {
+  const porPasar = departamento ? RECORRIDO.slice(RECORRIDO.indexOf(departamento)) : [];
+  const enPausa = porPasar.map((clave) => nodos.find((n) => n.clave === clave)).find((n) => n && !n.activo);
+  if (!enPausa) return '';
+  return enPausa.clave === departamento
+    ? `; espera al agente de ${enPausa.nombre}, que está en pausa, y seguirá cuando se encienda`
+    : `; se detendrá al llegar a ${enPausa.nombre}, porque su agente está en pausa`;
+}
 
 const pesos = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
 
@@ -65,10 +79,9 @@ export default function AgentesPage() {
   const revisar = useMutation({
     mutationFn: (almacenId: number) => agentesApi.revisar(almacenId),
     onSuccess: ({ data }) => {
-      const enPausa = datos?.nodos.find((n) => n.clave === 'ALMACEN')?.activo === false;
-      const espera = enPausa ? ' Queda en espera hasta que se encienda el agente de Almacén.' : '';
-      if (data.nuevo) toast.success(`Revisión pedida.${espera}`);
-      else toast(`Ya hay una revisión en curso para ese almacén.${espera}`);
+      const pausa = avisoPausa(datos?.nodos ?? [], data.departamento);
+      if (data.nuevo) toast.success(`Revisión pedida${pausa}.`);
+      else toast(`Ya hay una revisión en curso para ese almacén${pausa}.`);
     },
     onError: (e) => { toast.error(mensajeError(e)); },
     onSettled: () => refrescar(qc),
@@ -103,8 +116,7 @@ export default function AgentesPage() {
 
   const almacenId = datos.almacenes.find((a) => a.id === almacenElegido)?.id ?? datos.almacenes[0]?.id;
   const nodo = datos.nodos.find((n) => n.clave === seleccionado);
-  const almacenNodo = datos.nodos.find((n) => n.clave === 'ALMACEN');
-  const enEspera = almacenNodo && !almacenNodo.activo && almacenNodo.pendientes > 0;
+  const detenidos = datos.nodos.filter((n) => n.tieneAgente && !n.activo && n.pendientes > 0);
 
   return (
     <div className="space-y-4">
@@ -142,11 +154,11 @@ export default function AgentesPage() {
           No hay almacenes que revisar: hace falta un almacén activo, que no sea camioneta, en una sucursal sin servidor propio.
         </p>
       )}
-      {enEspera && (
-        <p role="status" className="rounded-lg bg-yellow-100 px-3 py-2 text-sm text-yellow-900 dark:bg-yellow-900 dark:text-yellow-100">
-          Hay una revisión en espera: correrá cuando se encienda el agente de Almacén.
+      {detenidos.map((n) => (
+        <p key={n.clave} role="status" className="rounded-lg bg-yellow-100 px-3 py-2 text-sm text-yellow-900 dark:bg-yellow-900 dark:text-yellow-100">
+          Hay una revisión en espera: seguirá cuando se encienda el agente de {n.nombre}.
         </p>
-      )}
+      ))}
       {mapa.isError && <ErrorConsulta error={mapa.error} hayDatos onReintentar={() => mapa.refetch()} />}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3 xl:items-start">
@@ -237,6 +249,7 @@ function PorAutorizar({ puedeAutorizar, puedeRechazar }: { puedeAutorizar: boole
                   </div>
                 )}
               </div>
+              {avisoDictamen(o) && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{avisoDictamen(o)}</p>}
               {abierta && <DetalleOrden orden={o} />}
             </li>
           );
@@ -282,24 +295,7 @@ function DetalleOrden({ orden }: { orden: Orden }) {
           </tbody>
         </table>
       </div>
-      <Faltantes titulo="No se pidieron por no tener proveedor" productos={orden.sinProveedor} />
-      <Faltantes titulo="No se pidieron por no tener costo" productos={orden.sinCosto} />
-    </div>
-  );
-}
-
-function Faltantes({ titulo, productos }: { titulo: string; productos: Producto[] }) {
-  if (!productos.length) return null;
-  return (
-    <div>
-      <p className="font-medium">{titulo}:</p>
-      <ul className="list-disc pl-5">
-        {productos.map((p) => (
-          <li key={p.productoId}>
-            <Link to={`/products/${p.productoId}`} className="text-primary-600 underline dark:text-primary-400">{p.descripcion}</Link>
-          </li>
-        ))}
-      </ul>
+      <NoPedidos sinProveedor={orden.sinProveedor} sinCosto={orden.sinCosto} />
     </div>
   );
 }
@@ -326,6 +322,7 @@ function Confirmacion({ accion: { tipo, orden }, ocupado, onCerrar, onConfirmar 
           <dt className="text-gray-500 dark:text-gray-400">Dictamen</dt>
           <dd><span className={dictamenDe(orden.dictamen).clase}>{dictamenDe(orden.dictamen).texto}</span></dd>
         </dl>
+        {avisoDictamen(orden) && <p className="text-xs text-gray-500 dark:text-gray-400">{avisoDictamen(orden)}</p>}
         {rechazar && (
           <label className="block text-sm">
             Motivo del rechazo
