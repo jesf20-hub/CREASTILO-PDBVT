@@ -60,6 +60,8 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { WorkflowModule } from './workflow/workflow.module';
 import { TenantModule } from './tenant/tenant.module';
 import { PedidosModule } from './pedidos/pedidos.module';
+// Fase 7: ADR-017
+import { AgentesModule } from './agentes/agentes.module';
 
 @Module({
   imports: [
@@ -122,6 +124,7 @@ import { PedidosModule } from './pedidos/pedidos.module';
     TransformacionesModule,
     MovilModule,
     SyncModule,
+    AgentesModule,
   ],
 })
 export class AppModule {}

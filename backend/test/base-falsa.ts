@@ -49,10 +49,13 @@ function tabla(filas: any[], porOmision: any = {}) {
   };
   const sumar = (grupo: any[], campos: any) =>
     Object.fromEntries(Object.keys(campos).map((k) => [k, grupo.length ? grupo.reduce((s, f) => s + Number(f[k]), 0) : null]));
+  const maximos = (grupo: any[], campos: any) =>
+    Object.fromEntries(Object.keys(campos).map((k) => [k, Math.max(...grupo.map((f) => f[k]))]));
   return {
     filas,
     // Copias, como Prisma: una escritura posterior no cambia lo ya leído
-    findMany: jest.fn(async (q: any) => (await buscar(q)).map((f) => ({ ...f }))),
+    findMany: jest.fn(async (q: any) => (await buscar(q)).slice(0, q?.take).map((f) => ({ ...f }))),
+    count: jest.fn(async (q: any) => (await buscar(q)).length),
     findUnique: jest.fn(primera),
     findFirst: jest.fn(primera),
     create: jest.fn(async ({ data }: any) => {
@@ -66,7 +69,7 @@ function tabla(filas: any[], porOmision: any = {}) {
       return { count: halladas.length };
     }),
     aggregate: jest.fn(async ({ where, _sum }: any) => ({ _sum: sumar(await buscar({ where }), _sum) })),
-    groupBy: jest.fn(async ({ by, where, _sum }: any) => {
+    groupBy: jest.fn(async ({ by, where, _sum, _max }: any) => {
       const grupos = new Map<string, any[]>();
       for (const f of await buscar({ where })) {
         const llave = by.map((k: string) => f[k]).join('|');
@@ -74,7 +77,8 @@ function tabla(filas: any[], porOmision: any = {}) {
       }
       return [...grupos.values()].map((g) => ({
         ...Object.fromEntries(by.map((k: string) => [k, g[0][k]])),
-        _sum: sumar(g, _sum),
+        ...(_sum ? { _sum: sumar(g, _sum) } : {}),
+        ...(_max ? { _max: maximos(g, _max) } : {}),
       }));
     }),
   };
@@ -83,6 +87,7 @@ function tabla(filas: any[], porOmision: any = {}) {
 const TABLAS = [
   'inventario', 'solicitudCompra', 'ordenCompra', 'ordenCompraDetalle', 'cuentaBancaria', 'movimientoBancario', 'cuentaPagar',
   'almacen', 'sucursalSync', 'agenteDepartamento', 'agenteConexion', 'agenteFlujo', 'agenteTarea', 'agenteBitacora',
+  'tenantSucursal',
 ] as const;
 const POR_OMISION: Partial<Record<(typeof TABLAS)[number], any>> = {
   agenteFlujo: { estatus: 'EN_CURSO' },

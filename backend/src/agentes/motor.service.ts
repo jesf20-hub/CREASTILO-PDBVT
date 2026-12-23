@@ -119,17 +119,11 @@ export class MotorService implements OnModuleInit {
         data: { estatus: 'PENDIENTE', intentos: 0, error: null },
       });
       if (!count) throw new BadRequestException('Sólo se puede reintentar una tarea en ERROR');
-      if (await flujoEnCurso(tx, almacenId)) {
-        throw new BadRequestException('El almacén ya tiene otro flujo en curso; espera a que termine');
-      }
-      // El flujo posterior ya volvió a pedir lo mismo: repetir éste duplicaría las órdenes. Con
-      // Finanzas no pasa, porque sus órdenes en borrador ya contaban como en camino.
-      if (tarea.departamento !== 'FINANZAS') {
-        const posterior = await tx.agenteFlujo.findFirst({ where: { almacenId, id: { gt: tarea.flujoId } } });
-        if (posterior) {
-          throw new BadRequestException('El almacén ya tuvo una revisión más reciente; usa "Revisar ahora" en vez de reintentar ésta');
-        }
-      }
+      const motivo = motivoSinReintento(tarea.departamento, {
+        enCurso: !!(await flujoEnCurso(tx, almacenId)),
+        hayPosterior: !!(await tx.agenteFlujo.findFirst({ where: { almacenId, id: { gt: tarea.flujoId } } })),
+      });
+      if (motivo) throw new BadRequestException(motivo);
       await tx.agenteFlujo.updateMany({ where: { id: tarea.flujoId }, data: { estatus: 'EN_CURSO' } });
     });
   }
@@ -302,6 +296,20 @@ export class MotorService implements OnModuleInit {
   private registrar(que: string, e: any) {
     this.logger.error(`${que}: ${e?.message ?? e}`, e?.stack);
   }
+}
+
+/**
+ * Por qué una tarea en ERROR ya no se puede reintentar, o null si sí se puede. La usan el
+ * motor y la pantalla; además, el almacén debe seguir participando.
+ */
+export function motivoSinReintento(departamento: string, { enCurso, hayPosterior }: { enCurso: boolean; hayPosterior: boolean }): string | null {
+  if (enCurso) return 'El almacén ya tiene otro flujo en curso; espera a que termine';
+  // El flujo posterior ya volvió a pedir lo mismo: repetir éste duplicaría las órdenes. Con
+  // Finanzas no pasa, porque sus órdenes en borrador ya contaban como en camino.
+  if (departamento !== 'FINANZAS' && hayPosterior) {
+    return 'El almacén ya tuvo una revisión más reciente; usa "Revisar ahora" en vez de reintentar ésta';
+  }
+  return null;
 }
 
 const siguePropia = (t: { id: number; tomadaAt: Date }) => ({ id: t.id, estatus: 'EN_PROCESO', tomadaAt: t.tomadaAt });
