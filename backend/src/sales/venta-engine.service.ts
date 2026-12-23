@@ -171,11 +171,7 @@ export class VentaEngineService {
    * otra sucursal. Sin almacenes propios se conserva lo de antes. Ver ADR-014.
    */
   async almacenDeLaCaja(db: Pick<Prisma.TransactionClient, 'almacen'>, sucursalId: number): Promise<number> {
-    const propios = await db.almacen.findMany({
-      where: { sucursalId, activo: true, tipo: { not: 'VEHICULO' } },
-      select: { id: true, tipo: true }, orderBy: { id: 'asc' },
-    });
-    return (propios.find((a) => a.tipo === 'PRINCIPAL') ?? propios[0])?.id ?? sucursalId;
+    return almacenDeLaSucursal(db, sucursalId);
   }
 
   /**
@@ -398,4 +394,16 @@ export class VentaEngineService {
     };
     return opts.tx ? run(opts.tx) : this.prisma.$transaction(run);
   }
+}
+
+/**
+ * Almacén del que vende una sucursal: su PRINCIPAL activo (o, si no tiene, otro suyo que no
+ * sea camioneta). Sin almacenes propios, el de su mismo id, como antes (ADR-014).
+ */
+export async function almacenDeLaSucursal(db: Pick<Prisma.TransactionClient, 'almacen'>, sucursalId: number): Promise<number> {
+  const propios = await db.almacen.findMany({
+    where: { sucursalId, activo: true, tipo: { not: 'VEHICULO' } },
+    select: { id: true, tipo: true }, orderBy: { id: 'asc' },
+  });
+  return (propios.find((a) => a.tipo === 'PRINCIPAL') ?? propios[0])?.id ?? sucursalId;
 }
