@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { sembrarContabilidad } from './catalogo-contable';
 import { sembrarMotivosMerma } from './motivos-merma';
+import { sembrarAgentes } from './seed-agentes';
 
 const prisma = new PrismaClient();
 
@@ -193,6 +194,9 @@ async function main() {
     { nombre: 'purchases.cancel', recurso: 'purchases', accion: 'cancel' },
     { nombre: 'accounts_payable.payment', recurso: 'accounts_payable', accion: 'payment' },
     { nombre: 'accounts_receivable.payment', recurso: 'accounts_receivable', accion: 'payment' },
+    // Mapa de los agentes por departamento (ADR-017).
+    { nombre: 'agentes.read', recurso: 'agentes', accion: 'read' },
+    { nombre: 'agentes.update', recurso: 'agentes', accion: 'update' },
   ];
   for (const ep of extraPermisos) {
     const p = await prisma.permiso.upsert({
@@ -285,6 +289,10 @@ async function main() {
   const contab = await sembrarContabilidad(prisma);
   console.log(`  Catálogo contable: ${contab.cuentas} cuentas, ${contab.roles} cuentas automáticas`);
 
+
+  // === Agentes por departamento: grafo y usuarios de sistema (ADR-017) ===
+  const agentes = await sembrarAgentes(prisma);
+  console.log(`  Agentes: ${agentes.departamentos} departamentos, ${agentes.conexiones} conexiones`);
 
   // === Usuario de prueba ===
   const vendedorPass = await bcrypt.hash('Vendedor1!', 10);
