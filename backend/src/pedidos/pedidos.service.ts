@@ -1,9 +1,11 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { CreatePedidoDto } from './dto/pedido.dto';
 import { VisitasService } from '../visitas/visitas.service';
-import { AHORA_UTC } from '../common/utils/lotes-sql';
+import { InventarioLotesService } from '../common/services/inventario-lotes.service';
+import { almacenDeLaSucursal } from '../sales/venta-engine.service';
 
 @Injectable()
 export class PedidosService {
@@ -13,6 +15,7 @@ export class PedidosService {
     private prisma: PrismaService,
     private tenantScope: TenantScopeService,
     private visitas: VisitasService,
+    private lotes: InventarioLotesService,
   ) {}
 
   async findAll(query: { page?: number; limit?: number; estatus?: string; vendedorId?: number; clienteId?: number }, tenantId?: number | null) {
@@ -139,64 +142,20 @@ export class PedidosService {
 
     return this.prisma.$transaction(async (tx) => {
       const ventaFolio = await this.generateVentaFolio();
+      // Sale del almacén de la sucursal, no del que tiene su mismo id (ADR-014).
+      const almacenId = await almacenDeLaSucursal(tx, pedido.sucursalId);
 
+      // Los importes sólo dependen del precio y la tasa; el costo sale de los lotes.
+      const renglones: { productoId: number; cantidad: number; precio: number; tasa: number }[] = [];
       let subtotal = 0;
       let ivaTotal = 0;
-      const detallesData: any[] = [];
-
       for (const det of pedido.detalles) {
         const producto = await tx.producto.findUnique({ where: { id: det.productoId } });
         if (!producto) continue;
-
-        const [inv] = await tx.$queryRawUnsafe<any[]>(
-          `SELECT * FROM "inventario" WHERE "producto_id" = $1 AND "almacen_id" = $2 FOR UPDATE`,
-          det.productoId, pedido.sucursalId
-        );
-
-        if (!inv || Number(inv.existencia_actual) < Number(det.cantidad)) {
-          throw new BadRequestException(`Stock insuficiente: ${producto.descripcionCorta}`);
-        }
-
-        const itemSubtotal = Number(det.precioUnitario) * Number(det.cantidad);
-        const ivaProd = Number(producto.iva) / 100;
-        const itemIva = itemSubtotal * ivaProd;
-
-        subtotal += itemSubtotal;
-        ivaTotal += itemIva;
-
-        const existAct = Number(inv.existencia_actual);
-
-        detallesData.push({
-          productoId: det.productoId,
-          cantidad: det.cantidad,
-          precioUnitario: det.precioUnitario,
-          descuento: 0,
-          iva: Number(producto.iva),
-          subtotal: itemSubtotal,
-          total: itemSubtotal + itemIva,
-          costoUnitario: inv.ultimo_costo || 0,
-          utilidad: (Number(det.precioUnitario) - Number(inv.ultimo_costo || 0)) * Number(det.cantidad),
-        });
-
-        await tx.$executeRawUnsafe(
-          `UPDATE "inventario" SET "existencia_actual" = "existencia_actual" - $1, "updated_at" = ${AHORA_UTC} WHERE "producto_id" = $2 AND "almacen_id" = $3`,
-          Number(det.cantidad), det.productoId, pedido.sucursalId
-        );
-
-        await tx.movimientoInventario.create({
-          data: {
-            productoId: det.productoId,
-            almacenId: pedido.sucursalId,
-            tipoMovimiento: 'SALIDA_VENTA',
-            referenciaTipo: 'VENTA',
-            cantidad: det.cantidad,
-            costoUnitario: inv.ultimo_costo || 0,
-            costoTotal: (Number(inv.ultimo_costo) || 0) * Number(det.cantidad),
-            existenciaAntes: existAct,
-            existenciaDespues: existAct - Number(det.cantidad),
-            usuarioId: userId,
-          },
-        });
+        const r = { productoId: det.productoId, cantidad: Number(det.cantidad), precio: Number(det.precioUnitario), tasa: Number(producto.iva) };
+        renglones.push(r);
+        subtotal += r.precio * r.cantidad;
+        ivaTotal += r.precio * r.cantidad * (r.tasa / 100);
       }
 
       const total = subtotal + ivaTotal;
@@ -205,6 +164,8 @@ export class PedidosService {
         data: {
           folio: ventaFolio,
           sucursalId: pedido.sucursalId,
+          // De dónde salió: cancelar y devolver regresan ahí (ADR-014).
+          almacenId,
           clienteId: pedido.clienteId,
           usuarioId: userId,
           tipoVenta: 'CONTADO',
@@ -212,7 +173,6 @@ export class PedidosService {
           iva: Math.round(ivaTotal * 100) / 100,
           total: Math.round(total * 100) / 100,
           metodoPago: 'EFECTIVO',
-          detalles: { create: detallesData },
           pagos: {
             create: {
               metodoPago: 'EFECTIVO',
@@ -221,6 +181,26 @@ export class PedidosService {
           },
         },
       });
+
+      // Antes bajaba la existencia con SQL directo y los lotes se quedaban igual. Ahora sale
+      // por PEPS, como la caja, con un renglón de venta por lote para cancelar y devolver.
+      const detalles: Prisma.VentaDetalleCreateManyInput[] = [];
+      for (const r of renglones) {
+        const porciones = await this.lotes.salida(tx, {
+          productoId: r.productoId, almacenId, cantidad: r.cantidad, tipo: 'SALIDA_VENTA',
+          referenciaTipo: 'VENTA', referenciaId: venta.id, usuarioId: userId, observaciones: `Pedido ${pedido.folio}`,
+        });
+        for (const q of porciones) {
+          const importe = r.precio * q.cantidad;
+          const iva = importe * (r.tasa / 100);
+          detalles.push({
+            ventaId: venta.id, productoId: r.productoId, loteId: q.loteId, cantidad: q.cantidad,
+            precioUnitario: r.precio, descuento: 0, iva: r.tasa, subtotal: importe, total: importe + iva,
+            costoUnitario: q.costo, utilidad: importe - q.costo * q.cantidad,
+          });
+        }
+      }
+      await tx.ventaDetalle.createMany({ data: detalles });
 
       await tx.pedido.update({
         where: { id },
