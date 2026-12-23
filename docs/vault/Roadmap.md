@@ -96,3 +96,16 @@ Consolidado desde `CONTEXTO.md` §7 más lo que quedó pendiente de esta sesión
 - [x] Bug encontrado de paso: `release/` (artefacto de Electron) hacía que Vitest recogiera tests de `bcrypt` dentro de `node_modules` copiado — excluido
 - [x] Dockerfile reescrito a multi-stage (antes dependía de un `dist/` pre-existente) — sin poder verificar con Docker real
 - [ ] Sigue bloqueado: Docker (no instalado aquí), empaquetado de Electron (permisos de Windows), y los 5 pendientes que necesitan credenciales/infra externa
+
+## Fase 7: agentes por departamento — 2026-12-23
+
+Decisiones y límites en [[Decisiones/ADR-017-fase-7-agentes]].
+
+- [x] Almacén, Compras y Finanzas preparan el resurtido solos; una persona autoriza desde el mapa
+- [x] Prueba de punta a punta sobre una copia desechable de la base
+- [ ] Recepción de compras: usar el IVA de cada producto en vez de 16 % fijo, y no recibir órdenes sin autorizar
+- [ ] El servidor debería exigir el motivo al cancelar una orden de compra; hoy sólo lo exige la pantalla
+- [ ] Contar en Finanzas la mercancía recibida sin factura
+- [ ] Probar los agentes con Claude (falta `ANTHROPIC_API_KEY`)
+- [ ] Menú lateral en pantallas chicas: a 390 px tapa el contenido de todas las páginas
+- [ ] Agente de Ventas (hoy el nodo sale gris, "Sin agente todavía")

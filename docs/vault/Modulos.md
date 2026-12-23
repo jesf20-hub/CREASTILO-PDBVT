@@ -17,7 +17,7 @@ Ver también: [[Index]] · [[Arquitectura]] · [[Integraciones]]
 `purchases` (órdenes, recepciones, solicitudes) · `ocr` (OCR facturas proveedor — ver [[Integraciones]]) · `providers` · `accounts-payable` · `presupuestos` · `sucursales` · `tenant` (SaaS, incipiente) · `notifications` (email) · `workflow` (BPM) · `backup` · `carta-porte` · `contable` (cuentas, pólizas, balanza)
 
 ## 📊 Reportería (Dirección)
-`dashboard` (KPIs, BI, IA predictiva) · `reports` (+ financieros) · `audit` · `cfdi`
+`dashboard` (KPIs, BI, IA predictiva) · `reports` (+ financieros) · `audit` · `cfdi` · `agentes` (mapa de los agentes por departamento y órdenes por autorizar — ver [[Decisiones/ADR-017-fase-7-agentes]])
 
 ## 🔒 Seguridad y Configuración
 `users` · `roles` · `configuracion` · `seguridad` (2FA) · `auth`
