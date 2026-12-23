@@ -34,7 +34,7 @@ const paso = (id: number, f: any, departamento: string, extra: any = {}) => ({
 const orden = (id: number, sucursalId: number, extra: any = {}) => ({
   id, folio: `OC-${id}`, sucursalId, estatus: 'PENDIENTE_APROBACION', creadoPorUsr: { username: 'agente-compras' }, solicitudId: 100 + id,
   total: dec(116), proveedor: { razonSocial: 'La Central' }, almacenDestino: { nombre: 'Bodega 1' },
-  detalles: [{ id: 1, cantidadOrdenada: dec(10), costoUnitario: dec(10), total: dec(116), producto: { descripcionCorta: 'Arroz' } }],
+  detalles: [{ id: 1, productoId: 9, cantidadOrdenada: dec(10), costoUnitario: dec(10), total: dec(116), producto: { descripcionCorta: 'Arroz' } }],
   ...extra,
 });
 
@@ -241,16 +241,29 @@ describe('AgentesService (ADR-017)', () => {
         ordenId: 1, folio: 'OC-1', proveedor: 'La Central', almacen: 'Bodega 1', total: 116,
         dictamen: 'FAVORABLE', explicacion: 'Alcanza', disponible: 500, queda: 384, revisadaAt: new Date(5000),
         renglones: [{ descripcion: 'Arroz', cantidad: 10, costoUnitario: 10, total: 116 }],
-        sinProveedor: [{ productoId: 9, descripcion: 'Sal' }], sinCosto: [],
+        sinProveedor: [{ productoId: 9, descripcion: 'Sal' }], sinCosto: [], masBaratos: [],
       }]);
       expect(db.ordenCompra.findMany).toHaveBeenCalledTimes(1);
       expect(db.agenteFlujo.findMany).toHaveBeenCalledTimes(1);
     });
 
+    it('cada orden trae sólo los avisos de más barato de sus renglones', async () => {
+      const aviso = (productoId: number) => ({ productoId, descripcion: `P${productoId}`, proveedor: 'Otro', costo: 9, costoElegido: 10 });
+      const renglones = (productoId: number) => ({ detalles: [{ ...orden(1, 1).detalles[0], productoId }] });
+      const { service } = montar({
+        agenteFlujo: [flujo(1, 1, 1, {
+          solicitudId: 101,
+          tareas: [{ departamento: 'COMPRAS', salida: { ordenIds: [1, 3], masBaratos: [aviso(9), aviso(8), aviso(7)] } }],
+        })],
+        ordenCompra: [orden(1, 1, renglones(9)), orden(3, 1, { solicitudId: 101, ...renglones(8) })],
+      });
+      expect((await service.porAutorizar(null)).map((o) => o.masBaratos)).toEqual([[aviso(9)], [aviso(8)]]);
+    });
+
     it('sin dictamen la orden se muestra igual', async () => {
       const { service } = montar({ agenteFlujo: [], ordenCompra: [orden(1, 1)] });
       expect(await service.porAutorizar(null)).toEqual([
-        expect.objectContaining({ ordenId: 1, dictamen: null, explicacion: null, disponible: null, queda: null, revisadaAt: null, sinProveedor: [], sinCosto: [] }),
+        expect.objectContaining({ ordenId: 1, dictamen: null, explicacion: null, disponible: null, queda: null, revisadaAt: null, sinProveedor: [], sinCosto: [], masBaratos: [] }),
       ]);
     });
 

@@ -265,6 +265,17 @@ export class PurchasesService {
           },
         });
 
+        // El costo de este proveedor es el de lo último que se le recibió. Al actualizar no se
+        // tocan `activo` ni `esPrincipal`: eso lo decide una persona.
+        if (item.cantidadAceptada > 0 && item.costoUnitario > 0) {
+          const llave = { productoId: item.productoId, proveedorId: orden.proveedorId };
+          await tx.productoProveedor.upsert({
+            where: { productoId_proveedorId: llave },
+            create: { ...llave, ultimoCosto: item.costoUnitario, esPrincipal: false },
+            update: { ultimoCosto: item.costoUnitario },
+          });
+        }
+
         await tx.ordenCompraDetalle.update({
           where: { id: detalleOrden.id },
           data: { cantidadRecibida: { increment: item.cantidadRecibida } },

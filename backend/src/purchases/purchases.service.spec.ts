@@ -37,6 +37,7 @@ describe('PurchasesService.receive — factura y CxP correctas', () => {
       productoLote: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn(async () => ({ id: 77 })) },
       movimientoInventario: { create: jest.fn() },
       inventario: { upsert: jest.fn() },
+      productoProveedor: { upsert: jest.fn() },
       ordenCompraDetalle: { update: jest.fn() },
       ordenCompra: { update: jest.fn() },
       recepcionCompra: { create: jest.fn().mockResolvedValue({ id: 999, subtotal: 100, iva: 16, total: 116 }) },
@@ -109,6 +110,32 @@ describe('PurchasesService.receive — factura y CxP correctas', () => {
     const data = prisma.ordenCompra.create.mock.calls[0][0].data;
     expect(data).toMatchObject({ subtotal: 100, iva: 0, total: 100 });
     expect(data.detalles.create[0]).toMatchObject({ iva: 0, total: 100 });
+  });
+
+  const llave = { productoId_proveedorId: { productoId: 501, proveedorId: 5 } };
+
+  it('actualiza sólo el costo de la liga con ese proveedor, o la crea como no preferida', async () => {
+    await service.receive(dto as any, 42);
+    // Sin `activo` ni `esPrincipal` en update: lo que capturó una persona se respeta
+    expect(tx.productoProveedor.upsert.mock.calls).toEqual([[{
+      where: llave,
+      create: { productoId: 501, proveedorId: 5, ultimoCosto: 10, esPrincipal: false },
+      update: { ultimoCosto: 10 },
+    }]]);
+  });
+
+  it('con el mismo producto en varios renglones queda el último costo', async () => {
+    const items = [10, 12].map((costoUnitario) => ({ ...dto.items[0], cantidadRecibida: 5, cantidadAceptada: 5, costoUnitario }));
+    await service.receive({ ...dto, items } as any, 42);
+    expect(tx.productoProveedor.upsert.mock.calls.map((c: any) => c[0].update)).toEqual([{ ultimoCosto: 10 }, { ultimoCosto: 12 }]);
+  });
+
+  it.each([
+    ['todo se rechazó', { cantidadAceptada: 0, cantidadRechazada: 10 }],
+    ['llegó sin costo', { costoUnitario: 0 }],
+  ])('no toca el costo del proveedor si %s', async (_, cambio) => {
+    await service.receive({ ...dto, items: [{ ...dto.items[0], ...cambio }] } as any, 42);
+    expect(tx.productoProveedor.upsert).not.toHaveBeenCalled();
   });
 
   it('atribuye la CxP a la sucursal de la orden de compra', async () => {

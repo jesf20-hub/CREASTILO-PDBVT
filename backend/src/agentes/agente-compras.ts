@@ -1,21 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { EstatusSolicitudCompra, Prisma } from '@prisma/client';
 import { aColumna, hoy, p } from '../common/utils/fechas';
+import { OpcionProveedor, ordenarProveedores } from '../common/utils/proveedor-preferido';
 import { PrismaService } from '../prisma/prisma.service';
 import { importe } from './calculos';
-import { CerebroService } from './cerebro.service';
 import { foliosDeOrden } from './folios';
 import { buscarFaltantes } from './resurtido';
 import { Agente, Contexto, Decision, Resultado } from './tipos';
 
 // Agente de Compras (ADR-017): convierte la solicitud en una orden en borrador por proveedor.
 
-interface Opcion {
-  proveedorId: number;
+interface Opcion extends OpcionProveedor {
   proveedor: string;
-  esPrincipal: boolean;
-  /** Último costo de este proveedor; 0 si no lo tiene capturado. */
-  costoPropio: number;
   /** El que iría en la orden: del proveedor, del inventario o el precio de compra. */
   costo: number;
 }
@@ -24,7 +20,7 @@ interface Renglon {
   descripcion: string;
   cantidad: number;
   iva: number;
-  /** La primera es la que eligen las reglas. */
+  /** La primera es la que se pide. */
   opciones: Opcion[];
 }
 export interface HechosCompras {
@@ -42,31 +38,8 @@ export interface HechosCompras {
 }
 interface Cerrada { estatus: string; motivoRechazo: string | null }
 export interface EleccionCompras { elecciones: { productoId: number; proveedorId: number }[] }
-
-const ESQUEMA = {
-  type: 'object',
-  properties: {
-    cambios: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: { productoId: { type: 'integer' }, proveedorId: { type: 'integer' } },
-        required: ['productoId', 'proveedorId'],
-        additionalProperties: false,
-      },
-    },
-    explicacion: { type: 'string' },
-  },
-  required: ['cambios', 'explicacion'],
-  additionalProperties: false,
-};
-
-const INSTRUCCIONES =
-  'Eres el comprador de una tienda de abarrotes en México y eliges a qué proveedor pedirle cada producto. ' +
-  'Cada producto trae el proveedor elegido por las reglas ("proveedorSugeridoId"), el de menor costo ("proveedorMasBaratoId") ' +
-  'y sus opciones con costo. ' +
-  'En "cambios" pon sólo los productos en los que convenga otro proveedor, con un proveedorId de las opciones ' +
-  'de ese mismo producto. Si todo está bien, deja "cambios" vacío.';
+/** Un no preferido que cuesta menos que el elegido: se avisa al autorizar, no se cambia solo. */
+export interface MasBarato { productoId: number; descripcion: string; proveedor: string; costo: number; costoElegido: number }
 
 /** Aprobarla en Requisiciones antes de que Compras la vea no la saca del flujo. */
 const COMPRABLES: EstatusSolicitudCompra[] = ['PENDIENTE_APROBACION', 'APROBADA'];
@@ -76,7 +49,7 @@ const CERRADAS: EstatusSolicitudCompra[] = ['RECHAZADA', 'CANCELADA'];
 export class AgenteCompras implements Agente<{ solicitudId: number }, HechosCompras, EleccionCompras> {
   readonly departamento = 'COMPRAS' as const;
 
-  constructor(private prisma: PrismaService, private cerebro: CerebroService) {}
+  constructor(private prisma: PrismaService) {}
 
   async reunir({ solicitudId }: { solicitudId: number }, ctx: Contexto): Promise<HechosCompras> {
     const solicitud = await this.prisma.solicitudCompra.findUnique({
@@ -112,16 +85,17 @@ export class AgenteCompras implements Agente<{ solicitudId: number }, HechosComp
       if (cantidad <= 0) continue;
       if (cantidad < pedida) bajados++;
       const costoGeneral = costoInventario.get(d.productoId) || Number(producto.precioCompra);
-      const opciones = producto.proveedores
-        .filter((l) => l.activo && l.proveedor.estatus === 'ACTIVO')
-        .map((l): Opcion => ({
-          proveedorId: l.proveedorId,
-          proveedor: l.proveedor.razonSocial,
-          esPrincipal: l.esPrincipal,
-          costoPropio: Number(l.ultimoCosto),
-          costo: Number(l.ultimoCosto) || costoGeneral,
-        }))
-        .sort(preferencia);
+      const opciones = ordenarProveedores(
+        producto.proveedores
+          .filter((l) => l.activo && l.proveedor.estatus === 'ACTIVO')
+          .map((l): Opcion => ({
+            proveedorId: l.proveedorId,
+            proveedor: l.proveedor.razonSocial,
+            esPrincipal: l.esPrincipal,
+            costoPropio: Number(l.ultimoCosto),
+            costo: Number(l.ultimoCosto) || costoGeneral,
+          })),
+      );
       renglones.push({ productoId: d.productoId, descripcion: producto.descripcionCorta, cantidad, iva: Number(producto.iva), opciones });
     }
     return {
@@ -131,39 +105,16 @@ export class AgenteCompras implements Agente<{ solicitudId: number }, HechosComp
     };
   }
 
+  /** Sin IA: con "el más barato entre los preferidos" no queda nada que elegir. */
   async decidir(hechos: HechosCompras): Promise<Decision<EleccionCompras>> {
     const { renglones } = hechos;
-    const ajuste = explicarAjuste(hechos);
-    const conProveedor = renglones.filter((r) => r.opciones.length);
-    const reglas: Decision<EleccionCompras> = {
-      datos: { elecciones: conProveedor.map((r) => ({ productoId: r.productoId, proveedorId: r.opciones[0].proveedorId })) },
-      explicacion: `${ajuste}${explicar(renglones)}`,
+    return {
+      datos: {
+        elecciones: renglones.filter((r) => r.opciones.length).map((r) => ({ productoId: r.productoId, proveedorId: r.opciones[0].proveedorId })),
+      },
+      explicacion: `${explicarAjuste(hechos)}${explicar(renglones)}`,
       origen: 'REGLAS',
     };
-    // Sólo se ofrecen proveedores con costo: elegir otro sacaría el producto de la orden
-    const elegibles = conProveedor
-      .map((r) => ({ ...r, opciones: r.opciones.filter((o) => o.costo > 0), sugerido: r.opciones[0].proveedorId }))
-      .filter((r) => r.opciones.some((o) => o.proveedorId !== r.sugerido));
-    if (!elegibles.length) return reglas;
-
-    const ia = await this.cerebro.decidir<EleccionCompras>({
-      instrucciones: INSTRUCCIONES,
-      hechos: {
-        productos: elegibles.map((r) => ({
-          productoId: r.productoId,
-          producto: r.descripcion,
-          cantidad: r.cantidad,
-          proveedorSugeridoId: r.sugerido,
-          // Ya calculado: comparando por su cuenta, el modelo a veces decía que el sugerido era el más barato
-          proveedorMasBaratoId: masBarato(r.opciones).proveedorId,
-          opciones: r.opciones.map(({ costoPropio, ...o }) => ({ ...o, costoEsDelProveedor: costoPropio > 0 })),
-        })),
-      },
-      esquema: ESQUEMA,
-      validar: (x) => validar(x, elegibles, reglas.datos),
-    });
-    if (!ia) return reglas;
-    return { ...ia, explicacion: ajuste ? `${ajuste}Comentario de la IA: ${ia.explicacion}` : ia.explicacion, origen: 'IA' };
   }
 
   async aplicar(tx: Prisma.TransactionClient, hechos: HechosCompras, decision: Decision<EleccionCompras>, ctx: Contexto): Promise<Resultado> {
@@ -171,13 +122,20 @@ export class AgenteCompras implements Agente<{ solicitudId: number }, HechosComp
     const elegido = new Map(decision.datos.elecciones.map((e) => [e.productoId, e.proveedorId]));
     const sinProveedor: { productoId: number; descripcion: string }[] = [];
     const sinCosto: { productoId: number; descripcion: string }[] = [];
+    const masBaratos: MasBarato[] = [];
     const porProveedor = new Map<number, { renglon: Renglon; costo: number }[]>();
     for (const renglon of hechos.renglones) {
       const { productoId, descripcion } = renglon;
       const opcion = renglon.opciones.find((o) => o.proveedorId === elegido.get(productoId));
       if (!opcion) sinProveedor.push({ productoId, descripcion });
       else if (!(opcion.costo > 0)) sinCosto.push({ productoId, descripcion });
-      else porProveedor.set(opcion.proveedorId, [...(porProveedor.get(opcion.proveedorId) ?? []), { renglon, costo: opcion.costo }]);
+      else {
+        porProveedor.set(opcion.proveedorId, [...(porProveedor.get(opcion.proveedorId) ?? []), { renglon, costo: opcion.costo }]);
+        const barato = noPreferidoMasBarato(renglon.opciones, opcion);
+        if (barato) {
+          masBaratos.push({ productoId, descripcion, proveedor: barato.proveedor, costo: barato.costoPropio, costoElegido: opcion.costoPropio });
+        }
+      }
     }
 
     const imposibles = [
@@ -231,7 +189,7 @@ export class AgenteCompras implements Agente<{ solicitudId: number }, HechosComp
       : `Solicitud ${hechos.folio} cancelada: ${imposibles.length ? 'no se pudo pedir ningún producto' : 'lo que pedía ya no hace falta'}`;
     return {
       resumen: [hecho, ...imposibles].join(', '),
-      salida: { ordenIds, sinProveedor, sinCosto },
+      salida: { ordenIds, sinProveedor, sinCosto, masBaratos },
       ...(ordenIds.length ? { siguiente: { destino: 'FINANZAS' as const, entrada: { ordenIds } } } : {}),
     };
   }
@@ -243,22 +201,13 @@ const noPendiente = (folio: string) => new Error(`La solicitud ${folio} no está
 const sinComprar = (folio: string, { estatus, motivoRechazo }: Cerrada): Resultado => ({
   resumen: `La solicitud ${folio} está ${estatus.toLowerCase()}: no se hizo ninguna orden`,
   explicacion: motivoRechazo ? `Motivo: ${motivoRechazo}` : 'No tiene un motivo escrito.',
-  salida: { ordenIds: [], sinProveedor: [], sinCosto: [] },
+  salida: { ordenIds: [], sinProveedor: [], sinCosto: [], masBaratos: [] },
 });
 
-/** Primero el principal; después el más barato, dejando al final a los que no tienen costo propio. */
-function preferencia(a: Opcion, b: Opcion): number {
-  return (
-    Number(b.esPrincipal) - Number(a.esPrincipal) ||
-    Number(b.costoPropio > 0) - Number(a.costoPropio > 0) ||
-    a.costoPropio - b.costoPropio ||
-    a.proveedorId - b.proveedorId
-  );
-}
-
-/** Un costo general no dice cuánto cobra ese proveedor: sólo cuenta si nadie tiene costo propio. */
-function masBarato(opciones: Opcion[]): Opcion {
-  return [...opciones].sort((a, b) => Number(b.costoPropio > 0) - Number(a.costoPropio > 0) || a.costo - b.costo)[0];
+/** Sólo cuando se eligió a un preferido y los dos costos son del proveedor, no el general. */
+function noPreferidoMasBarato(opciones: Opcion[], elegido: Opcion): Opcion | undefined {
+  if (!elegido.esPrincipal || !(elegido.costoPropio > 0)) return undefined;
+  return ordenarProveedores(opciones.filter((o) => !o.esPrincipal && o.costoPropio > 0 && o.costoPropio < elegido.costoPropio))[0];
 }
 
 function renglonesConTotales(compras: { renglon: Renglon; costo: number }[]) {
@@ -290,28 +239,13 @@ function explicarAjuste({ quitados, bajados }: HechosCompras): string {
 }
 
 function explicar(renglones: Renglon[]): string {
-  const principal = renglones.filter((r) => r.opciones[0]?.esPrincipal).length;
+  const preferido = renglones.filter((r) => r.opciones[0]?.esPrincipal).length;
   const sinProveedor = renglones.filter((r) => !r.opciones.length).length;
-  const barato = renglones.length - principal - sinProveedor;
+  const barato = renglones.length - preferido - sinProveedor;
   const partes = [
-    principal && `${principal} con su proveedor principal`,
-    barato && `${barato} con el más barato, por no tener principal`,
+    preferido && `${preferido} con un proveedor preferido`,
+    barato && `${barato} con el más barato, por no tener preferido`,
     sinProveedor && `${sinProveedor} sin proveedor activo`,
   ].filter(Boolean);
   return partes.length ? `Productos: ${partes.join('; ')}.` : 'La solicitud no tiene productos por pedir.';
-}
-
-/** Aplica los cambios de la IA a la elección de las reglas, o null si alguno se sale de las opciones. */
-function validar(x: any, elegibles: Renglon[], reglas: EleccionCompras): EleccionCompras | null {
-  if (!Array.isArray(x.cambios)) return null;
-  const elegido = new Map(reglas.elecciones.map((e) => [e.productoId, e.proveedorId]));
-  const vistos = new Set<number>();
-  for (const cambio of x.cambios) {
-    const renglon = elegibles.find((r) => r.productoId === cambio?.productoId);
-    if (!renglon || vistos.has(renglon.productoId)) return null;
-    if (!renglon.opciones.some((o) => o.proveedorId === cambio.proveedorId)) return null;
-    vistos.add(renglon.productoId);
-    elegido.set(renglon.productoId, cambio.proveedorId);
-  }
-  return { elecciones: [...elegido].map(([productoId, proveedorId]) => ({ productoId, proveedorId })) };
 }

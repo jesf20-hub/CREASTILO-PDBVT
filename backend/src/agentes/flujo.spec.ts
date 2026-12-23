@@ -78,7 +78,7 @@ function montar() {
 
   const cerebro = new CerebroService();
   const finanzas = new AgenteFinanzas(db, cerebro);
-  const motor = new MotorService(db, new SchedulerRegistry(), new AgenteAlmacen(db, cerebro), new AgenteCompras(db, cerebro), finanzas);
+  const motor = new MotorService(db, new SchedulerRegistry(), new AgenteAlmacen(db, cerebro), new AgenteCompras(db), finanzas);
   const tenant = new TenantScopeService(db);
   const activo = (clave: string, si: boolean) => { db.agenteDepartamento.filas.find((n: any) => n.clave === clave).activo = si; };
   /** Revisa el almacén y vacía la cola; dice cómo quedó el flujo. */

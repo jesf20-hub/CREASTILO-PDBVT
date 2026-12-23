@@ -1,8 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { aColumna, hoy } from '../common/utils/fechas';
-import { baseFalsa, objetosAbiertos, responderIA } from '../../test/base-falsa';
+import { baseFalsa, responderIA } from '../../test/base-falsa';
 import { AgenteCompras } from './agente-compras';
-import { CerebroService } from './cerebro.service';
 import { Agente, Contexto } from './tipos';
 
 const ctx: Contexto = { flujoId: 1, sucursalId: 2, almacenId: 5, usuarioId: 91, parametros: {} };
@@ -37,7 +36,7 @@ describe('AgenteCompras (ADR-017)', () => {
 
   async function preparar(detalles: any[], datos: Parameters<typeof baseFalsa>[0] = {}) {
     const db = baseFalsa({ solicitudCompra: [solicitud(detalles)], inventario: detalles.map((d) => vacio(d.productoId)), ...datos });
-    const agente: Agente = new AgenteCompras(db as any, new CerebroService());
+    const agente: Agente = new AgenteCompras(db as any);
     const hechos = await agente.reunir({ solicitudId: 40 }, ctx);
     const decision = await agente.decidir(hechos, ctx);
     return { db, hechos, decision, aplicar: () => agente.aplicar(db as any, hechos, decision, ctx) };
@@ -52,10 +51,33 @@ describe('AgenteCompras (ADR-017)', () => {
   }
 
   describe('proveedor por reglas', () => {
-    it('elige el principal aunque haya uno más barato', async () => {
-      const { compra, decision } = await correr([renglon(1, [liga(10, 5), liga(11, 8, { esPrincipal: true })])]);
-      expect(compra).toEqual({ 1: [11, 8] });
+    it('entre varios preferidos pide al más barato y avisa del no preferido que cuesta menos', async () => {
+      const { compra, decision, resultado } = await correr([
+        renglon(1, [liga(10, 32.5, { esPrincipal: true }), liga(11, 31.8, { esPrincipal: true }), liga(12, 30.9), liga(13, 31)]),
+      ]);
+      expect(compra).toEqual({ 1: [11, 31.8] });
       expect(decision.origen).toBe('REGLAS');
+      expect(decision.explicacion).toBe('Productos: 1 con un proveedor preferido.');
+      expect(resultado.salida.masBaratos).toEqual([
+        { productoId: 1, descripcion: 'Producto 1', proveedor: 'Proveedor 12', costo: 30.9, costoElegido: 31.8 },
+      ]);
+    });
+
+    it('sin preferidos elige el más barato de todos y no avisa nada', async () => {
+      const { compra, resultado, decision } = await correr([renglon(1, [liga(10, 32.5), liga(11, 31.8), liga(12, 30.9)])]);
+      expect(compra).toEqual({ 1: [12, 30.9] });
+      expect(decision.explicacion).toBe('Productos: 1 con el más barato, por no tener preferido.');
+      expect(resultado.salida.masBaratos).toEqual([]);
+    });
+
+    it.each([
+      ['el elegido no tiene costo propio', [liga(10, 0, { esPrincipal: true }), liga(11, 8)]],
+      ['el otro no tiene costo propio', [liga(10, 8, { esPrincipal: true }), liga(11, 0)]],
+      ['el otro cuesta lo mismo', [liga(10, 8, { esPrincipal: true }), liga(11, 8)]],
+      ['el más barato está inactivo', [liga(10, 8, { esPrincipal: true }), liga(11, 1, { activo: false })]],
+    ])('no avisa si %s', async (_, ligas) => {
+      const { resultado } = await correr([renglon(1, ligas, { producto: { precioCompra: 9 } })]);
+      expect(resultado.salida.masBaratos).toEqual([]);
     });
 
     it('sin principal elige el más barato de los que tienen costo propio', async () => {
@@ -66,9 +88,17 @@ describe('AgenteCompras (ADR-017)', () => {
     it('ignora la liga o el proveedor inactivos', async () => {
       const inactivo = { id: 11, razonSocial: 'Cerrado', estatus: 'INACTIVO' };
       const { compra } = await correr([
-        renglon(1, [liga(10, 1, { activo: false, esPrincipal: true }), liga(11, 2, { proveedor: inactivo }), liga(12, 9)]),
+        renglon(1, [liga(10, 1, { activo: false, esPrincipal: true }), liga(11, 2, { proveedor: inactivo, esPrincipal: true }), liga(12, 9)]),
       ]);
       expect(compra).toEqual({ 1: [12, 9] });
+    });
+
+    it('no consulta a la IA aunque esté activa y haya de dónde escoger', async () => {
+      ia = responderIA({ cambios: [{ productoId: 1, proveedorId: 11 }], explicacion: 'x' });
+      const { compra, decision } = await correr([renglon(1, [liga(10, 5, { esPrincipal: true }), liga(11, 4)])]);
+      expect(ia).not.toHaveBeenCalled();
+      expect(compra).toEqual({ 1: [10, 5] });
+      expect(decision.origen).toBe('REGLAS');
     });
   });
 
@@ -116,73 +146,6 @@ describe('AgenteCompras (ADR-017)', () => {
       expect(cantidades(ordenes)).toEqual({ 1: 12 });
     });
 
-    it('lo que ajustó se dice también cuando decide la IA', async () => {
-      responderIA({ cambios: [], explicacion: 'Todo bien.' });
-      const { decision } = await correr(
-        [renglon(1, [liga(10, 5), liga(11, 6)], { cantidadSolicitada: 30 }), pide(2, 30)],
-        { inventario: [inv(1, 0), inv(2, 11)] },
-      );
-      expect(decision).toMatchObject({ origen: 'IA', explicacion: expect.stringMatching(/se quitó 1 producto.*Comentario de la IA: Todo bien\./) });
-    });
-  });
-
-  describe('IA', () => {
-    const detalles = () => [renglon(1, [liga(10, 5, { esPrincipal: true }), liga(11, 8)]), renglon(2, [liga(12, 4)])];
-    const respuesta = (cambios: any) => ({ cambios, explicacion: 'Entrega más rápido.' });
-
-    it('puede escoger otro proveedor de la lista; el costo sale de la base', async () => {
-      ia = responderIA(respuesta([{ productoId: 1, proveedorId: 11, costo: 0.01 }]));
-      const { compra, decision } = await correr(detalles());
-      expect(decision).toMatchObject({ origen: 'IA', explicacion: 'Entrega más rápido.' });
-      expect(compra).toEqual({ 1: [11, 8], 2: [12, 4] });
-      expect(objetosAbiertos(JSON.parse(ia.mock.calls[0][1].body).format)).toEqual([]);
-    });
-
-    it('sin cambios vale como respuesta', async () => {
-      responderIA(respuesta([]));
-      const { compra, decision } = await correr(detalles());
-      expect(decision.origen).toBe('IA');
-      expect(compra).toEqual({ 1: [10, 5], 2: [12, 4] });
-    });
-
-    it.each([
-      ['un proveedor de otro producto', respuesta([{ productoId: 1, proveedorId: 12 }])],
-      ['un producto ajeno', respuesta([{ productoId: 99, proveedorId: 10 }])],
-      ['un producto repetido', respuesta([{ productoId: 1, proveedorId: 11 }, { productoId: 1, proveedorId: 10 }])],
-      ['un cambio nulo', respuesta([null])],
-      ['cambios que no son lista', respuesta('11')],
-    ])('con %s quedan las reglas', async (_, mala) => {
-      responderIA(mala);
-      const { compra, decision } = await correr(detalles());
-      expect(decision.origen).toBe('REGLAS');
-      expect(compra).toEqual({ 1: [10, 5], 2: [12, 4] });
-    });
-
-    it('puede rescatar un producto cuyo principal no tiene costo, y no se le ofrecen opciones sin costo', async () => {
-      const sinCosto = () => [renglon(1, [liga(10, 0, { esPrincipal: true }), liga(11, 8), liga(12, 0)])];
-      expect((await correr(sinCosto())).resultado.salida.sinCosto).toHaveLength(1);
-      responderIA(respuesta([{ productoId: 1, proveedorId: 11 }]));
-      expect((await correr(sinCosto())).compra).toEqual({ 1: [11, 8] });
-      responderIA(respuesta([{ productoId: 1, proveedorId: 12 }]));
-      expect((await correr(sinCosto())).decision.origen).toBe('REGLAS');
-    });
-
-    it('le dice ya calculado cuál es el más barato, primero entre los que tienen costo propio', async () => {
-      ia = responderIA(respuesta([]));
-      await correr([
-        renglon(1, [liga(10, 9, { esPrincipal: true }), liga(11, 8), liga(12, 0)], { producto: { precioCompra: 3 } }),
-        renglon(2, [liga(10, 0, { esPrincipal: true }), liga(11, 0)], { producto: { precioCompra: 3 } }),
-      ]);
-      const { productos } = JSON.parse(JSON.parse(ia.mock.calls[0][1].body).messages[1].content);
-      expect(productos.map((x: any) => x.proveedorMasBaratoId)).toEqual([11, 10]);
-    });
-
-    it('no se llama si cada producto tiene un solo proveedor', async () => {
-      ia = responderIA(respuesta([]));
-      const { decision } = await correr([renglon(1, [liga(10, 5)]), renglon(2, [])]);
-      expect(ia).not.toHaveBeenCalled();
-      expect(decision.origen).toBe('REGLAS');
-    });
   });
 
   describe('aplicar', () => {
@@ -193,6 +156,7 @@ describe('AgenteCompras (ADR-017)', () => {
         ordenIds: [1],
         sinProveedor: [{ productoId: 2, descripcion: 'Producto 2' }],
         sinCosto: [{ productoId: 3, descripcion: 'Producto 3' }],
+        masBaratos: [],
       });
       expect(db.solicitudCompra.filas[0].estatus).toBe('PENDIENTE_APROBACION');
     });
@@ -275,7 +239,7 @@ describe('AgenteCompras (ADR-017)', () => {
   });
 
   it('reunir falla si la solicitud no existe o es un borrador', async () => {
-    const agente = new AgenteCompras(baseFalsa({ solicitudCompra: [solicitud([], { estatus: 'BORRADOR' })] }) as any, new CerebroService());
+    const agente = new AgenteCompras(baseFalsa({ solicitudCompra: [solicitud([], { estatus: 'BORRADOR' })] }) as any);
     await expect(agente.reunir({ solicitudId: 40 }, ctx)).rejects.toThrow('no está pendiente');
     await expect(agente.reunir({ solicitudId: 41 }, ctx)).rejects.toThrow('no existe');
   });

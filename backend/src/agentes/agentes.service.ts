@@ -145,6 +145,8 @@ export class AgentesService {
         })),
         sinProveedor: compras?.salida.sinProveedor ?? [],
         sinCosto: compras?.salida.sinCosto ?? [],
+        // La tarea de Compras es una para todas sus órdenes: aquí sólo van los de ésta
+        masBaratos: (compras?.salida.masBaratos ?? []).filter((m: any) => o.detalles.some((r) => r.productoId === m.productoId)),
       };
     });
   }
