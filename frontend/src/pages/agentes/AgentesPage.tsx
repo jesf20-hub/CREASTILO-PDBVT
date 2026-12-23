@@ -46,7 +46,7 @@ const DICTAMEN: Record<string, { texto: string; clase: string }> = {
 const dictamenDe = (d: string | null) => DICTAMEN[d ?? ''] ?? { texto: 'Sin dictamen', clase: 'badge-gray' };
 
 /** El dictamen es de ese momento y sólo descuenta lo ya aprobado y las órdenes de su misma revisión. */
-const avisoDictamen = (o: Orden) => o.revisadaAt && `Opinión del ${fechaHora(o.revisadaAt)}. No cuenta otras órdenes por autorizar.`;
+const avisoDictamen = (o: Orden) => o.revisadaAt && `Opinión del ${fechaHora(o.revisadaAt)}; no cuenta otras órdenes por autorizar.`;
 
 const RECORRIDO = ['ALMACEN', 'COMPRAS', 'FINANZAS'];
 

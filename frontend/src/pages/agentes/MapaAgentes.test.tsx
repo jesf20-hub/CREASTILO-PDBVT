@@ -174,7 +174,7 @@ describe('AgentesPage', () => {
 
   it('dice cuándo opinó Finanzas y que no cuenta otras órdenes, en la lista y al confirmar', async () => {
     dibujarPagina('agentes.read', 'purchases.approve');
-    const aviso = `Opinión del ${fechaHora(orden.revisadaAt)}. No cuenta otras órdenes por autorizar.`;
+    const aviso = `Opinión del ${fechaHora(orden.revisadaAt)}; no cuenta otras órdenes por autorizar.`;
     expect(await screen.findByText(aviso)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Autorizar' }));
     expect(within(screen.getByRole('dialog')).getByText(aviso)).toBeInTheDocument();
