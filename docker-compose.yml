@@ -26,6 +26,11 @@ services:
       JWT_EXPIRES_IN: 8h
       CORS_ORIGINS: http://localhost:5173
       PORT: 3000
+      # Agentes por departamento (ADR-017). En el contenedor, 127.0.0.1 es el contenedor:
+      # el Ollama del equipo es host.docker.internal.
+      AGENTES_IA: ${AGENTES_IA:-no}
+      AGENTES_MODELO: ${AGENTES_MODELO:-}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
     depends_on:
       db:
         condition: service_healthy

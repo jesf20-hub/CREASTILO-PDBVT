@@ -63,10 +63,11 @@ El módulo `workflow` que ya existe no se usa: modela aprobaciones entre roles d
   - En camino: lo no recibido de órdenes `BORRADOR`, `PENDIENTE_APROBACION`, `APROBADA` y `RECIBIDA_PARCIAL`.
   - Sugerido: lo que falta para llegar a `existenciaMaxima` si es mayor que el punto de reorden; si no, a dos veces el punto de reorden. Redondeado hacia arriba.
   - La IA puede quitar productos o bajar la cantidad, nunca por debajo de lo que falta para rebasar el punto de reorden, y pone la prioridad.
-  - No vuelve a pedir un producto cuya orden de agente se canceló hace menos de 7 días.
+  - No vuelve a pedir un producto cuya orden de agente se canceló, o cuya solicitud de agente se rechazó, hace menos de 7 días.
   - Máximo 50 productos por flujo, primero los de menor cobertura.
   - Crea una solicitud de compra. Si no hay candidatos, el flujo termina `SIN_NOVEDAD`.
 - **Compras:**
+  - Vuelve a calcular lo que falta: quita lo que ya no hace falta y baja lo que sobra, nunca sube. Si la solicitud ya se rechazó, termina sin error.
   - Opciones por producto: proveedores activos ligados al producto. Las reglas eligen el principal y, si no hay, el más barato; la IA puede elegir otro de la lista y dice por qué.
   - Costo: último costo del proveedor; si es 0, último costo del inventario; si es 0, precio de compra.
   - Un producto sin proveedor o sin costo no entra a la orden: se lista como pendiente de capturar. Si no queda ninguno, la solicitud se cancela, para no acumular una cada mañana.
@@ -106,7 +107,7 @@ El módulo `workflow` que ya existe no se usa: modela aprobaciones entre roles d
 
 ## Límite conocido
 
-La recepción de compra todavía calcula el IVA fijo en 16 %. No se toca aquí, y queda anotado: una orden a tasa 0 generaría una cuenta por pagar mayor.
+La recepción de compra calculaba el IVA fijo en 16 %. Ya se arregló aparte (usa la tasa de la orden). Los límites vigentes están en el ADR-017.
 
 ## A criterio de quien construye
 

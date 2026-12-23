@@ -103,8 +103,11 @@ Decisiones y límites en [[Decisiones/ADR-017-fase-7-agentes]].
 
 - [x] Almacén, Compras y Finanzas preparan el resurtido solos; una persona autoriza desde el mapa
 - [x] Prueba de punta a punta sobre una copia desechable de la base
-- [ ] Recepción de compras: usar el IVA de cada producto en vez de 16 % fijo, y no recibir órdenes sin autorizar
-- [ ] El servidor debería exigir el motivo al cancelar una orden de compra; hoy sólo lo exige la pantalla
+- [x] Recepción de compras: usa el IVA de cada renglón de la orden
+- [x] El servidor exige el motivo al cancelar una orden de compra
+- [ ] Pantalla para capturar punto de reorden, existencia máxima y proveedor (principal y costo) de cada producto: sin ella, los agentes no ven los productos nuevos
+- [ ] Recepción de compras: no recibir órdenes sin autorizar, revisar la sucursal y dejar `RECIBIDA_PARCIAL` si faltó mercancía
+- [ ] "Generar OC Automáticas": descontar lo que viene en camino y poder aprobar sus borradores
 - [ ] Contar en Finanzas la mercancía recibida sin factura
 - [ ] Probar los agentes con Claude (falta `ANTHROPIC_API_KEY`)
 - [ ] Menú lateral en pantallas chicas: a 390 px tapa el contenido de todas las páginas

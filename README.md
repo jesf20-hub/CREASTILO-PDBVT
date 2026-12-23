@@ -87,6 +87,34 @@ npm run dev               # http://localhost:5173, manda /api al backend
 
 Con Docker: `docker compose up` levanta la base, el backend (3000) y el frontend (5173).
 
+## Actualizar desde v3.2: agentes por departamento (Fase 7)
+
+Almacén, Compras y Finanzas preparan el resurtido y una persona autoriza cada orden en
+**Reportería → Agentes**. Nacen en pausa: actualizar no cambia nada hasta que se encienden.
+
+1. Respalda la base.
+2. **Detén el servidor.**
+3. Baja el código y, en `backend/`:
+
+   ```bash
+   npm ci
+   npx prisma generate
+   npx prisma db push                  # cinco tablas nuevas agentes_*; no cambia las demás
+   npx ts-node prisma/seed-agentes.ts  # grafo, usuarios de sistema y permisos; se puede repetir
+   ```
+
+4. En `backend/.env`, define `AGENTES_IA` (`no`, `ollama` o `claude`). Las demás variables están en
+   `backend/.env.example`.
+5. Compila el backend y el frontend, y arranca el servidor.
+
+Con Docker, `AGENTES_IA`, `AGENTES_MODELO` y `OLLAMA_URL` se toman del entorno, y la semilla se
+corre con `docker compose exec backend npx ts-node prisma/seed-agentes.ts`. Dentro del contenedor, el
+Ollama del equipo es `http://host.docker.internal:11434`.
+
+Permisos nuevos: `agentes.read` y `agentes.update`; la semilla se los da al rol ADMIN. Antes de
+encenderlos, lee los límites en [ADR-017](docs/vault/Decisiones/ADR-017-fase-7-agentes.md): hoy no
+hay pantalla para capturar el punto de reorden ni el proveedor de un producto.
+
 ## Actualizar desde v3.1
 
 Con sucursales que tienen servidor propio, actualiza **primero el principal y después las
@@ -156,5 +184,6 @@ GitHub corre lint, build, pruebas, e2e y Docker en cada PR y en cada cambio a `m
 - [Documentación del sistema](DOCUMENTACION_SISTEMA.md)
 - Decisiones: de [ADR-011](docs/vault/Decisiones/ADR-011-fase-1-caja-y-ventas.md) a
   [ADR-014](docs/vault/Decisiones/ADR-014-fase-4-avanzado.md) cubren las fases de v3.0,
-  [ADR-015](docs/vault/Decisiones/ADR-015-fase-5-mermas.md) la fase de mermas de v3.1 y
-  [ADR-016](docs/vault/Decisiones/ADR-016-fase-6-huecos.md) la Fase 6 de v3.2.
+  [ADR-015](docs/vault/Decisiones/ADR-015-fase-5-mermas.md) la fase de mermas de v3.1,
+  [ADR-016](docs/vault/Decisiones/ADR-016-fase-6-huecos.md) la Fase 6 de v3.2 y
+  [ADR-017](docs/vault/Decisiones/ADR-017-fase-7-agentes.md) los agentes por departamento.
