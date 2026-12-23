@@ -8,7 +8,7 @@ import {
 } from './tablas';
 
 /** Tablas a las que sube la tienda con sus propios ids. */
-const MODELOS_SUBIDA = ['cliente', 'productoLote', 'venta', 'ventaDetalle', 'ventaPago', 'ventaDetalleComponente', 'movimientoInventario', 'corteCaja'];
+const MODELOS_SUBIDA = ['cliente', 'productoLote', 'venta', 'ventaDetalle', 'ventaPago', 'ventaDetalleComponente', 'movimientoInventario', 'merma', 'corteCaja'];
 
 export function hashToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
@@ -169,7 +169,11 @@ export class SyncNubeService {
     }
     const filas: { base: string; n: number }[] = await this.prisma.$queryRaw`
       SELECT substring(folio from '^(.*-)[0-9]+$') AS base, MAX(CAST(substring(folio from '([0-9]+)$') AS int))::int AS n
-      FROM ventas WHERE id >= ${desde} AND id < ${hasta} GROUP BY 1`;
+      FROM (
+        SELECT id, folio FROM ventas
+        UNION ALL
+        SELECT id, folio FROM mermas
+      ) f WHERE id >= ${desde} AND id < ${hasta} GROUP BY 1`;
     const folios = Object.fromEntries(filas.filter((f) => f.base).map((f) => [f.base, Number(f.n)]));
     return { maximos, folios };
   }
@@ -221,6 +225,12 @@ export class SyncNubeService {
             rango(f.id, 'Movimiento');
             almacen(f.almacenId, `Movimiento ${f.id}`);
             await db.movimientoInventario.createMany({ data: [f], skipDuplicates: true });
+          } else if (tabla === 'mermas') {
+            // Upsert: una merma que ya subió puede cancelarse después en la tienda (ADR-016).
+            const f = leer('merma', cruda);
+            rango(f.id, 'Merma');
+            almacen(f.almacenId, `Merma ${f.id}`);
+            await db.merma.upsert({ where: { id: f.id }, create: f, update: sinCampos(f, ['id', 'folio']) });
           } else if (tabla === 'inventario') {
             const f = sinCampos(leer('inventario', cruda), ['id']);
             almacen(f.almacenId, 'Existencia');

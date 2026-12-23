@@ -26,7 +26,7 @@ class ErrorNube extends Error {
 
 /**
  * Lado de la tienda (ERP_MODO=TIENDA): trabaja con su propia base y, cuando hay
- * internet, baja catálogos del principal y sube sus ventas, lotes, movimientos,
+ * internet, baja catálogos del principal y sube sus ventas, lotes, movimientos, mermas,
  * existencias, cortes y clientes nuevos. Ver docs/vault/Decisiones/ADR-014-fase-4-avanzado.md
  */
 @Injectable()
@@ -298,6 +298,9 @@ export class SyncTiendaService implements OnModuleInit, OnApplicationShutdown {
       case 'movimientos':
         // Sin updatedAt: avanzan por id (sólo se agregan, nunca cambian).
         return { modelo: 'movimientoInventario', where: { AND: [despuesDe(cursor ? { t: null, id: cursor.id } : null), propios, deAlmacenes] }, orderBy: [{ id: 'asc' }] };
+      case 'mermas':
+        // Antes no subían y la utilidad real de la nube salía más alta (ADR-016).
+        return { modelo: 'merma', where: { AND: [despues, propios, deAlmacenes] }, orderBy: porFecha };
       case 'inventario':
         return { modelo: 'inventario', where: { AND: [despues, deAlmacenes] }, orderBy: porFecha };
       case 'cortes':

@@ -3,6 +3,7 @@ import { enRango, prefijoFolio, rangoIds, validarModo } from './modo';
 import { motivoBloqueo } from './bloqueo-tienda';
 import { TABLAS_BAJADA, conTraslape, datosBajada, despuesDe, soloColumnas } from './tablas';
 import { SyncNubeService, estadoTienda, hashToken } from './sync-nube.service';
+import { SyncTiendaService } from './sync-tienda.service';
 import { siguienteFolio } from '../common/services/inventario-lotes.service';
 
 const conEnv = async (vars: Record<string, string | undefined>, fn: () => unknown) => {
@@ -121,6 +122,18 @@ describe('Sincronización de tiendas (ADR-014)', () => {
     });
   });
 
+  it('la tienda sube sus mermas por fecha de cambio, sólo las de su rango y almacenes (ADR-016)', async () => {
+    await conEnv({ ERP_MODO: 'TIENDA', ERP_SUCURSAL_ID: '1' }, async () => {
+      const tienda = new SyncTiendaService({ almacen: { findMany: jest.fn().mockResolvedValue([{ id: 10 }]) } } as any);
+      const { desde, hasta } = rangoIds(1);
+      const t = '2026-12-22T10:00:00.000Z';
+      const q: any = await tienda.consultaSubida('mermas' as any, { t, id: 7 });
+      expect(q?.modelo).toBe('merma');
+      expect(q.where.AND).toEqual([despuesDe({ t, id: 7 }), { id: { gte: desde, lt: hasta } }, { almacenId: { in: [10] } }]);
+      expect(q.orderBy).toEqual([{ updatedAt: 'asc' }, { id: 'asc' }]);
+    });
+  });
+
   describe('SyncNubeService', () => {
     const prisma: any = {
       sucursalSync: { findUnique: jest.fn(), update: jest.fn(), upsert: jest.fn() },
@@ -132,6 +145,7 @@ describe('Sincronización de tiendas (ADR-014)', () => {
       venta: { upsert: jest.fn() }, ventaDetalle: { createMany: jest.fn() }, ventaDetalleComponente: { createMany: jest.fn() },
       ventaPago: { createMany: jest.fn() }, productoLote: { upsert: jest.fn() }, cliente: { upsert: jest.fn() },
       movimientoInventario: { createMany: jest.fn() }, inventario: { upsert: jest.fn() }, corteCaja: { upsert: jest.fn() },
+      merma: { upsert: jest.fn() },
     };
     const service = new SyncNubeService(prisma);
     const id = 1_990_000_001;
@@ -180,6 +194,24 @@ describe('Sincronización de tiendas (ADR-014)', () => {
       await expect(service.subir(1, 'ventas', [{ id, sucursalId: 1, detalles: [{ id: id + 1, ventaId: id + 50 }] }])).rejects.toThrow(/otra venta/);
       // El error queda anotado para la pantalla del principal.
       expect(prisma.sucursalSync.update.mock.calls.at(-1)[0].data.ultimoError).toMatch(/otra venta/);
+    });
+
+    it('guarda la merma de la tienda y una cancelación posterior pisa el estatus (ADR-016)', async () => {
+      const merma = { id, folio: 'S1-MR-1', productoId: 3, almacenId: 10, cantidad: '2', costoTotal: '16', motivoId: 1, usuarioId: 1, estatus: 'ACTIVA' };
+      await service.subir(1, 'mermas' as any, [merma]);
+      await service.subir(1, 'mermas' as any, [{ ...merma, estatus: 'CANCELADA', motivoCancelacion: 'error' }]);
+      const [alta, cambio] = tx.merma.upsert.mock.calls.map((c: any) => c[0]);
+      expect(alta.where).toEqual({ id });
+      expect(alta.create).toEqual(merma);
+      expect(cambio.update).toMatchObject({ estatus: 'CANCELADA', motivoCancelacion: 'error' });
+      expect(cambio.update).not.toHaveProperty('id');
+      expect(cambio.update).not.toHaveProperty('folio');
+    });
+
+    it('rechaza una merma fuera del rango o de otro almacén (ADR-016)', async () => {
+      await expect(service.subir(1, 'mermas' as any, [{ id: 5, almacenId: 10 }])).rejects.toThrow(/rango/);
+      await expect(service.subir(1, 'mermas' as any, [{ id, almacenId: 99 }])).rejects.toThrow(/almacén 99/);
+      expect(tx.merma.upsert).not.toHaveBeenCalled();
     });
 
     it('el cliente que sube toma la fecha del principal y no trae saldo', async () => {

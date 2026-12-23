@@ -2328,11 +2328,14 @@ model Merma {
   // DEVOLUCION (renglón no revendible), LOTE (baja de lote caducado), TRASPASO (faltante).
   origenTipo        String?   @map("origen_tipo") @db.VarChar(20)
   origenId          Int?      @map("origen_id")
+  // Con esta fecha la tienda sabe qué mermas subir, también las que canceló después (ADR-016).
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at")
 
   producto Producto @relation(fields: [productoId], references: [id])
   almacen  Almacen  @relation(fields: [almacenId], references: [id])
   usuario  Usuario  @relation("MermaUsuario", fields: [usuarioId], references: [id])
 
+  @@index([updatedAt])
   @@index([fecha])
   @@index([estatus])
   @@index([origenTipo, origenId])

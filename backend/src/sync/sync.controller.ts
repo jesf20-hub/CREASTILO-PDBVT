@@ -79,7 +79,7 @@ export class SyncNubeController {
 
   @Post('subir')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Ventas, lotes, movimientos, existencias, cortes y clientes de la tienda' })
+  @ApiOperation({ summary: 'Ventas, lotes, movimientos, mermas, existencias, cortes y clientes de la tienda' })
   subir(@SucursalSync() sucursalId: number, @Body() dto: SubirDto) {
     return this.nube.subir(sucursalId, dto.tabla, dto.filas);
   }
