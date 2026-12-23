@@ -106,7 +106,9 @@ describe('PospdvService — caja', () => {
         $queryRawUnsafe: jest.fn().mockResolvedValue([{ existencia_actual: 4 }]),
         $executeRawUnsafe: jest.fn(),
         movimientoInventario: { create: jest.fn() },
-        devolucion: { create: jest.fn(async ({ data }) => data), findFirst: jest.fn() },
+        devolucion: { create: jest.fn(async ({ data }) => ({ id: 70, ...data })), update: jest.fn(async ({ data }) => data), findFirst: jest.fn() },
+        cuentaCobrar: { findMany: jest.fn().mockResolvedValue([]), update: jest.fn() },
+        cliente: { update: jest.fn() },
       };
       prisma.$transaction = (fn: any) => fn(devTx);
       prisma.devolucion = { findFirst: jest.fn().mockResolvedValue(null) };
@@ -133,6 +135,16 @@ describe('PospdvService — caja', () => {
       devTx.devolucionDetalle.findMany.mockResolvedValue([{ ventaDetalleId: 501, cantidad: 2 }]);
       await expect(service.devolucionPos({ ventaId: 50, items: [{ productoId: 1, cantidad: 4 }], motivo: 'x' }, CAJERO))
         .rejects.toThrow('Solo se pueden devolver 3');
+    });
+
+    it('la devolución en la caja de una venta a crédito baja la cuenta por cobrar (ADR-016)', async () => {
+      const venta = await devTx.venta.findUnique();
+      devTx.venta.findUnique.mockResolvedValue({ ...venta, tipoVenta: 'CREDITO', clienteId: 8 });
+      devTx.cuentaCobrar.findMany.mockResolvedValue([{ id: 90, saldoPendiente: 20 }]);
+      const r: any = await service.devolucionPos({ ventaId: 50, items: [{ productoId: 1, cantidad: 3 }], motivo: 'Dañado' }, CAJERO);
+      expect(devTx.cuentaCobrar.update).toHaveBeenCalledWith({ where: { id: 90 }, data: { saldoPendiente: 0, estatus: 'PAGADA_TOTAL' } });
+      // $30 devueltos: $20 bajan la deuda y $10 se le regresan.
+      expect(r).toMatchObject({ aplicadoCredito: 20, reembolso: 10 });
     });
 
     it('pide motivo', async () => {

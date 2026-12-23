@@ -4,6 +4,7 @@ import { almacenDeVenta, regresarDetalle } from '../sales/inventario-venta';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { aColumna, c, hoy, p } from '../common/utils/fechas';
 import { InventarioLotesService } from '../common/services/inventario-lotes.service';
+import { aplicarDevolucionACredito } from './credito-devolucion';
 import { condicionDe, darDeBajaLoDevuelto } from './merma-devolucion';
 
 @Injectable()
@@ -145,30 +146,8 @@ export class DevolucionesService {
         }
       }
 
-      // Venta a crédito: la devolución baja primero lo que el cliente todavía debe de esa
-      // venta; sólo lo que pase de ese saldo se le regresa. Antes no se tocaba la cuenta
-      // por cobrar y el cliente seguía debiendo la mercancía devuelta (ADR-013).
       const total = c(dev.total);
-      let aplicado = 0;
-      if (venta.tipoVenta === 'CREDITO' && venta.clienteId) {
-        const cuentas = await tx.cuentaCobrar.findMany({
-          where: { ventaId: venta.id, saldoPendiente: { gt: 0 }, estatus: { notIn: ['CANCELADA', 'PAGADA_TOTAL'] } },
-          orderBy: { id: 'asc' },
-        });
-        for (const cta of cuentas) {
-          const baja = Math.min(c(cta.saldoPendiente), total - aplicado);
-          if (baja <= 0) break;
-          const nuevo = c(cta.saldoPendiente) - baja;
-          await tx.cuentaCobrar.update({
-            where: { id: cta.id },
-            data: { saldoPendiente: p(nuevo), estatus: nuevo === 0 ? 'PAGADA_TOTAL' : 'PAGADA_PARCIAL' },
-          });
-          aplicado += baja;
-        }
-        if (aplicado > 0) {
-          await tx.cliente.update({ where: { id: venta.clienteId }, data: { saldoActual: { decrement: p(aplicado) } } });
-        }
-      }
+      const aplicado = await aplicarDevolucionACredito(tx, venta, total);
       return tx.devolucion.update({
         where: { id: dev.id },
         data: { aplicadoCredito: p(aplicado), reembolso: p(total - aplicado) },

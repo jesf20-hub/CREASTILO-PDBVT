@@ -2,6 +2,8 @@ import { Injectable, NotFoundException, BadRequestException, Logger } from '@nes
 import { PrismaService } from '../prisma/prisma.service';
 import { almacenDeVenta, regresarDetalle, Regreso } from '../sales/inventario-venta';
 import { condicionDe, darDeBajaLoDevuelto } from '../devoluciones/merma-devolucion';
+import { aplicarDevolucionACredito } from '../devoluciones/credito-devolucion';
+import { c, p } from '../common/utils/fechas';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { SupervisorService } from '../common/services/supervisor.service';
 import { InventarioLotesService, siguienteFolio } from '../common/services/inventario-lotes.service';
@@ -474,7 +476,6 @@ ${venta.pagos?.map((p:any)=>`<div>${e(p.metodoPago)}: $${Number(p.monto).toFixed
           subtotal: r(subtotal), iva: r(iva), total: r(subtotal + iva),
           detalles: { create: dets },
         },
-        include: { detalles: true },
       });
       if (bajas.length) {
         const creados = await tx.devolucionDetalle.findMany({ where: { devolucionId: dev.id }, orderBy: { id: 'asc' } });
@@ -491,7 +492,14 @@ ${venta.pagos?.map((p:any)=>`<div>${e(p.metodoPago)}: $${Number(p.monto).toFixed
         await tx.venta.update({ where: { id: venta.id }, data: { estatus: 'CANCELADA', motivoCancelacion: `Devolución total: ${motivo.texto}` } });
       }
 
-      return dev;
+      // Igual que /devoluciones: a crédito baja la deuda y sólo el resto se le regresa (ADR-016).
+      const total = c(dev.total);
+      const aplicado = await aplicarDevolucionACredito(tx, venta, total);
+      return tx.devolucion.update({
+        where: { id: dev.id },
+        data: { aplicadoCredito: p(aplicado), reembolso: p(total - aplicado) },
+        include: { detalles: true },
+      });
     });
   }
 

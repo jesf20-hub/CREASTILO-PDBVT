@@ -227,7 +227,13 @@ export default function SalesPage() {
 
   const handleDevolucion = (ventaId: number, item: any) => {
     pospdvApi.devolucion({ ventaId, items: [{ productoId: item.productoId, cantidad: 1 }], motivo: 'Devolucion en POS' })
-      .then(() => toast.success('Devolucion procesada'))
+      .then((r: any) => {
+        // A crédito baja la deuda: el cajero debe saber cuánto efectivo regresar (ADR-016).
+        const deuda = Number(r.data?.aplicadoCredito || 0);
+        toast.success(deuda > 0
+          ? `Devolución procesada: baja $${deuda.toFixed(2)} de la deuda y se regresan $${Number(r.data?.reembolso || 0).toFixed(2)}`
+          : 'Devolucion procesada');
+      })
       .catch((err: any) => toast.error(err.response?.data?.message || 'Error'));
   };
 
