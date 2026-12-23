@@ -73,4 +73,8 @@ No hay pasos propios: van con los de la Fase 7 (README y ADR-017). Antes de ence
 
 ## Pruebas
 
-Pendiente de anotar los resultados finales.
+- Backend: 63 suites, 693 pruebas, compilación y ESLint limpios. Frontend: 87 pruebas de vitest, tsc y compilación limpios.
+- Punta a punta, en una copia desechable de la base con PostgreSQL 18 y `AGENTES_IA=no`:
+  - 30 por la API con dos servidores: totales y páginas de los filtros, 20 guardados a la vez del mismo proveedor y del mismo mínimo (sin errores ni ligas repetidas), la regla de proveedores, recibir a otro costo, permisos, sucursal con servidor propio y OC automáticas.
+  - 17 en el navegador: capturar un producto nuevo, orden con aviso, autorizar, recibir a otro costo y que la siguiente orden use el nuevo; avisos de lo que no se guardó, sólo lectura, claro y oscuro a 1366 px.
+  - Se repitieron las 89 de la Fase 7. Tres se ajustaron porque Compras ya no consulta a la IA y porque ahora sí hay enlace a Resurtido.

@@ -112,5 +112,6 @@ Decisiones y límites en [[Decisiones/ADR-017-fase-7-agentes]].
 - [ ] "Generar OC Automáticas": descontar lo que viene en camino y poder aprobar sus borradores
 - [ ] Contar en Finanzas la mercancía recibida sin factura
 - [ ] Probar los agentes con Claude (falta `ANTHROPIC_API_KEY`)
+- [ ] Avisos en tiempo real: la web busca siempre `localhost:3000` (`useRealtimeNotifications.ts`), así que no llegan en otra computadora ni con otro puerto
 - [ ] Menú lateral en pantallas chicas: a 390 px tapa el contenido de todas las páginas
 - [ ] Agente de Ventas (hoy el nodo sale gris, "Sin agente todavía")
