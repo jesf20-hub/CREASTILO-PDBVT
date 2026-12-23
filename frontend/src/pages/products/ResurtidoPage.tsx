@@ -8,7 +8,7 @@ import { ErrorConsulta } from '@/pages/agentes/PanelDepartamento';
 import ProveedoresEditor from './ProveedoresEditor';
 import { AYUDA, cantidad, CeldasMinimos, SIN_PERMISO, SOLO_SERVIDOR, type Minimos, type Proveedor } from './captura';
 
-// Captura en tabla de lo que usan los agentes para resurtir (ADR-017).
+// Captura en tabla de lo que usan los agentes para resurtir (ADR-018).
 
 interface Fila extends Minimos {
   productoId: number;

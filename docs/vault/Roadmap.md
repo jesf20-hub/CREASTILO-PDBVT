@@ -105,7 +105,9 @@ Decisiones y límites en [[Decisiones/ADR-017-fase-7-agentes]].
 - [x] Prueba de punta a punta sobre una copia desechable de la base
 - [x] Recepción de compras: usa el IVA de cada renglón de la orden
 - [x] El servidor exige el motivo al cancelar una orden de compra
-- [ ] Pantalla para capturar punto de reorden, existencia máxima y proveedor (principal y costo) de cada producto: sin ella, los agentes no ven los productos nuevos
+- [x] Pantalla Resurtido: proveedores (varios preferidos), costo, punto de reorden y existencia máxima de cada producto — ver [[Decisiones/ADR-018-resurtido]]
+- [ ] Formulario para dar de alta un proveedor (hoy sólo por CSV u OCR)
+- [ ] Bitácora de auditoría de Resurtido: hoy sólo guarda el producto, no el proveedor ni el almacén
 - [ ] Recepción de compras: no recibir órdenes sin autorizar, revisar la sucursal y dejar `RECIBIDA_PARCIAL` si faltó mercancía
 - [ ] "Generar OC Automáticas": descontar lo que viene en camino y poder aprobar sus borradores
 - [ ] Contar en Finanzas la mercancía recibida sin factura

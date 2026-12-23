@@ -29,6 +29,7 @@
 - [[Decisiones/ADR-015-fase-5-mermas]] — Fase 5 traída del CRM: utilidad real después de merma, devoluciones en merma, baja de lotes, faltantes de traspaso y ruta, catálogo de 8 motivos, reporte de ajustes y mermas
 - [[Decisiones/ADR-016-fase-6-huecos]] — Fase 6, huecos de cifras y de lotes: mermas de la tienda en la nube, devolución a crédito y con descuento, día del dashboard, ajustes que mueven lotes, caducidad al reingresar, lotes agotados
 - [[Decisiones/ADR-017-fase-7-agentes]] — Fase 7, agentes por departamento: Almacén, Compras y Finanzas preparan el resurtido en un grafo y una persona autoriza; IA local opcional con Ollama
+- [[Decisiones/ADR-018-resurtido]] — Resurtido: varios proveedores preferidos por producto (gana el más barato de ellos), costo que se actualiza al recibir y captura del punto de reorden
 
 ## Cómo se relaciona con los demás documentos del repo
 

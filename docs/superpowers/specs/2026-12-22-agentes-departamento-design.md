@@ -2,6 +2,8 @@
 
 **Fecha:** 2026-12-22. **Estado:** idea aprobada por el usuario en la conversación; este documento la fija por escrito.
 
+**Cambio posterior (2026-12-23):** la elección de proveedor la reemplaza `2026-12-23-resurtido-design.md`. Compras ya no consulta a la IA, y los proveedores y mínimos se capturan en Productos → Resurtido. Abajo ya está corregido.
+
 ## Qué es y para qué
 
 El ERP se dibuja como un grafo. Cada departamento es un nodo operado por su propio agente, y cada conexión dice a quién le puede pasar trabajo. Los agentes preparan; la persona autoriza.
@@ -38,7 +40,7 @@ La primera entrega es el resurtido: Almacén detecta lo que falta, Compras arma 
 
 ## Formas de construirlo
 
-1. **Módulo dentro del ERP, con reglas que calculan e IA que elige (elegida).** Las cifras salen del código; la IA escoge entre opciones válidas y explica. Sin IA o sin internet, el flujo sigue con las reglas. A cambio, los agentes son menos libres.
+1. **Módulo dentro del ERP, con reglas que calculan e IA que elige (elegida).** Las cifras y el proveedor salen del código; en Almacén y Finanzas, la IA escoge entre opciones válidas y explica. Sin IA o sin internet, el flujo sigue con las reglas. A cambio, los agentes son menos libres.
 2. **Agentes libres con herramientas.** El modelo decide qué consultar y qué crear. Es más flexible, pero cuesta más, es difícil de probar y puede equivocarse con cifras.
 3. **Servicio aparte (LangGraph, n8n).** Trae el grafo hecho, pero agrega otro programa que instalar en cada equipo y duplica los permisos del ERP.
 
@@ -68,7 +70,7 @@ El módulo `workflow` que ya existe no se usa: modela aprobaciones entre roles d
   - Crea una solicitud de compra. Si no hay candidatos, el flujo termina `SIN_NOVEDAD`.
 - **Compras:**
   - Vuelve a calcular lo que falta: quita lo que ya no hace falta y baja lo que sobra, nunca sube. Si la solicitud ya se rechazó, termina sin error.
-  - Opciones por producto: proveedores activos ligados al producto. Las reglas eligen el principal y, si no hay, el más barato; la IA puede elegir otro de la lista y dice por qué.
+  - Opciones por producto: proveedores activos ligados al producto. Se le pide al más barato de los preferidos y, si no hay preferidos, al más barato de todos. No interviene la IA. Si un no preferido es más barato, se avisa al autorizar y no se cambia solo.
   - Costo: último costo del proveedor; si es 0, último costo del inventario; si es 0, precio de compra.
   - Un producto sin proveedor o sin costo no entra a la orden: se lista como pendiente de capturar. Si no queda ninguno, la solicitud se cancela, para no acumular una cada mañana.
   - Crea una orden en `BORRADOR` por proveedor, con el IVA de cada producto.
@@ -89,7 +91,7 @@ El módulo `workflow` que ya existe no se usa: modela aprobaciones entre roles d
 ### IA
 
 - `AGENTES_IA`: `no` (por omisión), `ollama` o `claude`.
-- `claude` manda a Anthropic nombres de productos y proveedores, costos y el dinero disponible. Por eso no se enciende solo. `ollama` no saca nada del equipo.
+- `claude` manda a Anthropic nombres de productos y proveedores, existencias, totales de las órdenes y el dinero disponible. Por eso no se enciende solo. `ollama` no saca nada del equipo.
 - La respuesta se valida contra las opciones y los límites. Si no sirve o tarda más de 120 s, deciden las reglas y la bitácora dice `REGLAS`.
 
 ### Permisos y sucursales

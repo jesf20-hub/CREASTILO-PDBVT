@@ -3,7 +3,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { resurtidoApi } from '@/services/api';
 
-// Lo que comparten la pantalla Resurtido y la ficha: celdas que se guardan solas (ADR-017).
+// Lo que comparten la pantalla Resurtido y la ficha: celdas que se guardan solas (ADR-018).
 
 export interface Proveedor { proveedorId: number; razonSocial: string; preferido: boolean; costo: number }
 export interface Minimos { puntoReorden: number; existenciaMaxima: number }
