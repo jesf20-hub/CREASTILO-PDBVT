@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PreciosService } from '../precios/precios.service';
+import { LIGA_VIGENTE, ordenarLigas } from '../common/utils/proveedor-preferido';
 import { CreateProductDto, UpdateProductDto, ProductFilterDto } from './dto/create-product.dto';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -37,7 +38,7 @@ export class ProductsService {
           marca: true,
           unidadMedida: true,
           proveedores: {
-            where: { esPrincipal: true },
+            where: { esPrincipal: true, ...LIGA_VIGENTE },
             include: { proveedor: { select: { id: true, razonSocial: true } } },
           },
         },
@@ -46,7 +47,13 @@ export class ProductsService {
       this.prisma.producto.count({ where }),
     ]);
 
-    return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
+    return {
+      data: data.map((p) => ({ ...p, proveedores: ordenarLigas(p.proveedores) })),
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 
   async findOne(id: number) {
@@ -56,13 +63,13 @@ export class ProductsService {
         categoria: true,
         marca: true,
         unidadMedida: true,
-        proveedores: { include: { proveedor: true } },
+        proveedores: { where: LIGA_VIGENTE, include: { proveedor: true } },
         inventario: { include: { almacen: true } },
         lotes: { where: { estatus: 'DISPONIBLE', cantidadActual: { gt: 0 } }, orderBy: { fechaCaducidad: 'asc' } },
       },
     });
     if (!product) throw new NotFoundException('Producto no encontrado');
-    return product;
+    return { ...product, proveedores: ordenarLigas(product.proveedores) };
   }
 
   async create(dto: CreateProductDto, usuarioId?: number) {

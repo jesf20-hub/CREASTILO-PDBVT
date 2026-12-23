@@ -1,6 +1,7 @@
+import { Prisma } from '@prisma/client';
 import { AutoPoService } from './auto-po.service';
 
-const liga = (proveedorId: number, ultimoCosto: number, extra: any = {}) => ({
+const liga = (proveedorId: number, ultimoCosto: number | Prisma.Decimal, extra: any = {}) => ({
   proveedorId, ultimoCosto, esPrincipal: false, activo: true,
   proveedor: { razonSocial: `Proveedor ${proveedorId}`, estatus: 'ACTIVO' }, ...extra,
 });
@@ -37,7 +38,7 @@ describe('AutoPoService: a qué proveedor se le pide', () => {
   });
 
   it('si nadie tiene costo propio usa el precio de compra', async () => {
-    expect(await generar([liga(10, 0, { esPrincipal: true })])).toEqual([[10, 7]]);
+    expect(await generar([liga(10, new Prisma.Decimal(0), { esPrincipal: true })])).toEqual([[10, 7]]);
   });
 
   it('sin proveedor activo no hace orden', async () => {

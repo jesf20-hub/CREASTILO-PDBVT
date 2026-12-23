@@ -1,10 +1,12 @@
-import { Controller, Get, Post, Put, Body, Param, Query, UseGuards, UseInterceptors, UploadedFile } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, UseInterceptors, UploadedFile, ParseIntPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ProductsService } from './products.service';
 import { BarcodeService } from './barcode.service';
 import { PriceService } from './price.service';
 import { PaqueteService } from './paquete.service';
 import { GuardarPaqueteDto } from './dto/paquete.dto';
+import { ResurtidoService } from './resurtido.service';
+import { FiltroResurtidoDto, GuardarMinimosDto, GuardarProveedorDto } from './dto/resurtido.dto';
 import { CreateProductDto, UpdateProductDto, ProductFilterDto } from './dto/create-product.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
@@ -24,6 +26,7 @@ export class ProductsController {
     private readonly barcodeService: BarcodeService,
     private readonly priceService: PriceService,
     private readonly paqueteService: PaqueteService,
+    private readonly resurtidoService: ResurtidoService,
   ) {}
 
   @Get()
@@ -116,6 +119,61 @@ export class ProductsController {
   @ApiOperation({ summary: 'Actualizacion masiva de precios' })
   async updatePricesMasivo(@Body() data: any, @CurrentUser('id') userId: number) {
     return this.priceService.updatePricesMasivo(data, userId);
+  }
+
+  // Las rutas fijas van antes de ':id'
+  @Get('resurtido')
+  @Permissions('products.read')
+  @ApiOperation({ summary: 'Productos con proveedores y punto de reorden de un almacén' })
+  async resurtido(@Query() query: FiltroResurtidoDto, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.resurtidoService.listar(query, tenantId);
+  }
+
+  @Get('resurtido/almacenes')
+  @Permissions('products.read')
+  @ApiOperation({ summary: 'Almacenes donde se capturan los mínimos' })
+  async almacenesResurtido(@CurrentUser('tenantId') tenantId: number | null) {
+    return this.resurtidoService.almacenes(tenantId);
+  }
+
+  @Get(':id/resurtido')
+  @Permissions('products.read')
+  @ApiOperation({ summary: 'Proveedores del producto y sus mínimos por almacén' })
+  async resurtidoDeProducto(@Param('id', ParseIntPipe) id: number, @CurrentUser('tenantId') tenantId: number | null) {
+    return this.resurtidoService.detalle(id, tenantId);
+  }
+
+  @Put(':id/proveedores/:proveedorId')
+  @Permissions('products.update')
+  @Audit('PRODUCTO', 'EDITAR_PROVEEDOR', 'INFO')
+  @ApiOperation({ summary: 'Ligar un proveedor al producto o cambiar su costo o preferencia' })
+  async guardarProveedor(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('proveedorId', ParseIntPipe) proveedorId: number,
+    @Body() dto: GuardarProveedorDto,
+  ) {
+    return this.resurtidoService.guardarProveedor(id, proveedorId, dto);
+  }
+
+  @Delete(':id/proveedores/:proveedorId')
+  @Permissions('products.update')
+  @Audit('PRODUCTO', 'QUITAR_PROVEEDOR', 'INFO')
+  @ApiOperation({ summary: 'Quitar un proveedor del producto' })
+  async quitarProveedor(@Param('id', ParseIntPipe) id: number, @Param('proveedorId', ParseIntPipe) proveedorId: number) {
+    return this.resurtidoService.quitarProveedor(id, proveedorId);
+  }
+
+  @Put(':id/resurtido/:almacenId')
+  @Permissions('products.update')
+  @Audit('PRODUCTO', 'EDITAR_PUNTO_REORDEN', 'INFO')
+  @ApiOperation({ summary: 'Guardar el punto de reorden y el «llenar hasta» en un almacén' })
+  async guardarMinimos(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('almacenId', ParseIntPipe) almacenId: number,
+    @Body() dto: GuardarMinimosDto,
+    @CurrentUser('tenantId') tenantId: number | null,
+  ) {
+    return this.resurtidoService.guardarMinimos(id, almacenId, dto, tenantId);
   }
 
   @Get(':id')

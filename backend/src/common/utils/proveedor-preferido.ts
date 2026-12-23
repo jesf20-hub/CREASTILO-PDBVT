@@ -20,3 +20,18 @@ export function ordenarProveedores<T extends OpcionProveedor>(opciones: T[]): T[
       a.proveedorId - b.proveedorId,
   );
 }
+
+/** Condición de Prisma de una liga que cuenta: activa y con el proveedor ACTIVO. */
+export const LIGA_VIGENTE = { activo: true, proveedor: { estatus: 'ACTIVO' as const } };
+
+/** `ordenarProveedores` sobre ligas de la base; las devuelve tal como llegaron. */
+export function ordenarLigas<T extends { proveedorId: number; esPrincipal: boolean; ultimoCosto: unknown }>(ligas: T[]): T[] {
+  return ordenarProveedores(
+    ligas.map((liga) => ({
+      proveedorId: liga.proveedorId,
+      esPrincipal: liga.esPrincipal,
+      costoPropio: Number(liga.ultimoCosto ?? 0),
+      liga,
+    })),
+  ).map((opcion) => opcion.liga);
+}
