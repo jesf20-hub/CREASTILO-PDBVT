@@ -1,8 +1,8 @@
 import { PrismaClient } from '@prisma/client';
+import { sembrarPermisosVendedor } from './permisos-vendedor';
 import * as bcrypt from 'bcrypt';
 import { sembrarContabilidad } from './catalogo-contable';
 import { sembrarMotivosMerma } from './motivos-merma';
-import { sembrarPermisosVendedor } from './permisos-vendedor';
 
 const prisma = new PrismaClient();
 
