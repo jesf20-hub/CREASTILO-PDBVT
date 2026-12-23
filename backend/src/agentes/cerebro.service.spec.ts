@@ -102,6 +102,16 @@ describe('CerebroService', () => {
       expect(avisos).not.toHaveBeenCalled();
     });
 
+    it('a gpt-oss le pide pensar poco; a otro modelo no, porque Ollama rechaza la petición', async () => {
+      fetchFalso.mockImplementation(async () => deOllama(buena));
+      await cerebro.decidir(pregunta);
+      process.env.AGENTES_MODELO = 'qwen2.5-coder:14b';
+      await cerebro.decidir(pregunta);
+      const [gpt, otro] = fetchFalso.mock.calls.map((l) => JSON.parse(l[1].body));
+      expect(gpt.think).toBe('low');
+      expect(otro).not.toHaveProperty('think');
+    });
+
     it('respeta OLLAMA_URL y AGENTES_MODELO', async () => {
       process.env.OLLAMA_URL = 'http://otra:1234/';
       process.env.AGENTES_MODELO = 'qwen';

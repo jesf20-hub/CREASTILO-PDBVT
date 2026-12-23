@@ -103,6 +103,9 @@ export class CerebroService {
         model: c.modelo,
         stream: false,
         format: c.esquema,
+        // Pensando a sus anchas, 50 productos llenan el contexto o pasan del límite. Sólo gpt-oss
+        // acepta niveles; un modelo que no piensa rechaza la petición completa
+        ...(c.modelo.startsWith('gpt-oss') ? { think: 'low' } : {}),
         // Con el contexto del servidor (131k) el modelo no cabe en 16 GB de GPU, y con uno chico
         // se recortarían los hechos sin avisar. Temperatura 0: elegir no pide creatividad
         options: { num_ctx: 16384, temperature: 0 },
