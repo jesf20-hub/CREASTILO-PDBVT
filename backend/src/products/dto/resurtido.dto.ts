@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, Min, ValidateIf } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, Min, ValidateBy, ValidateIf } from 'class-validator';
 
 const MAXIMO = 9_999_999;
 
@@ -8,11 +8,22 @@ const MAXIMO = 9_999_999;
 // lo que llegó, para que nada vacío o mal escrito se guarde.
 const SinConvertir = () => Transform(({ obj, key }) => obj[key]);
 
+// No `maxDecimalPlaces`: truena (500) con la notación exponencial de números como 1e-7
+const HastaCuatroDecimales = (message: string) =>
+  ValidateBy(
+    {
+      name: 'hastaCuatroDecimales',
+      validator: { validate: (v) => typeof v !== 'number' || !Number.isFinite(v) || Number(v.toFixed(4)) === v },
+    },
+    { message },
+  );
+
 /** Número de 0 a 9,999,999 con hasta 4 decimales. */
 function Cantidad(campo: string): PropertyDecorator {
   const decoradores = [
     SinConvertir(),
-    IsNumber({ maxDecimalPlaces: 4 }, { message: `${campo} debe ser un número con hasta 4 decimales` }),
+    IsNumber({}, { message: `${campo} debe ser un número con hasta 4 decimales` }),
+    HastaCuatroDecimales(`${campo} debe ser un número con hasta 4 decimales`),
     Min(0, { message: `${campo} no puede ser negativo` }),
     Max(MAXIMO, { message: `${campo} no puede ser mayor que 9,999,999` }),
   ];
@@ -53,7 +64,7 @@ export class GuardarMinimosDto {
   puntoReorden: number;
 
   @ApiProperty({
-    description: '«Llenar hasta»; 0 = sin tope: se llena hasta el doble del punto de reorden. Si no es 0, no puede ser menor que él.',
+    description: '«Llenar hasta»; 0 = sin tope: se llena hasta el doble del punto de reorden. Si no es 0, no puede ser menor que él; si es igual, sólo se pide lo necesario para rebasarlo.',
   })
   @Cantidad('«Llenar hasta»')
   existenciaMaxima: number;

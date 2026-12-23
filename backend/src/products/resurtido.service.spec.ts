@@ -78,6 +78,13 @@ describe('Resurtido: validación de lo que se captura', () => {
     await expect(validar(GuardarProveedorDto, { preferido: malo })).rejects.toMatchObject({ status: 400 });
   });
 
+  it.each([1e-7, -1e-7, 1.00001])('da 400 con mensaje claro, no 500, con %p', async (malo) => {
+    const error = await validar(GuardarMinimosDto, { puntoReorden: malo, existenciaMaxima: 0 }).catch((e) => e);
+    expect(error.status).toBe(400);
+    expect(JSON.stringify(error.getResponse())).toContain('hasta 4 decimales');
+    await expect(validar(GuardarProveedorDto, { costo: malo })).rejects.toMatchObject({ status: 400 });
+  });
+
   it('exige los dos campos de los mínimos', async () => {
     await expect(validar(GuardarMinimosDto, { puntoReorden: 3 })).rejects.toMatchObject({ status: 400 });
     await expect(validar(GuardarMinimosDto, {})).rejects.toMatchObject({ status: 400 });

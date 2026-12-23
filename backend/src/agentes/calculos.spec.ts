@@ -12,6 +12,13 @@ describe('faltante', () => {
     expect(faltante({ ...base, maxima: 0 })).toEqual({ minimo: 6, sugerido: 15 });
   });
 
+  it('respeta una máxima igual al punto de reorden, sin dejar de rebasarlo', () => {
+    expect(faltante({ ...base, maxima: 10 })).toEqual({ minimo: 6, sugerido: 6 });
+    expect(faltante({ ...base, actual: 10, maxima: 10 })).toEqual({ minimo: 1, sugerido: 1 });
+    // Por debajo del punto de reorden no sirve de tope: el doble
+    expect(faltante({ ...base, maxima: 9 })).toEqual({ minimo: 6, sugerido: 15 });
+  });
+
   it('no pide si lo que viene en camino alcanza o no hay punto de reorden', () => {
     expect(faltante({ ...base, enCamino: 20 })).toBeNull();
     expect(faltante({ ...base, puntoReorden: 0 })).toBeNull();

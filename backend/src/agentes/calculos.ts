@@ -16,7 +16,7 @@ export function faltante(i: { actual: number; comprometida: number; enCamino: nu
   const hastaReorden = limpiar(i.puntoReorden - proyectada);
   if (hastaReorden < 0) return null;
   const minimo = Math.floor(hastaReorden) + 1;
-  const objetivo = i.maxima > i.puntoReorden ? i.maxima : 2 * i.puntoReorden;
+  const objetivo = i.maxima >= i.puntoReorden ? i.maxima : 2 * i.puntoReorden;
   const sugerido = Math.ceil(limpiar(objetivo - proyectada));
   return { minimo, sugerido: Math.max(sugerido, minimo) };
 }
