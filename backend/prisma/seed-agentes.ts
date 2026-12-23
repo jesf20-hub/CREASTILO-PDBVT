@@ -1,11 +1,13 @@
 import { PrismaClient } from '@prisma/client';
-import type { Departamento } from '../src/agentes/tipos';
+
+// La imagen de producción no lleva src/: aquí no se importa nada de ahí (ni tipos).
+type Clave = 'VENTAS' | 'ALMACEN' | 'COMPRAS' | 'FINANZAS' | 'DIRECCION';
 
 /**
  * El grafo de los agentes por departamento (ADR-017): nodos, conexiones y el usuario de
  * sistema a cuyo nombre escribe cada agente.
  */
-const NODOS: { clave: Departamento; nombre: string; usuario?: string; parametros?: Record<string, number> }[] = [
+const NODOS: { clave: Clave; nombre: string; usuario?: string; parametros?: Record<string, number> }[] = [
   { clave: 'VENTAS', nombre: 'Ventas' },
   { clave: 'ALMACEN', nombre: 'Almacén', usuario: 'agente-almacen', parametros: { diasEspera: 7, maximoProductos: 50 } },
   { clave: 'COMPRAS', nombre: 'Compras', usuario: 'agente-compras' },
@@ -13,7 +15,7 @@ const NODOS: { clave: Departamento; nombre: string; usuario?: string; parametros
   { clave: 'DIRECCION', nombre: 'Dirección' },
 ];
 
-const CONEXIONES: [Departamento, Departamento][] = [
+const CONEXIONES: [Clave, Clave][] = [
   ['ALMACEN', 'COMPRAS'],
   ['COMPRAS', 'FINANZAS'],
   ['FINANZAS', 'DIRECCION'],

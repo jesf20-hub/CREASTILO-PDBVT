@@ -1,3 +1,5 @@
+import * as fs from 'fs';
+import * as path from 'path';
 import { sembrarAgentes } from '../../prisma/seed-agentes';
 
 /** Base en memoria con lo mínimo que usa sembrarAgentes (sólo upsert). */
@@ -84,5 +86,10 @@ describe('semilla de los agentes por departamento (ADR-017)', () => {
       expect(update).not.toHaveProperty('activo');
       expect(update).not.toHaveProperty('parametros');
     }
+  });
+
+  it('no importa nada de src/: la imagen de producción sólo lleva dist/ y prisma/', () => {
+    const codigo = fs.readFileSync(path.join(__dirname, '..', '..', 'prisma', 'seed-agentes.ts'), 'utf-8');
+    expect(codigo).not.toMatch(/(from|import|require\()\s*\(?\s*['"][^'"]*\bsrc\//);
   });
 });
