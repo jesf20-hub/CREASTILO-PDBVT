@@ -16,10 +16,14 @@ export class DashboardService {
   // almacenIds se resuelven una sola vez aquí y se pasan a cada sub-consulta, en
   // vez de que cada una vuelva a preguntarle al tenant (evita N round-trips extra).
   async getDashboard(tenantId?: number | null) {
+    // Días de la tienda, como los reportes y la merma. Antes las ventas usaban el día del
+    // servidor y cerca de medianoche no cuadraban con la merma (Fase 6, ADR-016).
     const now = new Date();
-    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const startOfYesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    const dia = hoy();
+    const startOfDay = inicioDelDia(dia);
+    const startOfMonth = inicioDelDia(dia.slice(0, 8) + '01');
+    const startOfYesterday = inicioDelDia(sumarDias(dia, -1));
+    const endOfDay = inicioDelDia(sumarDias(dia, 1));
 
     const [sucursalIds, almacenIds] = await Promise.all([
       this.tenantScope.getSucursalIdsForTenant(tenantId),
@@ -56,9 +60,8 @@ export class DashboardService {
       this.getTopProductos(startOfMonth, now, sucursalIds),
       this.getLotesPorCaducar(30, almacenIds),
       this.getUltimasVentas(sucursalIds),
-      // Días de la tienda, como los reportes (ADR-014): la merma de la tarde no cae en mañana.
-      this.getMermas(inicioDelDia(hoy()), inicioDelDia(sumarDias(hoy(), 1)), almacenIds),
-      this.getMermas(inicioDelDia(hoy().slice(0, 8) + '01'), inicioDelDia(sumarDias(hoy(), 1)), almacenIds),
+      this.getMermas(startOfDay, endOfDay, almacenIds),
+      this.getMermas(startOfMonth, endOfDay, almacenIds),
     ]);
 
     return {
@@ -259,7 +262,7 @@ export class DashboardService {
       alertas.push({ tipo: 'danger', mensaje: `${productosBajos} productos por debajo del stock mínimo`, link: '/inventory' });
     }
 
-    const lotesWhere: any = { fechaCaducidad: { lte: now }, estatus: 'DISPONIBLE' };
+    const lotesWhere: any = { fechaCaducidad: { lte: now }, estatus: 'DISPONIBLE', cantidadActual: { gt: 0 } };
     this.tenantScope.applyScope(lotesWhere, almacenIds, 'almacenId');
     const lotesVencidos = await this.prisma.productoLote.count({ where: lotesWhere });
     if (lotesVencidos > 0) {

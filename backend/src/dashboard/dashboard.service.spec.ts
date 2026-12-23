@@ -61,6 +61,29 @@ describe('DashboardService — aislamiento por tenant', () => {
     expect(mockPrisma.tenantSucursal.findMany).not.toHaveBeenCalled();
   });
 
+  it('las ventas del día empiezan a la medianoche de la tienda (ADR-016)', async () => {
+    const antes = process.env.TZ_NEGOCIO;
+    process.env.TZ_NEGOCIO = 'America/Chihuahua';
+    // 23:30 del 22 en la tienda; en UTC ya es 23.
+    jest.useFakeTimers({ now: new Date('2026-12-23T05:30:00Z'), doNotFake: ['nextTick', 'setImmediate'] });
+    try {
+      await service.getDashboard(null);
+      const [hoy, ayer, mes] = mockPrisma.venta.aggregate.mock.calls.map((c) => c[0].where.createdAt);
+      expect(hoy.gte.toISOString()).toBe('2026-12-22T06:00:00.000Z');
+      expect(ayer.gte.toISOString()).toBe('2026-12-21T06:00:00.000Z');
+      expect(mes.gte.toISOString()).toBe('2026-12-01T06:00:00.000Z');
+    } finally {
+      jest.useRealTimers();
+      if (antes === undefined) delete process.env.TZ_NEGOCIO;
+      else process.env.TZ_NEGOCIO = antes;
+    }
+  });
+
+  it('un lote vencido ya vacío no cuenta en la alerta (ADR-016)', async () => {
+    await service.getDashboard(null);
+    for (const [q] of mockPrisma.productoLote.count.mock.calls) expect(q.where.cantidadActual).toEqual({ gt: 0 });
+  });
+
   it('con tenant: filtra ventas por sucursalId y inventario por almacenId', async () => {
     mockPrisma.tenantSucursal.findMany.mockResolvedValue([{ sucursalId: 1 }]);
     mockPrisma.almacen.findMany.mockResolvedValue([{ id: 10 }]);
