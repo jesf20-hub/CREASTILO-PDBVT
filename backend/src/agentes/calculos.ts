@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { Dictamen } from './tipos';
 
 // Reglas puras de los agentes (ADR-017): deciden sin IA y ponen los límites cuando la hay.
@@ -34,4 +35,14 @@ const DUREZA: Record<Dictamen, number> = { FAVORABLE: 0, CON_RESERVA: 1, DESFAVO
 /** La IA puede endurecer un dictamen, nunca suavizarlo. */
 export function masEstricto(a: Dictamen, b: Dictamen): Dictamen {
   return DUREZA[b] > DUREZA[a] ? b : a;
+}
+
+/**
+ * Importe de un renglón de compra, en centavos. Subtotal e IVA se redondean por renglón, para
+ * que una orden sume exactamente sus renglones. En decimal: en punto flotante 1.005 da 1.00.
+ */
+export function importe(cantidad: number, costoUnitario: number, tasaIva: number): { subtotal: number; iva: number } {
+  const subtotal = new Prisma.Decimal(cantidad).mul(costoUnitario).mul(100).toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP);
+  const iva = subtotal.mul(tasaIva).div(100).toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP);
+  return { subtotal: subtotal.toNumber(), iva: iva.toNumber() };
 }

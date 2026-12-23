@@ -1,4 +1,4 @@
-import { dictaminar, faltante, masEstricto } from './calculos';
+import { dictaminar, faltante, masEstricto, importe } from './calculos';
 
 const base = { actual: 5, comprometida: 0, enCamino: 0, puntoReorden: 10, maxima: 40 };
 
@@ -62,5 +62,16 @@ describe('masEstricto', () => {
     expect(masEstricto('DESFAVORABLE', 'FAVORABLE')).toBe('DESFAVORABLE');
     expect(masEstricto('FAVORABLE', 'CON_RESERVA')).toBe('CON_RESERVA');
     expect(masEstricto('FAVORABLE', 'FAVORABLE')).toBe('FAVORABLE');
+  });
+});
+
+describe('importe', () => {
+  it.each([
+    [2, 50, 0, 10000, 0],
+    [1, 100, 16, 10000, 1600],
+    [1, 1.005, 16, 101, 16], // en punto flotante, 1.005 × 100 = 100.49999
+    [0, 10, 16, 0, 0],
+  ])('%p × %p con IVA %p da %p y %p centavos', (cantidad, costo, tasa, subtotal, iva) => {
+    expect(importe(cantidad, costo, tasa)).toEqual({ subtotal, iva });
   });
 });
