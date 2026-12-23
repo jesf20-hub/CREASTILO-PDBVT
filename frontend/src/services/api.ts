@@ -23,7 +23,9 @@ api.interceptors.response.use(
     return response;
   },
   async (error) => {
-    if (error.response?.status === 401) {
+    // Un 401 del propio login es contraseña equivocada o 2FA pendiente, no una
+    // sesión vencida: recargar borraría el mensaje y el paso del código.
+    if (error.response?.status === 401 && error.config?.url !== '/auth/login') {
       const refreshToken = localStorage.getItem('refreshToken');
       if (refreshToken && error.config.url !== '/auth/refresh') {
         try {
