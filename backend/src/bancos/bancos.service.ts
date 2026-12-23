@@ -8,7 +8,6 @@ import {
   CuentaBancariaDto, ImportarEstadoDto, MovimientoDesdeLineaDto, MovimientoManualDto, OrigenDto, RegistrarPendientesDto,
 } from './bancos.dto';
 
-type Tx = Prisma.TransactionClient;
 type Tenant = number | null | undefined;
 
 export interface PendienteBanco {
