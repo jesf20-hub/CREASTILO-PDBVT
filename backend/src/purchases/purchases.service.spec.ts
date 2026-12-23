@@ -212,6 +212,16 @@ describe('PurchasesService — aprobar, cancelar e IVA de órdenes', () => {
     });
   });
 
+  it.each([undefined, null, '', '   ', 5])('no cancela sin un motivo escrito (%p)', async (motivo: any) => {
+    await expect(service.cancelOrder(1, motivo, 42)).rejects.toThrow(BadRequestException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('guarda el motivo sin espacios sobrantes', async () => {
+    await service.cancelOrder(1, '  muy caro ', 42);
+    expect(tx.ordenCompra.updateMany.mock.calls[0][0].data.motivoCancelacion).toBe('muy caro');
+  });
+
   it('si la solicitud tiene otra orden sin cancelar, no se toca', async () => {
     tx.ordenCompra.count.mockResolvedValue(1);
 

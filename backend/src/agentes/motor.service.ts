@@ -32,6 +32,8 @@ export class MotorService implements OnModuleInit {
   private readonly logger = new Logger(MotorService.name);
   private readonly agentes: Map<string, Agente>;
   private ocupado = false;
+  /** La última vuelta del intervalo falló, y ya se registró. */
+  private fallando = false;
 
   constructor(
     private prisma: PrismaService,
@@ -57,21 +59,24 @@ export class MotorService implements OnModuleInit {
     }));
   }
 
-  /** Inicia el resurtido de un almacén, o devuelve el que ya tiene en curso. */
-  async iniciar(p: { almacenId: number; iniciadoPorId: number | null }): Promise<{ flujoId: number; nuevo: boolean }> {
+  /** Inicia el resurtido de un almacén, o devuelve el que ya tiene en curso y en qué departamento va. */
+  async iniciar(p: { almacenId: number; iniciadoPorId: number | null }): Promise<{ flujoId: number; nuevo: boolean; departamento: string | null }> {
     exigirPrincipal();
     return this.prisma.$transaction(async (tx) => {
       await apartarAlmacen(tx, p.almacenId);
       const almacen = await exigirAlmacen(tx, p.almacenId);
       const enCurso = await flujoEnCurso(tx, p.almacenId);
-      if (enCurso) return { flujoId: enCurso.id, nuevo: false };
+      if (enCurso) {
+        const tarea = await tx.agenteTarea.findFirst({ where: { flujoId: enCurso.id, estatus: { in: ['PENDIENTE', 'EN_PROCESO'] } } });
+        return { flujoId: enCurso.id, nuevo: false, departamento: tarea?.departamento ?? null };
+      }
 
       const flujo = await tx.agenteFlujo.create({
         data: { sucursalId: almacen.sucursalId, almacenId: almacen.id, iniciadoPorId: p.iniciadoPorId },
       });
       await tx.agenteTarea.create({ data: { flujoId: flujo.id, departamento: 'ALMACEN', entrada: {} } });
       await cancelarAbandonadas(tx, p.almacenId);
-      return { flujoId: flujo.id, nuevo: true };
+      return { flujoId: flujo.id, nuevo: true, departamento: 'ALMACEN' };
     });
   }
 
@@ -128,8 +133,22 @@ export class MotorService implements OnModuleInit {
     });
   }
 
-  /** Vacía la cola, una tarea a la vez, y dice cuántas terminó. */
+  /** Sin las tablas o sin base falla cada 10 s: se registra una vez hasta que se recupera. */
   @Interval(10_000)
+  async revisarCola(): Promise<void> {
+    // La vuelta que sigue corriendo es la que dirá si falló
+    if (this.ocupado) return;
+    try {
+      await this.procesarPendientes();
+      if (this.fallando) this.logger.log('La cola de los agentes volvió a funcionar');
+      this.fallando = false;
+    } catch (e) {
+      if (!this.fallando) this.registrar('No se pudo revisar la cola de los agentes; no se repite este aviso hasta que se recupere', e);
+      this.fallando = true;
+    }
+  }
+
+  /** Vacía la cola, una tarea a la vez, y dice cuántas terminó. */
   async procesarPendientes(): Promise<number> {
     if (esTienda() || this.ocupado) return 0;
     this.ocupado = true;
@@ -249,8 +268,8 @@ export class MotorService implements OnModuleInit {
           flujoId: t.flujoId,
           departamento: t.departamento,
           accion: recortar(resultado.resumen, 255),
-          explicacion: decision.explicacion,
-          origen: decision.origen,
+          explicacion: resultado.explicacion ?? decision.explicacion,
+          origen: resultado.explicacion ? 'REGLAS' : decision.origen,
           datos: salida,
           ...documento(resultado.salida),
         },
@@ -343,7 +362,7 @@ async function cancelarAbandonadas(tx: Prisma.TransactionClient, almacenId: numb
   });
   const conOrden = new Set(vivas.map((o) => o.solicitudId));
   await tx.solicitudCompra.updateMany({
-    where: { id: { in: ids.filter((id) => !conOrden.has(id)) }, estatus: 'PENDIENTE_APROBACION' },
+    where: { id: { in: ids.filter((id) => !conOrden.has(id)) }, estatus: { in: ['PENDIENTE_APROBACION', 'APROBADA'] } },
     data: { estatus: 'CANCELADA', motivoRechazo: 'La reemplazó una revisión nueva del almacén: la anterior terminó en error' },
   });
 }

@@ -124,7 +124,7 @@ describe('AgenteFinanzas (ADR-017)', () => {
       expect(decision.origen).toBe('IA');
       expect(dictamenes.map((d) => d.dictamen)).toEqual(['FAVORABLE', 'CON_RESERVA']);
       expect(dictamenes[1].explicacion).toContain('$300.00');
-      expect(dictamenes[1].explicacion).toContain('Viene la quincena.');
+      for (const texto of [dictamenes[1].explicacion, decision.explicacion]) expect(texto).toContain('Comentario de la IA: Viene la quincena.');
       expect(objetosAbiertos(JSON.parse(ia.mock.calls[0][1].body).format)).toEqual([]);
     });
 

@@ -18,6 +18,12 @@ const renglon = (productoId: number, proveedores: any[], extra: any = {}) => ({
 const solicitud = (detalles: any[], extra: any = {}) =>
   ({ id: 40, folio: 'SOL-2026-0001', estatus: 'PENDIENTE_APROBACION', sucursalId: 2, almacenDestinoId: 5, detalles, ...extra });
 
+/** Existencia en cero con mucho por surtir, para que no recorte lo pedido. */
+const vacio = (productoId: number, extra: any = {}) => ({
+  productoId, almacenId: 5, existenciaActual: 0, existenciaComprometida: 0, puntoReorden: 1000, existenciaMaxima: 0, ultimoCosto: 0,
+  producto: { estatus: 'ACTIVO', descripcionCorta: `Producto ${productoId}` }, ...extra,
+});
+
 describe('AgenteCompras (ADR-017)', () => {
   const entorno = { ...process.env };
   let ia: jest.SpyInstance;
@@ -30,7 +36,7 @@ describe('AgenteCompras (ADR-017)', () => {
   afterAll(() => { process.env = entorno; });
 
   async function preparar(detalles: any[], datos: Parameters<typeof baseFalsa>[0] = {}) {
-    const db = baseFalsa({ solicitudCompra: [solicitud(detalles)], ...datos });
+    const db = baseFalsa({ solicitudCompra: [solicitud(detalles)], inventario: detalles.map((d) => vacio(d.productoId)), ...datos });
     const agente: Agente = new AgenteCompras(db as any, new CerebroService());
     const hechos = await agente.reunir({ solicitudId: 40 }, ctx);
     const decision = await agente.decidir(hechos, ctx);
@@ -74,11 +80,50 @@ describe('AgenteCompras (ADR-017)', () => {
         renglon(3, [liga(10, 0)], { producto: { precioCompra: 7 } }),
       ],
       { inventario: [
-        { productoId: 1, almacenId: 5, ultimoCosto: 6 }, { productoId: 2, almacenId: 5, ultimoCosto: 6 },
-        { productoId: 3, almacenId: 5, ultimoCosto: 0 }, { productoId: 3, almacenId: 6, ultimoCosto: 99 },
+        vacio(1, { ultimoCosto: 6 }), vacio(2, { ultimoCosto: 6 }), vacio(3), vacio(3, { almacenId: 6, ultimoCosto: 99 }),
       ] },
     );
     expect(compra).toEqual({ 1: [10, 5], 2: [10, 6], 3: [10, 7] });
+  });
+
+  describe('vuelve a mirar existencias y lo que viene en camino', () => {
+    const enCamino = (productoId: number, cantidad: number, orden: any = {}) =>
+      ({ productoId, cantidadOrdenada: cantidad, cantidadRecibida: 0, orden: { almacenDestinoId: 5, estatus: 'PENDIENTE_APROBACION', ...orden } });
+    /** Punto de reorden 10 y máxima 30. */
+    const inv = (productoId: number, existenciaActual: number) => vacio(productoId, { existenciaActual, puntoReorden: 10, existenciaMaxima: 30 });
+    const pide = (productoId: number, cantidadSolicitada: number, extra: any = {}) => renglon(productoId, [liga(10, 5)], { cantidadSolicitada, ...extra });
+    const cantidades = (ordenes: any[]) => Object.fromEntries(ordenes.flatMap((o) => o.detalles.create.map((d: any) => [d.productoId, d.cantidadOrdenada])));
+
+    it('quita lo que ya no hace falta, baja lo que sobra, nunca sube y lo dice', async () => {
+      const { ordenes, decision } = await correr([pide(1, 30), pide(2, 30), pide(3, 30), pide(4, 12)], {
+        inventario: [inv(1, 0), inv(2, 0), inv(3, 11), inv(4, 0)],
+        ordenCompraDetalle: [enCamino(1, 30), enCamino(2, 5)], // la capturaron a mano durante la pausa
+      });
+      expect(cantidades(ordenes)).toEqual({ 2: 25, 4: 12 });
+      expect(decision.explicacion).toMatch(/se quitaron 2 productos.*se bajó la cantidad de 1/);
+    });
+
+    it('si nada queda, cancela la solicitud y termina sin error', async () => {
+      const { ordenes, resultado, db } = await correr([pide(1, 30)], { inventario: [inv(1, 0)], ordenCompraDetalle: [enCamino(1, 30)] });
+      expect(ordenes).toEqual([]);
+      expect(resultado.siguiente).toBeUndefined();
+      expect(resultado.resumen).toMatch(/ya no hace falta/);
+      expect(db.solicitudCompra.filas[0]).toMatchObject({ estatus: 'CANCELADA', motivoRechazo: expect.stringMatching(/^Ya no hace falta/) });
+    });
+
+    it('respeta la cantidad que aprobó una persona, y 0 lo quita', async () => {
+      const { ordenes } = await correr([pide(1, 30, { cantidadAprobada: 12 }), pide(2, 30, { cantidadAprobada: 0 })], { inventario: [inv(1, 0), inv(2, 0)] });
+      expect(cantidades(ordenes)).toEqual({ 1: 12 });
+    });
+
+    it('lo que ajustó se dice también cuando decide la IA', async () => {
+      responderIA({ cambios: [], explicacion: 'Todo bien.' });
+      const { decision } = await correr(
+        [renglon(1, [liga(10, 5), liga(11, 6)], { cantidadSolicitada: 30 }), pide(2, 30)],
+        { inventario: [inv(1, 0), inv(2, 11)] },
+      );
+      expect(decision).toMatchObject({ origen: 'IA', explicacion: expect.stringMatching(/se quitó 1 producto.*Comentario de la IA: Todo bien\./) });
+    });
   });
 
   describe('IA', () => {
@@ -157,7 +202,8 @@ describe('AgenteCompras (ADR-017)', () => {
       expect(ordenes).toEqual([]);
       expect(resultado.siguiente).toBeUndefined();
       expect(resultado.salida).toMatchObject({ ordenIds: [], sinProveedor: [{ productoId: 2 }], sinCosto: [{ productoId: 3 }] });
-      expect(db.solicitudCompra.filas[0].estatus).toBe('CANCELADA');
+      expect(db.solicitudCompra.filas[0]).toMatchObject({ estatus: 'CANCELADA', motivoRechazo: 'No se pudo pedir: 1 sin proveedor, 1 sin costo' });
+      expect(resultado.resumen).toMatch(/no se pudo pedir ningún producto.*1 sin proveedor, 1 sin costo/);
     });
 
     it('crea un borrador por proveedor, con folios seguidos, y los pasa a Finanzas', async () => {
@@ -194,20 +240,43 @@ describe('AgenteCompras (ADR-017)', () => {
       expect(ordenes[0]).toMatchObject({ subtotal: 3.03, iva: 0.48, total: 3.51 });
     });
 
-    it('si la solicitud dejó de estar pendiente, falla sin crear órdenes', async () => {
+    it.each(['RECHAZADA', 'CANCELADA'])('si la solicitud queda %s mientras se decide, termina sin órdenes ni error', async (estatus) => {
       for (const detalles of [[renglon(1, [liga(10, 5)])], [renglon(1, [])]]) {
         const { db, aplicar } = await preparar(detalles);
-        db.solicitudCompra.filas[0].estatus = 'RECHAZADA';
-        await expect(aplicar()).rejects.toThrow('ya no está pendiente');
+        Object.assign(db.solicitudCompra.filas[0], { estatus, motivoRechazo: 'Ya compré' });
+        const resultado = await aplicar();
+        expect(resultado).toMatchObject({ resumen: expect.stringContaining(estatus.toLowerCase()), explicacion: expect.stringContaining('Ya compré') });
+        expect(resultado.siguiente).toBeUndefined();
         expect(db.ordenCompra.create).not.toHaveBeenCalled();
-        expect(db.solicitudCompra.filas[0].estatus).toBe('RECHAZADA');
+        expect(db.solicitudCompra.filas[0].estatus).toBe(estatus);
       }
+    });
+
+    it('si se aprueba mientras se decide, compra igual', async () => {
+      const { db, aplicar } = await preparar([renglon(1, [liga(10, 5)])]);
+      db.solicitudCompra.filas[0].estatus = 'APROBADA';
+      expect((await aplicar()).siguiente).toBeDefined();
+      expect(db.solicitudCompra.filas[0].estatus).toBe('APROBADA');
     });
   });
 
-  it('reunir falla si la solicitud no existe o no está pendiente', async () => {
-    const agente = new AgenteCompras(baseFalsa({ solicitudCompra: [solicitud([], { estatus: 'RECHAZADA' })] }) as any, new CerebroService());
-    await expect(agente.reunir({ solicitudId: 40 }, ctx)).rejects.toThrow('ya no está pendiente');
+  it('acepta una solicitud ya aprobada en Requisiciones', async () => {
+    const { compra } = await correr([renglon(1, [liga(10, 5)])], { solicitudCompra: [solicitud([renglon(1, [liga(10, 5)])], { estatus: 'APROBADA' })] });
+    expect(compra).toEqual({ 1: [10, 5] });
+  });
+
+  it.each(['RECHAZADA', 'CANCELADA'])('con la solicitud %s termina sin error, sin preguntar a la IA', async (estatus) => {
+    ia = responderIA({ cambios: [], explicacion: 'x' });
+    const { resultado, ordenes } = await correr([], { solicitudCompra: [solicitud([renglon(1, [liga(10, 5), liga(11, 6)])], { estatus })] });
+    expect(resultado.resumen).toContain(estatus.toLowerCase());
+    expect(resultado.siguiente).toBeUndefined();
+    expect(ordenes).toEqual([]);
+    expect(ia).not.toHaveBeenCalled();
+  });
+
+  it('reunir falla si la solicitud no existe o es un borrador', async () => {
+    const agente = new AgenteCompras(baseFalsa({ solicitudCompra: [solicitud([], { estatus: 'BORRADOR' })] }) as any, new CerebroService());
+    await expect(agente.reunir({ solicitudId: 40 }, ctx)).rejects.toThrow('no está pendiente');
     await expect(agente.reunir({ solicitudId: 41 }, ctx)).rejects.toThrow('no existe');
   });
 

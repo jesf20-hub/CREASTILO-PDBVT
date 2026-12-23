@@ -133,7 +133,9 @@ export class PurchasesService {
     });
   }
 
-  async cancelOrder(id: number, motivo: string, userId: number, tenantId?: number | null) {
+  async cancelOrder(id: number, motivoRecibido: string, userId: number, tenantId?: number | null) {
+    const motivo = typeof motivoRecibido === 'string' ? motivoRecibido.trim() : '';
+    if (!motivo) throw new BadRequestException('Escribe el motivo de la cancelación');
     const orden = await this.findOrder(id, tenantId);
     if (orden.estatus === 'CANCELADA') throw new BadRequestException('La orden ya está cancelada');
     if (orden.estatus === 'RECIBIDA_TOTAL') throw new BadRequestException('No se puede cancelar una orden totalmente recibida');

@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { esTienda } from '../sync/modo';
 import { proveedorIA } from './cerebro.service';
 import { MotorService, motivoSinReintento } from './motor.service';
+import { USUARIO_COMPRAS } from './tipos';
 
 // La API del mapa de los agentes (ADR-017). Un usuario con tenant sólo ve y mueve lo de sus
 // sucursales: tareas y bitácora se filtran por la sucursal de su flujo.
@@ -17,14 +18,14 @@ type Alcance = number[] | null;
 
 interface Regla { entero: boolean; min: number; max?: number }
 const REGLAS: Record<string, Record<string, Regla>> = {
-  ALMACEN: { diasEspera: { entero: true, min: 0 }, maximoProductos: { entero: true, min: 1, max: 50 } },
-  FINANZAS: { reservaMinima: { entero: false, min: 0 }, diasVencimiento: { entero: true, min: 0 } },
+  ALMACEN: { diasEspera: { entero: true, min: 0, max: 365 }, maximoProductos: { entero: true, min: 1, max: 50 } },
+  FINANZAS: { reservaMinima: { entero: false, min: 0 }, diasVencimiento: { entero: true, min: 0, max: 365 } },
 };
 
 /** De las órdenes del agente, las que esperan a que una persona autorice. */
 const porAutorizarDe = (alcance: Alcance): Prisma.OrdenCompraWhereInput => ({
   estatus: 'PENDIENTE_APROBACION',
-  creadoPorUsr: { username: 'agente-compras' },
+  creadoPorUsr: { username: USUARIO_COMPRAS },
   ...(alcance ? { sucursalId: { in: alcance } } : {}),
 });
 
@@ -58,10 +59,17 @@ export class AgentesService {
 
     const alcance = await this.tenantScope.getSucursalIdsForTenant(tenantId);
     const where = { departamento: clave, ...delAlcance(alcance) };
-    const [tareas, bitacora] = await Promise.all([
+    const [ultimas, bitacora] = await Promise.all([
       this.prisma.agenteTarea.findMany({ where, orderBy: { id: 'desc' }, take: ULTIMAS, include: { flujo: true } }),
       this.prisma.agenteBitacora.findMany({ where, orderBy: { id: 'desc' }, take: ULTIMAS, include: { flujo: true } }),
     ]);
+    // Las de Finanzas por reintentar salen aunque sean más viejas que las últimas 50
+    const vistas = ultimas.map((t) => t.id);
+    const faltan = clave === 'FINANZAS' ? (await this.finanzasConBorradores(alcance)).filter((id) => !vistas.includes(id)) : [];
+    const viejas = faltan.length
+      ? await this.prisma.agenteTarea.findMany({ where: { id: { in: faltan } }, orderBy: { id: 'desc' }, include: { flujo: true } })
+      : [];
+    const tareas = [...ultimas, ...viejas];
     const nombres = await this.nombresDeAlmacen([...tareas, ...bitacora].map((x) => x.flujo.almacenId));
     const reintentables = await this.reintentables(tareas);
 
@@ -107,16 +115,16 @@ export class AgentesService {
 
     const flujos = await this.prisma.agenteFlujo.findMany({
       where: { solicitudId: { in: ordenes.map((o) => o.solicitudId).filter((id) => id != null) } },
-      include: { tareas: { where: { departamento: { in: ['COMPRAS', 'FINANZAS'] } }, select: { departamento: true, salida: true } } },
+      include: { tareas: { where: { departamento: { in: ['COMPRAS', 'FINANZAS'] } }, select: { departamento: true, salida: true, terminadaAt: true } } },
     });
-    const salidas = new Map(flujos.map((f) => [
+    const porSolicitud = new Map(flujos.map((f) => [
       f.solicitudId,
-      Object.fromEntries(f.tareas.map((t) => [t.departamento, (t.salida ?? {}) as any])),
+      Object.fromEntries(f.tareas.map((t) => [t.departamento, { terminadaAt: t.terminadaAt, salida: (t.salida ?? {}) as any }])),
     ]));
 
     return ordenes.map((o) => {
-      const salida = salidas.get(o.solicitudId);
-      const d = salida?.FINANZAS?.dictamenes?.find((x: any) => x.ordenId === o.id);
+      const { COMPRAS: compras, FINANZAS: finanzas } = porSolicitud.get(o.solicitudId) ?? {};
+      const d = finanzas?.salida.dictamenes?.find((x: any) => x.ordenId === o.id);
       return {
         ordenId: o.id,
         folio: o.folio,
@@ -127,14 +135,16 @@ export class AgentesService {
         explicacion: d?.explicacion ?? null,
         disponible: d?.disponible ?? null,
         queda: d?.queda ?? null,
+        // El dinero pudo cambiar desde entonces
+        revisadaAt: d ? finanzas.terminadaAt : null,
         renglones: o.detalles.map((r) => ({
           descripcion: r.producto.descripcionCorta,
           cantidad: Number(r.cantidadOrdenada),
           costoUnitario: Number(r.costoUnitario),
           total: Number(r.total),
         })),
-        sinProveedor: salida?.COMPRAS?.sinProveedor ?? [],
-        sinCosto: salida?.COMPRAS?.sinCosto ?? [],
+        sinProveedor: compras?.salida.sinProveedor ?? [],
+        sinCosto: compras?.salida.sinCosto ?? [],
       };
     });
   }
@@ -195,12 +205,17 @@ export class AgentesService {
   }
 
   private async nodos(alcance: Alcance, porAutorizar: number) {
-    // El error de un flujo que ya tuvo otro después no se queda en rojo para siempre
-    const ultimos = await this.prisma.agenteFlujo.groupBy({
-      by: ['almacenId'],
-      where: alcance ? { sucursalId: { in: alcance } } : {},
-      _max: { id: true },
-    });
+    // El error de un flujo que ya tuvo otro después, o de un almacén que ya no participa, no se
+    // queda en rojo para siempre. El de Finanzas sí, mientras sus órdenes sigan en borrador:
+    // ningún otro flujo las va a mandar a autorizar.
+    const [ultimos, conBorradores] = await Promise.all([
+      this.prisma.agenteFlujo.groupBy({
+        by: ['almacenId'],
+        where: { almacenId: { in: await this.motor.almacenesParticipantes() }, ...(alcance ? { sucursalId: { in: alcance } } : {}) },
+        _max: { id: true },
+      }),
+      this.finanzasConBorradores(alcance),
+    ]);
     const [departamentos, tareas] = await Promise.all([
       this.prisma.agenteDepartamento.findMany(),
       this.prisma.agenteTarea.findMany({
@@ -208,6 +223,7 @@ export class AgentesService {
           OR: [
             { estatus: { in: ['PENDIENTE', 'EN_PROCESO'] } },
             { estatus: 'ERROR', flujoId: { in: ultimos.map((u) => u._max.id) } },
+            { estatus: 'ERROR', id: { in: conBorradores } },
           ],
           ...delAlcance(alcance),
         },
@@ -238,6 +254,21 @@ export class AgentesService {
           : null,
       };
     }));
+  }
+
+  /** Tareas de Finanzas en ERROR, de cualquier flujo, con alguna orden todavía en borrador. */
+  private async finanzasConBorradores(alcance: Alcance): Promise<number[]> {
+    const enError = await this.prisma.agenteTarea.findMany({
+      where: { departamento: 'FINANZAS', estatus: 'ERROR', ...delAlcance(alcance) },
+      select: { id: true, entrada: true },
+    });
+    const ordenesDe = (t: { entrada: Prisma.JsonValue }) => ((t.entrada as { ordenIds?: number[] })?.ordenIds ?? []);
+    const borradores = await this.prisma.ordenCompra.findMany({
+      where: { id: { in: enError.flatMap(ordenesDe) }, estatus: 'BORRADOR' },
+      select: { id: true },
+    });
+    const vivas = new Set(borradores.map((o) => o.id));
+    return enError.filter((t) => ordenesDe(t).some((id) => vivas.has(id))).map((t) => t.id);
   }
 
   /** Los almacenes que se pueden revisar, para el selector de la pantalla. */

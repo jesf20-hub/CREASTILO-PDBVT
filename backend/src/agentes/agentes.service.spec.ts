@@ -115,6 +115,43 @@ describe('AgentesService (ADR-017)', () => {
       expect(await deNodo(service, 'FINANZAS')).toMatchObject({ errores: 1 });
     });
 
+    it('los errores de un almacén que ya no participa no cuentan', async () => {
+      const { service } = montar({ almacen: [almacen(1, 1, { activo: false }), almacen(2, 2)] });
+      expect(await deNodo(service, 'ALMACEN')).toMatchObject({ errores: 1 });
+    });
+
+    describe('errores de Finanzas de flujos anteriores', () => {
+      const viejo = flujo(1, 1, 1);
+      const nuevo = flujo(3, 1, 1, { estatus: 'SIN_NOVEDAD' });
+      const conOrden = (estatus: string, extra: any = {}) => montar({
+        agenteFlujo: [viejo, nuevo],
+        agenteTarea: [tarea(1, viejo, 'FINANZAS', 'ERROR', { entrada: { ordenIds: [8, 9] } })],
+        ordenCompra: [orden(8, 1, { estatus: 'CANCELADA' }), orden(9, 1, { estatus })],
+        ...extra,
+      });
+
+      it('cuentan mientras alguna de sus órdenes siga en borrador', async () => {
+        expect(await deNodo(conOrden('BORRADOR').service, 'FINANZAS')).toMatchObject({ errores: 1 });
+        expect(await deNodo(conOrden('PENDIENTE_APROBACION').service, 'FINANZAS')).toMatchObject({ errores: 0 });
+      });
+
+      it('también si el almacén ya no participa, y respetan el tenant', async () => {
+        const { service } = conOrden('BORRADOR', { almacen: [almacen(1, 1, { activo: false })], tenantSucursal: [{ tenantId: 7, sucursalId: 2 }] });
+        expect(await deNodo(service, 'FINANZAS')).toMatchObject({ errores: 1 });
+        expect(await deNodo(service, 'FINANZAS', 7)).toMatchObject({ errores: 0 });
+      });
+
+      it('el detalle la trae para reintentar aunque haya más de 50 tareas después', async () => {
+        const otras = Array.from({ length: 60 }, (_, i) => tarea(i + 10, nuevo, 'FINANZAS', 'TERMINADA'));
+        const { service } = conOrden('BORRADOR', {
+          agenteTarea: [tarea(1, viejo, 'FINANZAS', 'ERROR', { entrada: { ordenIds: [9] } }), ...otras],
+        });
+        const { tareas } = await service.detalle('FINANZAS', null);
+        expect(tareas).toHaveLength(51);
+        expect(tareas[50]).toMatchObject({ id: 1, puedeReintentar: true });
+      });
+    });
+
     it('en modo TIENDA no está disponible y no falla', async () => {
       const { service } = montar();
       process.env.ERP_MODO = 'TIENDA';
@@ -186,7 +223,7 @@ describe('AgentesService (ADR-017)', () => {
       solicitudId: 101,
       tareas: [
         { departamento: 'COMPRAS', salida: { ordenIds: [1], sinProveedor: [{ productoId: 9, descripcion: 'Sal' }], sinCosto: [] } },
-        { departamento: 'FINANZAS', salida: { dictamenes: [dictamen] } },
+        { departamento: 'FINANZAS', salida: { dictamenes: [dictamen] }, terminadaAt: new Date(5000) },
       ],
     });
 
@@ -202,7 +239,7 @@ describe('AgentesService (ADR-017)', () => {
       });
       expect(await service.porAutorizar(null)).toEqual([{
         ordenId: 1, folio: 'OC-1', proveedor: 'La Central', almacen: 'Bodega 1', total: 116,
-        dictamen: 'FAVORABLE', explicacion: 'Alcanza', disponible: 500, queda: 384,
+        dictamen: 'FAVORABLE', explicacion: 'Alcanza', disponible: 500, queda: 384, revisadaAt: new Date(5000),
         renglones: [{ descripcion: 'Arroz', cantidad: 10, costoUnitario: 10, total: 116 }],
         sinProveedor: [{ productoId: 9, descripcion: 'Sal' }], sinCosto: [],
       }]);
@@ -213,7 +250,7 @@ describe('AgentesService (ADR-017)', () => {
     it('sin dictamen la orden se muestra igual', async () => {
       const { service } = montar({ agenteFlujo: [], ordenCompra: [orden(1, 1)] });
       expect(await service.porAutorizar(null)).toEqual([
-        expect.objectContaining({ ordenId: 1, dictamen: null, explicacion: null, disponible: null, queda: null, sinProveedor: [], sinCosto: [] }),
+        expect.objectContaining({ ordenId: 1, dictamen: null, explicacion: null, disponible: null, queda: null, revisadaAt: null, sinProveedor: [], sinCosto: [] }),
       ]);
     });
 
@@ -237,9 +274,9 @@ describe('AgentesService (ADR-017)', () => {
 
     it('dentro de su alcance pasan al motor', async () => {
       const { service, motor } = montar();
-      const iniciar = jest.spyOn(motor, 'iniciar').mockResolvedValue({ flujoId: 9, nuevo: true });
+      const iniciar = jest.spyOn(motor, 'iniciar').mockResolvedValue({ flujoId: 9, nuevo: true, departamento: 'ALMACEN' });
       const reintentar = jest.spyOn(motor, 'reintentar').mockResolvedValue();
-      expect(await service.revisar(1, 3, 7)).toEqual({ flujoId: 9, nuevo: true });
+      expect(await service.revisar(1, 3, 7)).toEqual({ flujoId: 9, nuevo: true, departamento: 'ALMACEN' });
       expect(iniciar).toHaveBeenCalledWith({ almacenId: 1, iniciadoPorId: 3 });
       expect(await service.reintentar(1, 7)).toEqual({ ok: true });
       expect(reintentar).toHaveBeenCalledWith(1);
@@ -291,7 +328,8 @@ describe('AgentesService (ADR-017)', () => {
 
     it.each([
       ['ALMACEN', { diasEspera: 0, maximoProductos: 50 }],
-      ['FINANZAS', { reservaMinima: 1500.5, diasVencimiento: 30 }],
+      ['ALMACEN', { diasEspera: 365 }],
+      ['FINANZAS', { reservaMinima: 1500.5, diasVencimiento: 365 }],
       ['COMPRAS', {}],
     ])('%s acepta %j', async (clave, parametros) => {
       await expect(montar().service.parametros(clave, parametros, null)).resolves.toMatchObject({ parametros });
@@ -302,6 +340,8 @@ describe('AgentesService (ADR-017)', () => {
       ['ALMACEN', { constructor: 1 }],
       ['ALMACEN', { diasEspera: -1 }],
       ['ALMACEN', { diasEspera: 1.5 }],
+      ['ALMACEN', { diasEspera: 366 }],
+      ['FINANZAS', { diasVencimiento: 366 }],
       ['ALMACEN', { diasEspera: '3' }],
       ['ALMACEN', { diasEspera: null }],
       ['ALMACEN', { maximoProductos: 0 }],

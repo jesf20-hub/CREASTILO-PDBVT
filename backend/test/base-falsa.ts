@@ -20,6 +20,7 @@ function cumple(fila: any, where: any = {}): boolean {
         case 'lt': return v < valor(x);
         case 'lte': return v <= valor(x);
         case 'startsWith': return String(v).startsWith(x);
+        case 'none': return !(v ?? []).some((hija: any) => cumple(hija, x));
         default: return cumple(fila?.[campo], { [op]: x });
       }
     });
@@ -68,6 +69,11 @@ function tabla(filas: any[], porOmision: any = {}) {
       halladas.forEach((f) => escribir(f, data));
       return { count: halladas.length };
     }),
+    update: jest.fn(async ({ where, data }: any) => {
+      const [fila] = await buscar({ where });
+      escribir(fila, data);
+      return { ...fila };
+    }),
     aggregate: jest.fn(async ({ where, _sum }: any) => ({ _sum: sumar(await buscar({ where }), _sum) })),
     groupBy: jest.fn(async ({ by, where, _sum, _max }: any) => {
       const grupos = new Map<string, any[]>();
@@ -85,7 +91,7 @@ function tabla(filas: any[], porOmision: any = {}) {
 }
 
 const TABLAS = [
-  'inventario', 'solicitudCompra', 'ordenCompra', 'ordenCompraDetalle', 'cuentaBancaria', 'movimientoBancario', 'cuentaPagar',
+  'inventario', 'solicitudCompra', 'solicitudCompraDetalle', 'ordenCompra', 'ordenCompraDetalle', 'cuentaBancaria', 'movimientoBancario', 'cuentaPagar',
   'almacen', 'sucursalSync', 'agenteDepartamento', 'agenteConexion', 'agenteFlujo', 'agenteTarea', 'agenteBitacora',
   'tenantSucursal',
 ] as const;
@@ -93,6 +99,9 @@ const POR_OMISION: Partial<Record<(typeof TABLAS)[number], any>> = {
   agenteFlujo: { estatus: 'EN_CURSO' },
   agenteTarea: { estatus: 'PENDIENTE', intentos: 0 },
 };
+
+/** Conserva los `get` de una fila, que apuntan a otra tabla. */
+const copia = (f: any) => Object.defineProperties({}, Object.getOwnPropertyDescriptors(f));
 
 export type BaseFalsa = Record<(typeof TABLAS)[number], ReturnType<typeof tabla>> & {
   $executeRaw: jest.Mock;
@@ -104,7 +113,7 @@ export function baseFalsa(datos: Partial<Record<(typeof TABLAS)[number], any[]>>
   const db: any = { ...tablas, $executeRaw: jest.fn().mockResolvedValue(1) };
   // Si la transacción falla, todas las tablas regresan a como estaban
   db.$transaction = jest.fn(async (hacer: (tx: any) => Promise<unknown>) => {
-    const antes = TABLAS.map((t) => db[t].filas.map((f: any) => ({ ...f })));
+    const antes = TABLAS.map((t) => db[t].filas.map(copia));
     try {
       return await hacer(db);
     } catch (e) {

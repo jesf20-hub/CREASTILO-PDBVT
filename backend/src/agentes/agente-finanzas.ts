@@ -79,7 +79,7 @@ export class AgenteFinanzas implements Agente<{ ordenIds: number[] }, HechosFina
         },
         _sum: { saldoPendiente: true },
       }),
-      // Lo ya recibido no se cuenta aquí: está en cuentas por pagar
+      // Lo ya recibido no se cuenta aquí: pasa a cuentas por pagar cuando se captura su factura
       this.prisma.ordenCompraDetalle.findMany({
         where: { orden: { sucursalId: ctx.sucursalId, estatus: { in: ['APROBADA', 'RECIBIDA_PARCIAL'] } } },
         select: { cantidadOrdenada: true, cantidadRecibida: true, costoUnitario: true, iva: true },
@@ -133,9 +133,11 @@ export class AgenteFinanzas implements Agente<{ ordenIds: number[] }, HechosFina
       validar: (x) => validar(x, revisadas),
     });
     if (!ia) return reglas;
+    // Con nombre, para que no se confunda con una cifra calculada
+    const comentario = `Comentario de la IA: ${ia.explicacion}`;
     return {
-      datos: { endurecidas: ia.datos, comentario: ia.explicacion },
-      explicacion: `${explicacion} ${ia.explicacion}`,
+      datos: { endurecidas: ia.datos, comentario },
+      explicacion: `${explicacion} ${comentario}`,
       origen: 'IA',
     };
   }

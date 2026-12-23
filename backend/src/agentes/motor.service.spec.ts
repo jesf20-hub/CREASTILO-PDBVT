@@ -70,7 +70,7 @@ describe('MotorService (ADR-017)', () => {
   describe('iniciar', () => {
     it('crea el flujo y la tarea de Almacén, con el candado del almacén antes de leer', async () => {
       const { db, motor } = montar();
-      expect(await motor.iniciar({ almacenId: 5, iniciadoPorId: 3 })).toEqual({ flujoId: 1, nuevo: true });
+      expect(await motor.iniciar({ almacenId: 5, iniciadoPorId: 3 })).toEqual({ flujoId: 1, nuevo: true, departamento: 'ALMACEN' });
       expect(db.agenteFlujo.filas).toEqual([expect.objectContaining({ sucursalId: 2, almacenId: 5, iniciadoPorId: 3, estatus: 'EN_CURSO' })]);
       expect(db.agenteTarea.filas).toEqual([expect.objectContaining({ flujoId: 1, departamento: 'ALMACEN', entrada: {}, estatus: 'PENDIENTE' })]);
       const [sql, ...valores] = db.$executeRaw.mock.calls[0];
@@ -82,15 +82,23 @@ describe('MotorService (ADR-017)', () => {
     it('dos veces con el flujo en curso devuelve el mismo', async () => {
       const { db, motor } = montar();
       await motor.iniciar({ almacenId: 5, iniciadoPorId: 3 });
-      expect(await motor.iniciar({ almacenId: 5, iniciadoPorId: 4 })).toEqual({ flujoId: 1, nuevo: false });
+      expect(await motor.iniciar({ almacenId: 5, iniciadoPorId: 4 })).toEqual({ flujoId: 1, nuevo: false, departamento: 'ALMACEN' });
       expect(db.agenteTarea.filas).toHaveLength(1);
+    });
+
+    it('dice en qué departamento va el flujo en curso', async () => {
+      const { motor, db } = montar();
+      db.agenteDepartamento.filas[1].activo = false;
+      await motor.iniciar({ almacenId: 5, iniciadoPorId: 3 });
+      await motor.procesarPendientes();
+      expect(await motor.iniciar({ almacenId: 5, iniciadoPorId: 4 })).toEqual({ flujoId: 1, nuevo: false, departamento: 'COMPRAS' });
     });
 
     it('un flujo terminado o de otro almacén no estorba', async () => {
       const { motor } = montar({
         agenteFlujo: [{ id: 1, almacenId: 5, estatus: 'ESPERANDO_AUTORIZACION' }, { id: 2, almacenId: 6, estatus: 'EN_CURSO' }],
       });
-      expect(await motor.iniciar({ almacenId: 5, iniciadoPorId: null })).toEqual({ flujoId: 3, nuevo: true });
+      expect(await motor.iniciar({ almacenId: 5, iniciadoPorId: null })).toMatchObject({ flujoId: 3, nuevo: true });
     });
 
     it('con Almacén en pausa, la tarea espera en la cola', async () => {
@@ -126,7 +134,7 @@ describe('MotorService (ADR-017)', () => {
       it('se cancelan al empezar otro, si no tienen órdenes vivas', async () => {
         const { db, motor } = montar({
           agenteFlujo: [flujo(1, 71), flujo(2, 72)],
-          solicitudCompra: [solicitud(71), solicitud(72)],
+          solicitudCompra: [solicitud(71), solicitud(72, 'APROBADA')],
           ordenCompra: [{ id: 1, solicitudId: 72, estatus: 'CANCELADA' }],
         });
         await motor.iniciar({ almacenId: 5, iniciadoPorId: 3 });
@@ -134,14 +142,14 @@ describe('MotorService (ADR-017)', () => {
         expect(db.solicitudCompra.filas[0].motivoRechazo).toMatch(/revisión nueva/);
       });
 
-      it('no se tocan con una orden viva, ya atendidas, capturadas a mano, de otro flujo o de otro almacén', async () => {
+      it('no se tocan con una orden viva, ya rechazadas, capturadas a mano, de otro flujo o de otro almacén', async () => {
         const { db, motor } = montar({
           agenteFlujo: [flujo(1, 71), flujo(2, 72), flujo(3, 74, 'ESPERANDO_AUTORIZACION'), flujo(4, 75, 'ERROR', 6)],
-          solicitudCompra: [solicitud(71), solicitud(72, 'APROBADA'), solicitud(73), solicitud(74), solicitud(75)],
+          solicitudCompra: [solicitud(71), solicitud(72, 'RECHAZADA'), solicitud(73), solicitud(74), solicitud(75)],
           ordenCompra: [{ id: 1, solicitudId: 71, estatus: 'BORRADOR' }, { id: 2, solicitudId: 71, estatus: 'CANCELADA' }],
         });
         expect((await motor.iniciar({ almacenId: 5, iniciadoPorId: 3 })).nuevo).toBe(true);
-        expect(estados(db)).toEqual(['PENDIENTE_APROBACION', 'APROBADA', 'PENDIENTE_APROBACION', 'PENDIENTE_APROBACION', 'PENDIENTE_APROBACION']);
+        expect(estados(db)).toEqual(['PENDIENTE_APROBACION', 'RECHAZADA', 'PENDIENTE_APROBACION', 'PENDIENTE_APROBACION', 'PENDIENTE_APROBACION']);
       });
 
       it('no se tocan si no se crea un flujo nuevo', async () => {
@@ -398,6 +406,34 @@ describe('MotorService (ADR-017)', () => {
       expect(await motor.procesarPendientes()).toBe(0);
       expect(await primera).toBe(3);
       expect(almacenista.reunir).toHaveBeenCalledTimes(1);
+    });
+
+    it('el intervalo registra una falla de la base una sola vez, hasta que se recupera', async () => {
+      const { db, motor, almacenista } = conTarea();
+      const leer = db.agenteTarea.findMany.getMockImplementation();
+      db.agenteTarea.findMany.mockRejectedValue(new Error('no existe la tabla agentes_tareas'));
+      for (let i = 0; i < 4; i++) await motor.revisarCola();
+      expect(errores).toHaveBeenCalledTimes(1);
+      expect(errores.mock.calls[0][0]).toContain('no existe la tabla');
+
+      const avisos = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+      db.agenteTarea.findMany.mockImplementation(leer);
+      await motor.revisarCola();
+      await motor.revisarCola();
+      expect(almacenista.reunir).toHaveBeenCalledTimes(1);
+      expect(avisos).toHaveBeenCalledTimes(1);
+
+      db.agenteTarea.findMany.mockRejectedValue(new Error('se cayó otra vez'));
+      await motor.revisarCola();
+      expect(errores).toHaveBeenCalledTimes(2);
+    });
+
+    it('una vuelta que se encima con otra que está fallando no cuenta como recuperada', async () => {
+      const { db, motor } = conTarea();
+      db.agenteTarea.findMany.mockRejectedValue(new Error('sin base'));
+      await Promise.all([motor.revisarCola(), motor.revisarCola()]);
+      await Promise.all([motor.revisarCola(), motor.revisarCola()]);
+      expect(errores).toHaveBeenCalledTimes(1);
     });
 
     it('no hace nada en modo TIENDA', async () => {

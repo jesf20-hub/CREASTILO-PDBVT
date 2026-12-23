@@ -83,6 +83,29 @@ describe('AgenteAlmacen (ADR-017)', () => {
       expect(Object.keys(pedidos)).toEqual(['2', '3', '4']);
     });
 
+    it('espera igual tras rechazar su solicitud en Requisiciones, pero no por las que canceló el motor', async () => {
+      const pedido = (productoId: number, extra: any = {}) => ({
+        productoId,
+        solicitud: {
+          almacenDestinoId: 5, estatus: 'RECHAZADA', updatedAt: haceDias(3), solicitante: { username: 'agente-almacen' }, ordenesCompra: [], ...extra,
+        },
+      });
+      const { hechos, pedidos } = await correr({
+        inventario: [1, 2, 3, 4, 5, 6].map((id) => inv(id, 0)),
+        solicitudCompraDetalle: [
+          pedido(1),
+          pedido(2, { updatedAt: haceDias(8) }),
+          pedido(3, { estatus: 'CANCELADA' }),
+          pedido(4, { solicitante: { username: 'maria' } }),
+          pedido(5, { almacenDestinoId: 6 }),
+          // Tuvo órdenes: la espera de cada producto la dan ellas, y éste pudo no tener proveedor
+          pedido(6, { ordenesCompra: [{ id: 1 }] }),
+        ],
+      });
+      expect(Object.keys(pedidos)).toEqual(['2', '3', '4', '5', '6']);
+      expect(hechos.enEspera).toBe(1);
+    });
+
     it('con 60 candidatos toma los 50 de menor cobertura, contando comprometido y en camino', async () => {
       // La cobertura sube con el id, salvo el 60: comprometido lo deja como el peor
       const inventario = Array.from({ length: 60 }, (_, i) => inv(i + 1, i + 1, { puntoReorden: 100, existenciaMaxima: 200 }));
@@ -183,6 +206,21 @@ describe('AgenteAlmacen (ADR-017)', () => {
         solicitudCompra: [{ id: 1, folio: `${prefijo}9999` }, { id: 2, folio: `${prefijo}10000` }, { id: 3, folio: `${prefijo}ABC` }],
       });
       expect(resultado.salida.folio).toBe(`${prefijo}10001`);
+    });
+
+    it('sin nada nuevo que pedir dice cuántos vienen en camino y cuántos esperan', async () => {
+      const cancelada = { updatedAt: haceDias(1), creadoPorUsr: { username: 'agente-compras' } };
+      const { resultado, decision } = await correr({
+        inventario: [inv(1, 0), inv(2, 0), inv(3, 0), inv(4, 20)],
+        // El 4 viene en camino, pero de todos modos no hacía falta
+        ordenCompraDetalle: [enOrden(1, 'APROBADA', 30), enOrden(2, 'BORRADOR', 30), enOrden(3, 'CANCELADA', 5, 0, cancelada), enOrden(4, 'APROBADA', 5)],
+      });
+      for (const texto of [resultado.resumen, decision.explicacion]) {
+        expect(texto).toContain('2 productos ya vienen en camino');
+        expect(texto).toContain('1 producto en espera');
+      }
+      expect(resultado.resumen).not.toContain('No hay nada que resurtir');
+      expect((await correr({ inventario: [inv(4, 20)] })).resultado.resumen).toBe('No hay nada que resurtir');
     });
 
     it('sin candidatos no crea nada ni pasa tarea', async () => {
