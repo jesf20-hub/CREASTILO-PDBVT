@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Interval, SchedulerRegistry } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
-import { CronJob } from 'cron';
+import { CronJob } from 'cron'; // Llega con @nestjs/schedule; a propósito no está en package.json
 import { PrismaService } from '../prisma/prisma.service';
 import { esTienda } from '../sync/modo';
 import { AgenteAlmacen } from './agente-almacen';
@@ -59,7 +59,7 @@ export class MotorService implements OnModuleInit {
 
   /** Inicia el resurtido de un almacén, o devuelve el que ya tiene en curso. */
   async iniciar(p: { almacenId: number; iniciadoPorId: number | null }): Promise<{ flujoId: number; nuevo: boolean }> {
-    if (esTienda()) throw new BadRequestException('Los agentes sólo corren en el servidor principal');
+    exigirPrincipal();
     return this.prisma.$transaction(async (tx) => {
       await apartarAlmacen(tx, p.almacenId);
       const almacen = await exigirAlmacen(tx, p.almacenId);
@@ -70,6 +70,7 @@ export class MotorService implements OnModuleInit {
         data: { sucursalId: almacen.sucursalId, almacenId: almacen.id, iniciadoPorId: p.iniciadoPorId },
       });
       await tx.agenteTarea.create({ data: { flujoId: flujo.id, departamento: 'ALMACEN', entrada: {} } });
+      await cancelarAbandonadas(tx, p.almacenId);
       return { flujoId: flujo.id, nuevo: true };
     });
   }
@@ -106,6 +107,7 @@ export class MotorService implements OnModuleInit {
 
   /** Regresa a la cola una tarea en ERROR, con sus intentos completos. */
   async reintentar(tareaId: number): Promise<void> {
+    exigirPrincipal();
     const tarea = await this.prisma.agenteTarea.findUnique({ where: { id: tareaId } });
     if (!tarea) throw new NotFoundException('Tarea no encontrada');
     const { almacenId } = await this.prisma.agenteFlujo.findUnique({ where: { id: tarea.flujoId } });
@@ -119,6 +121,14 @@ export class MotorService implements OnModuleInit {
       if (!count) throw new BadRequestException('Sólo se puede reintentar una tarea en ERROR');
       if (await flujoEnCurso(tx, almacenId)) {
         throw new BadRequestException('El almacén ya tiene otro flujo en curso; espera a que termine');
+      }
+      // El flujo posterior ya volvió a pedir lo mismo: repetir éste duplicaría las órdenes. Con
+      // Finanzas no pasa, porque sus órdenes en borrador ya contaban como en camino.
+      if (tarea.departamento !== 'FINANZAS') {
+        const posterior = await tx.agenteFlujo.findFirst({ where: { almacenId, id: { gt: tarea.flujoId } } });
+        if (posterior) {
+          throw new BadRequestException('El almacén ya tuvo una revisión más reciente; usa "Revisar ahora" en vez de reintentar ésta');
+        }
       }
       await tx.agenteFlujo.updateMany({ where: { id: tarea.flujoId }, data: { estatus: 'EN_CURSO' } });
     });
@@ -244,7 +254,7 @@ export class MotorService implements OnModuleInit {
         data: {
           flujoId: t.flujoId,
           departamento: t.departamento,
-          accion: recortar(resultado.resumen, 40),
+          accion: recortar(resultado.resumen, 255),
           explicacion: decision.explicacion,
           origen: decision.origen,
           datos: salida,
@@ -296,6 +306,10 @@ export class MotorService implements OnModuleInit {
 
 const siguePropia = (t: { id: number; tomadaAt: Date }) => ({ id: t.id, estatus: 'EN_PROCESO', tomadaAt: t.tomadaAt });
 
+function exigirPrincipal() {
+  if (esTienda()) throw new BadRequestException('Los agentes sólo corren en el servidor principal');
+}
+
 /** Dos clics a la vez en el mismo almacén pasan de uno en uno. */
 async function apartarAlmacen(tx: Prisma.TransactionClient, almacenId: number) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(7017, ${almacenId}::int)`;
@@ -303,6 +317,28 @@ async function apartarAlmacen(tx: Prisma.TransactionClient, almacenId: number) {
 
 const flujoEnCurso = (tx: Prisma.TransactionClient, almacenId: number) =>
   tx.agenteFlujo.findFirst({ where: { almacenId, estatus: 'EN_CURSO' } });
+
+/**
+ * Cancela las solicitudes que dejaron a medias los flujos en ERROR: el nuevo vuelve a pedir lo
+ * que falte. Sólo las de los agentes (las enlaza el flujo) y sin órdenes vivas.
+ */
+async function cancelarAbandonadas(tx: Prisma.TransactionClient, almacenId: number) {
+  const flujos = await tx.agenteFlujo.findMany({
+    where: { almacenId, estatus: 'ERROR', solicitudId: { not: null } },
+    select: { solicitudId: true },
+  });
+  if (!flujos.length) return;
+  const ids = flujos.map((f) => f.solicitudId);
+  const vivas = await tx.ordenCompra.findMany({
+    where: { solicitudId: { in: ids }, estatus: { not: 'CANCELADA' } },
+    select: { solicitudId: true },
+  });
+  const conOrden = new Set(vivas.map((o) => o.solicitudId));
+  await tx.solicitudCompra.updateMany({
+    where: { id: { in: ids.filter((id) => !conOrden.has(id)) }, estatus: 'PENDIENTE_APROBACION' },
+    data: { estatus: 'CANCELADA', motivoRechazo: 'La reemplazó una revisión nueva del almacén: la anterior terminó en error' },
+  });
+}
 
 /** El almacén, si cumple lo mismo que pide `almacenesParticipantes`. */
 async function exigirAlmacen(tx: Prisma.TransactionClient, id: number) {
@@ -330,6 +366,6 @@ function mensajeCorto(e: any): string {
     return `Error de la base de datos${e.code ? ` (${e.code})` : ''}; el detalle está en el registro del servidor`;
   }
   const mensaje = String(e?.message || e);
-  if (/:\/\/|\b(SELECT|INSERT|UPDATE|DELETE)\b/.test(mensaje)) return 'Error interno; el detalle está en el registro del servidor';
+  if (/:\/\/|\b(select|insert|update|delete)\b|\b(host|user|password|pwd)\s*=/i.test(mensaje)) return 'Error interno; el detalle está en el registro del servidor';
   return recortar(mensaje, 500);
 }

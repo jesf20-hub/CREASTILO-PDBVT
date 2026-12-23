@@ -118,6 +118,39 @@ describe('MotorService (ADR-017)', () => {
       expect(db.agenteFlujo.filas).toEqual([]);
     });
 
+    describe('las solicitudes que dejó un flujo en ERROR', () => {
+      const flujo = (id: number, solicitudId: number, estatus = 'ERROR', almacenId = 5) => ({ id, sucursalId: 2, almacenId, estatus, solicitudId });
+      const solicitud = (id: number, estatus = 'PENDIENTE_APROBACION') => ({ id, estatus, motivoRechazo: null });
+      const estados = (db: any) => db.solicitudCompra.filas.map((x: any) => x.estatus);
+
+      it('se cancelan al empezar otro, si no tienen órdenes vivas', async () => {
+        const { db, motor } = montar({
+          agenteFlujo: [flujo(1, 71), flujo(2, 72)],
+          solicitudCompra: [solicitud(71), solicitud(72)],
+          ordenCompra: [{ id: 1, solicitudId: 72, estatus: 'CANCELADA' }],
+        });
+        await motor.iniciar({ almacenId: 5, iniciadoPorId: 3 });
+        expect(estados(db)).toEqual(['CANCELADA', 'CANCELADA']);
+        expect(db.solicitudCompra.filas[0].motivoRechazo).toMatch(/revisión nueva/);
+      });
+
+      it('no se tocan con una orden viva, ya atendidas, capturadas a mano, de otro flujo o de otro almacén', async () => {
+        const { db, motor } = montar({
+          agenteFlujo: [flujo(1, 71), flujo(2, 72), flujo(3, 74, 'ESPERANDO_AUTORIZACION'), flujo(4, 75, 'ERROR', 6)],
+          solicitudCompra: [solicitud(71), solicitud(72, 'APROBADA'), solicitud(73), solicitud(74), solicitud(75)],
+          ordenCompra: [{ id: 1, solicitudId: 71, estatus: 'BORRADOR' }, { id: 2, solicitudId: 71, estatus: 'CANCELADA' }],
+        });
+        expect((await motor.iniciar({ almacenId: 5, iniciadoPorId: 3 })).nuevo).toBe(true);
+        expect(estados(db)).toEqual(['PENDIENTE_APROBACION', 'APROBADA', 'PENDIENTE_APROBACION', 'PENDIENTE_APROBACION', 'PENDIENTE_APROBACION']);
+      });
+
+      it('no se tocan si no se crea un flujo nuevo', async () => {
+        const { db, motor } = montar({ agenteFlujo: [flujo(1, 71), flujo(2, 72, 'EN_CURSO')], solicitudCompra: [solicitud(71)] });
+        await motor.iniciar({ almacenId: 5, iniciadoPorId: 3 });
+        expect(estados(db)).toEqual(['PENDIENTE_APROBACION']);
+      });
+    });
+
     it('rechaza un almacén que no existe', async () => {
       await expect(montar().motor.iniciar({ almacenId: 99, iniciadoPorId: 3 })).rejects.toThrow(NotFoundException);
     });
@@ -174,11 +207,11 @@ describe('MotorService (ADR-017)', () => {
         agenteDepartamento: [nodo('COMPRAS', 91), nodo('FINANZAS', 92, { activo: false })],
       });
       comprador.aplicar.mockResolvedValue({
-        resumen: 'x'.repeat(60), salida: { ordenIds: [8, 9] }, siguiente: { destino: 'FINANZAS', entrada: { ordenIds: [8, 9] } },
+        resumen: 'x'.repeat(300), salida: { ordenIds: [8, 9] }, siguiente: { destino: 'FINANZAS', entrada: { ordenIds: [8, 9] } },
       });
       await motor.procesarPendientes();
       const [fila] = db.agenteBitacora.filas;
-      expect(fila.accion).toBe(`${'x'.repeat(39)}…`);
+      expect(fila.accion).toBe(`${'x'.repeat(254)}…`);
       expect(fila.referenciaId).toBeUndefined();
     });
 
@@ -274,13 +307,17 @@ describe('MotorService (ADR-017)', () => {
     it.each([
       ['de Prisma', new Prisma.PrismaClientKnownRequestError('Invalid `tx.x.create()` in C:/src', { code: 'P2002', clientVersion: '5' }), /P2002/],
       ['con la conexión', new Error("no llega a postgresql://erp:secreto@db:5432/erp"), /registro del servidor/],
+      ['con la conexión en mayúsculas', new Error('POSTGRESQL://erp:secreto@db'), /registro del servidor/],
+      ['con host y password', new Error('falló: host=db user=erp password=secreto'), /registro del servidor/],
+      ['con Password suelto', new Error('falló: Password = secreto'), /registro del servidor/],
       ['con SQL', new Error('falló SELECT secreto FROM usuarios'), /registro del servidor/],
+      ['con SQL en minúsculas', new Error('falló select secreto from usuarios'), /registro del servidor/],
     ])('un error %s no se cuenta en la tarea, sólo en el registro', async (_caso, error, esperado) => {
       const { db, motor, almacenista } = conTarea();
       almacenista.reunir.mockRejectedValue(error);
       await motor.procesarPendientes();
       expect(db.agenteTarea.filas[0].error).toMatch(esperado);
-      expect(db.agenteTarea.filas[0].error).not.toMatch(/secreto|Invalid|SELECT/);
+      expect(db.agenteTarea.filas[0].error).not.toMatch(/secreto|Invalid|SELECT/i);
       expect(errores.mock.calls.flat().join(' ')).toContain(error.message);
     });
 
@@ -397,6 +434,36 @@ describe('MotorService (ADR-017)', () => {
       const { db, motor } = enError();
       await motor.iniciar({ almacenId: 5, iniciadoPorId: 3 });
       await expect(motor.reintentar(1)).rejects.toThrow(/en curso/);
+      expect(db.agenteTarea.filas[0].estatus).toBe('ERROR');
+    });
+
+    // Volver a pedir lo que el flujo nuevo ya pidió duplicaría las órdenes
+    it.each(['ALMACEN', 'COMPRAS'])('rechaza la de %s si el almacén ya tuvo un flujo posterior', async (departamento) => {
+      const { db, motor } = conTarea({ estatus: 'ERROR', intentos: 3, error: 'falló', departamento }, {
+        agenteFlujo: [{ id: 1, almacenId: 5, estatus: 'ERROR' }, { id: 2, almacenId: 5, estatus: 'ESPERANDO_AUTORIZACION' }],
+      });
+      await expect(motor.reintentar(1)).rejects.toThrow(/Revisar ahora/);
+      expect(db.agenteTarea.filas[0]).toMatchObject({ estatus: 'ERROR', intentos: 3, error: 'falló' });
+      expect(db.agenteFlujo.filas[0].estatus).toBe('ERROR');
+    });
+
+    it.each([
+      ['la de Finanzas con un flujo posterior terminado', 'FINANZAS', 5],
+      ['la de Compras si el posterior es de otro almacén', 'COMPRAS', 6],
+    ])('acepta %s', async (_caso, departamento, otroAlmacen) => {
+      const { db, motor } = conTarea({ estatus: 'ERROR', intentos: 3, departamento }, {
+        almacen: [almacen(5)],
+        agenteFlujo: [{ id: 1, almacenId: 5, estatus: 'ERROR' }, { id: 2, almacenId: otroAlmacen, estatus: 'ESPERANDO_AUTORIZACION' }],
+      });
+      await motor.reintentar(1);
+      expect(db.agenteTarea.filas[0].estatus).toBe('PENDIENTE');
+      expect(db.agenteFlujo.filas[0].estatus).toBe('EN_CURSO');
+    });
+
+    it('no corre en modo TIENDA', async () => {
+      const { db, motor } = enError();
+      process.env.ERP_MODO = 'TIENDA';
+      await expect(motor.reintentar(1)).rejects.toThrow(BadRequestException);
       expect(db.agenteTarea.filas[0].estatus).toBe('ERROR');
     });
 

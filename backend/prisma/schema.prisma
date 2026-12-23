@@ -2820,7 +2820,7 @@ model AgenteBitacora {
   id             Int      @id @default(autoincrement())
   flujoId        Int      @map("flujo_id")
   departamento   String   @db.VarChar(20)
-  accion         String   @db.VarChar(40)
+  accion         String   @db.VarChar(255)
   explicacion    String   @db.Text
   origen         String   @db.VarChar(10)
   datos          Json?
