@@ -71,7 +71,8 @@ export class PurchasesService {
 
     const detallesData = dto.items.map((item) => {
       const itemSubtotal = item.cantidad * item.costoUnitario;
-      const itemIva = itemSubtotal * ((item.iva || 16) / 100);
+      const tasa = item.iva ?? 16; // 0 es una tasa válida (abarrotes exentos)
+      const itemIva = itemSubtotal * (tasa / 100);
       subtotal += itemSubtotal;
       ivaTotal += itemIva;
 
@@ -79,7 +80,7 @@ export class PurchasesService {
         productoId: item.productoId,
         cantidadOrdenada: item.cantidad,
         costoUnitario: item.costoUnitario,
-        iva: item.iva || 16,
+        iva: tasa,
         subtotal: itemSubtotal,
         total: itemSubtotal + itemIva,
       };
@@ -109,26 +110,57 @@ export class PurchasesService {
     });
   }
 
-  async approveOrder(id: number, userId: number) {
-    return this.prisma.ordenCompra.update({
-      where: { id },
-      data: {
-        estatus: 'APROBADA',
-        aprobadoPor: userId,
-        fechaAprobacion: new Date(),
-      },
+  async approveOrder(id: number, userId: number, tenantId?: number | null) {
+    const orden = await this.findOrder(id, tenantId);
+
+    return this.prisma.$transaction(async (tx) => {
+      // El estado se revisa en el mismo UPDATE: una orden cancelada entre la
+      // lectura y la escritura no revive (ADR-017).
+      const { count } = await tx.ordenCompra.updateMany({
+        where: { id, estatus: { in: ['BORRADOR', 'PENDIENTE_APROBACION'] } },
+        data: { estatus: 'APROBADA', aprobadoPor: userId, fechaAprobacion: new Date() },
+      });
+      if (count === 0) throw new BadRequestException('La orden ya no está pendiente de aprobación');
+
+      if (orden.solicitudId) {
+        await tx.solicitudCompra.updateMany({
+          where: { id: orden.solicitudId, estatus: 'PENDIENTE_APROBACION' },
+          data: { estatus: 'APROBADA', aprobadoPor: userId, fechaAprobacion: new Date() },
+        });
+      }
+
+      return tx.ordenCompra.findUnique({ where: { id } });
     });
   }
 
-  async cancelOrder(id: number, motivo: string, userId: number) {
-    const orden = await this.prisma.ordenCompra.findUnique({ where: { id } });
-    if (!orden) throw new NotFoundException('Orden no encontrada');
+  async cancelOrder(id: number, motivo: string, userId: number, tenantId?: number | null) {
+    const orden = await this.findOrder(id, tenantId);
     if (orden.estatus === 'CANCELADA') throw new BadRequestException('La orden ya está cancelada');
     if (orden.estatus === 'RECIBIDA_TOTAL') throw new BadRequestException('No se puede cancelar una orden totalmente recibida');
 
-    return this.prisma.ordenCompra.update({
-      where: { id },
-      data: { estatus: 'CANCELADA', motivoCancelacion: motivo },
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.ordenCompra.updateMany({
+        where: { id, estatus: { notIn: ['CANCELADA', 'RECIBIDA_TOTAL'] } },
+        data: { estatus: 'CANCELADA', motivoCancelacion: motivo },
+      });
+      if (count === 0) throw new BadRequestException('La orden cambió de estado y ya no se puede cancelar');
+
+      if (orden.solicitudId) {
+        // Bloquea la solicitud: si dos personas cancelan a la vez sus dos últimas
+        // órdenes, la segunda cuenta después de que la primera confirme (ADR-017).
+        await tx.$queryRaw`SELECT id FROM solicitudes_compra WHERE id = ${orden.solicitudId} FOR UPDATE`;
+        const vivas = await tx.ordenCompra.count({
+          where: { solicitudId: orden.solicitudId, estatus: { not: 'CANCELADA' } },
+        });
+        if (vivas === 0) {
+          await tx.solicitudCompra.updateMany({
+            where: { id: orden.solicitudId, estatus: 'PENDIENTE_APROBACION' },
+            data: { estatus: 'RECHAZADA', motivoRechazo: motivo },
+          });
+        }
+      }
+
+      return tx.ordenCompra.findUnique({ where: { id } });
     });
   }
 
