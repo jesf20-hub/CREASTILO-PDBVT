@@ -27,6 +27,7 @@
 - [[Decisiones/ADR-013-fase-3-finanzas]] — Fase 3 traída del CRM: pólizas automáticas por documento, contabilidad electrónica (XML del SAT), bancos con conciliación por CSV, nómina con ISR e IMSS
 - [[Decisiones/ADR-014-fase-4-avanzado]] — Fase 4 traída del CRM: listas de precios, paquetes, transformaciones, filtros de reportes, báscula y cajón, app del celular sin señal, sucursales con servidor propio que se sincroniza
 - [[Decisiones/ADR-015-fase-5-mermas]] — Fase 5 traída del CRM: utilidad real después de merma, devoluciones en merma, baja de lotes, faltantes de traspaso y ruta, catálogo de 8 motivos, reporte de ajustes y mermas
+- [[Decisiones/ADR-016-fase-6-huecos]] — Fase 6, huecos de cifras y de lotes: mermas de la tienda en la nube, devolución a crédito y con descuento, día del dashboard, ajustes que mueven lotes, caducidad al reingresar, lotes agotados
 
 ## Cómo se relaciona con los demás documentos del repo
 

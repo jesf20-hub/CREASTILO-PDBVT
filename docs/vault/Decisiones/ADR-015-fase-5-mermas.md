@@ -3,7 +3,7 @@
 Ver también: [[../Index]] · [[Decisiones/ADR-014-fase-4-avanzado]] · [[Decisiones/ADR-012-fase-2-reparto]]
 
 **Fecha**: 2026-12-22
-**Estado**: Implementado (rama `fase-5-mermas`, un commit por punto; sin unir a `main` ni subir)
+**Estado**: Implementado y publicado (un commit por punto, `4faadb6` a `182ede3`; unido a `main` por fast-forward y subido; sale en la versión `v3.1`)
 
 ## Contexto
 
@@ -68,6 +68,8 @@ No hay permisos nuevos: se usan `reports.read`, `mermas.read` y `mermas.create`.
 - Después correr `npx ts-node prisma/motivos-merma.ts`, o el seed, para ligar y crear los 8 motivos.
 
 ## Límites conocidos
+
+Todos estos se cerraron en la Fase 6: ver [[Decisiones/ADR-016-fase-6-huecos]].
 
 - **Mermas de las tiendas.** Las mermas no se sincronizan de la tienda a la nube. La utilidad real de la nube no incluye la merma de las tiendas con servidor propio.
 - **Devolución en la caja y crédito.** La devolución de la caja no ajusta la cuenta por cobrar de una venta a crédito. Esto ya pasaba antes de esta fase.
