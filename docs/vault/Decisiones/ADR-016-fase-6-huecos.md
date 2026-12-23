@@ -78,7 +78,7 @@ No hay permisos nuevos.
 - **Tablero ejecutivo (BI).** Resuelto en la v3.3: usa el día de la tienda.
 - **Pedidos.** Resuelto en la v3.3: surtir un pedido saca de los lotes por PEPS.
 - **Devoluciones de la tienda.** Siguen como documento en la tienda; suben la mercancía y las mermas, no la devolución.
-- **Crédito entre sucursales.** Sigue sin compartirse.
+- **Crédito entre sucursales.** Resuelto en ADR-019: el saldo se comparte y cada cuenta se cobra donde se vendió.
 
 ## Pruebas
 

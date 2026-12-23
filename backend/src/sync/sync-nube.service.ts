@@ -6,9 +6,11 @@ import { enRango, esTienda, rangoIds } from './modo';
 import {
   Cursor, LOTE_BAJADA, LOTE_SUBIDA, TABLAS_BAJADA, TablaSubida, cursorDe, despuesDe, sinCampos, soloColumnas,
 } from './tablas';
+import { conSaldoFuera, saldoEfectivo } from './credito-compartido';
+import { p } from '../common/utils/fechas';
 
 /** Tablas a las que sube la tienda con sus propios ids. */
-const MODELOS_SUBIDA = ['cliente', 'productoLote', 'venta', 'ventaDetalle', 'ventaPago', 'ventaDetalleComponente', 'movimientoInventario', 'merma', 'corteCaja'];
+const MODELOS_SUBIDA = ['cliente', 'productoLote', 'venta', 'ventaDetalle', 'ventaPago', 'ventaDetalleComponente', 'movimientoInventario', 'merma', 'corteCaja', 'cuentaCobrar', 'cuentaCobrarAbono'];
 
 export function hashToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
@@ -133,7 +135,9 @@ export class SyncNubeService {
         where: despuesDe(previo), orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }], take: LOTE_BAJADA + 1,
       });
       const mas = leidas.length > LOTE_BAJADA;
-      const filas = leidas.slice(0, LOTE_BAJADA).map((f: any) => sinCampos(f, t.omitir));
+      let filas = leidas.slice(0, LOTE_BAJADA).map((f: any) => sinCampos(f, t.omitir));
+      // Lo que el cliente debe en el principal y en las otras tiendas (ADR-019).
+      if (t.nombre === 'clientes' && filas.length) filas = await conSaldoFuera(this.prisma, sucursalId, filas);
       const cursor = filas.length ? cursorDe(filas[filas.length - 1]) : previo;
       const fila: (typeof tablas)[number] = { nombre: t.nombre, filas, cursor, mas };
       if (t.espejo && !mas) fila.vigentes = (await delegate.findMany({ select: { id: true } })).map((x: any) => x.id);
@@ -220,6 +224,8 @@ export class SyncNubeService {
             await db.productoLote.upsert({ where: { id: f.id }, create: f, update: sinCampos(f, ['id']) });
           } else if (tabla === 'ventas') {
             await this.guardarVenta(db, sucursalId, cruda, rango, leer);
+          } else if (tabla === 'cuentasCobrar') {
+            await this.guardarCuenta(db, sucursalId, cruda, rango, leer);
           } else if (tabla === 'movimientos') {
             const f = leer('movimientoInventario', cruda);
             rango(f.id, 'Movimiento');
@@ -288,6 +294,37 @@ export class SyncNubeService {
       rango(pago.id, 'Pago');
       if (pago.ventaId !== v.id) throw new BadRequestException(`Pago ${pago.id} de otra venta`);
       await db.ventaPago.createMany({ data: [pago], skipDuplicates: true });
+    }
+  }
+
+  /**
+   * Cuenta por cobrar de la tienda, con sus abonos. El saldo del cliente en el principal se
+   * mueve sólo por la diferencia con lo que ya tenía de esa cuenta: repetir el envío no
+   * cambia nada, y un abono o una devolución en la tienda baja lo justo (ADR-019).
+   */
+  private async guardarCuenta(db: any, sucursalId: number, cruda: any, rango: (id: number, q: string) => void, leer: (m: string, f: unknown) => any) {
+    const f = leer('cuentaCobrar', cruda);
+    rango(f.id, 'Cuenta por cobrar');
+    const venta = await db.venta.findUnique({ where: { id: f.ventaId }, select: { sucursalId: true } });
+    if (!venta || venta.sucursalId !== sucursalId) throw new BadRequestException(`Cuenta por cobrar ${f.id} de una venta de otra sucursal`);
+    const abonos = (Array.isArray(cruda?.abonos) ? cruda.abonos : []).map((a: unknown) => {
+      const ab = leer('cuentaCobrarAbono', a);
+      rango(ab.id, 'Abono');
+      if (ab.cuentaId !== f.id) throw new BadRequestException(`Abono ${ab.id} de otra cuenta`);
+      return ab;
+    });
+    const [previa] = await db.$queryRawUnsafe(
+      `SELECT "cliente_id" AS "clienteId", "saldo_pendiente" AS "saldoPendiente", "estatus" FROM "cuentas_cobrar" WHERE "id" = $1 FOR UPDATE`,
+      f.id,
+    );
+    await db.cuentaCobrar.upsert({ where: { id: f.id }, create: f, update: sinCampos(f, ['id', 'createdAt']) });
+    for (const ab of abonos) await db.cuentaCobrarAbono.createMany({ data: [ab], skipDuplicates: true });
+    const cambios = new Map<number, number>();
+    const mover = (clienteId: number, centavos: number) => cambios.set(clienteId, (cambios.get(clienteId) ?? 0) + centavos);
+    if (previa) mover(previa.clienteId, -saldoEfectivo(previa));
+    mover(f.clienteId, saldoEfectivo(f));
+    for (const [clienteId, centavos] of cambios) {
+      if (centavos) await db.cliente.update({ where: { id: clienteId }, data: { saldoActual: { increment: p(centavos) } } });
     }
   }
 

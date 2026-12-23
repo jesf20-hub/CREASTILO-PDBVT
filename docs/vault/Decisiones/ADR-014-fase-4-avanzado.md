@@ -90,7 +90,7 @@ Permisos nuevos en el seed: `precios.*` y `transformaciones.*`. La sincronizaci�
 
 ## Límites conocidos
 
-- **Crédito entre sucursales.** Las ventas a crédito de una tienda dejan su cuenta por cobrar y el saldo del cliente sólo en la tienda; no se comparten.
+- **Crédito entre sucursales.** Resuelto en ADR-019: el saldo se comparte y cada cuenta se cobra donde se vendió.
 - **Documentos que se quedan en la tienda.** Devoluciones, cotizaciones, compras y traspasos se quedan como documento en la tienda, aunque sus movimientos de inventario sí suben.
 - **Mercancía hacia una tienda.** No se debe mover inventario hacia el almacén de una tienda desde el principal: la entrada se captura en la tienda.
 - **Código de cliente repetido.** Si un cliente dado de alta en la tienda repite el código de otro, la subida se detiene con error hasta corregirlo.

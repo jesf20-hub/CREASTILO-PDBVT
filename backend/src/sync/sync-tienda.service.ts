@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { esTienda, fijarPisoFolios, rangoIds, sucursalDeTienda, validarModo } from './modo';
+import { fijarSaldosTienda } from './credito-compartido';
 import {
   Cursor, LOTE_SUBIDA, TABLAS_BAJADA, TABLAS_SUBIDA, TablaSubida, conTraslape, cursorDe, datosBajada, despuesDe,
   sinCampos, soloColumnas,
@@ -196,6 +197,9 @@ export class SyncTiendaService implements OnModuleInit, OnApplicationShutdown {
 
   private async bajar() {
     const cursores = await this.leer<Record<string, Cursor | null>>('cursores_bajada', {});
+    // Una vez: bajar otra vez todos los clientes para tomar el saldo compartido (ADR-019).
+    const compartido = await this.leer<boolean>('credito_compartido', false);
+    if (!compartido) delete cursores.clientes;
     let inicial = !(await this.leer<EstadoGuardado>('estado', {})).inicialHecho;
     // El primer viaje del ciclo repasa un poco hacia atrás (ver TRASLAPE_MS).
     let envio: Record<string, Cursor | null> = Object.fromEntries(Object.entries(cursores).map(([k, c]) => [k, conTraslape(c)]));
@@ -213,7 +217,10 @@ export class SyncTiendaService implements OnModuleInit, OnApplicationShutdown {
         await this.anotar({ inicialHecho: true });
         inicial = false;
       }
-      if (!(resp.tablas ?? []).some((t: any) => t.mas)) return;
+      if (!(resp.tablas ?? []).some((t: any) => t.mas)) {
+        if (!compartido) await this.guardar('credito_compartido', true);
+        return;
+      }
       envio = { ...cursores };
     }
   }
@@ -230,7 +237,11 @@ export class SyncTiendaService implements OnModuleInit, OnApplicationShutdown {
         const datos = porNombre.get(t.nombre);
         if (!datos) continue;
         const filas: any[] = Array.isArray(datos.filas) ? datos.filas : [];
+        const fuera: { id: number; saldoFuera: number }[] = [];
         for (const cruda of filas) {
+          if (t.nombre === 'clientes' && typeof cruda?.saldoFuera === 'number' && Number.isFinite(cruda.saldoFuera)) {
+            fuera.push({ id: cruda.id, saldoFuera: cruda.saldoFuera });
+          }
           const fila = soloColumnas(t.modelo, cruda);
           const { create, update } = datosBajada(t, fila);
           await db[t.modelo].upsert({ where: { id: fila.id }, create, update });
@@ -239,6 +250,8 @@ export class SyncTiendaService implements OnModuleInit, OnApplicationShutdown {
             else await db[t.modelo].update({ where: { id: fila.id }, data: { [d.campo]: null } });
           }
         }
+        // Un principal viejo no manda saldoFuera: entonces el saldo queda como estaba.
+        await fijarSaldosTienda(db, this.sucursalId, fuera);
         conteo[t.nombre] = filas.length;
         if (t.espejo) {
           const vigentes: number[] | undefined = t.porFecha ? datos.vigentes : filas.map((f) => f.id);
@@ -288,6 +301,9 @@ export class SyncTiendaService implements OnModuleInit, OnApplicationShutdown {
     switch (tabla) {
       case 'clientes':
         return { modelo: 'cliente', where: { AND: [despues, propios] }, orderBy: porFecha, omitir: ['saldoActual', 'saldoVencido'] };
+      case 'cuentasCobrar':
+        // Sus abonos viajan con ella; un abono o devolución cambia la cuenta y la vuelve a subir.
+        return { modelo: 'cuentaCobrar', where: { AND: [despues, propios] }, orderBy: porFecha, include: { abonos: true } };
       case 'lotes':
         return { modelo: 'productoLote', where: { AND: [despues, deAlmacenes] }, orderBy: porFecha };
       case 'ventas':

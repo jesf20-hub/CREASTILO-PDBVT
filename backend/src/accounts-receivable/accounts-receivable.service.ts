@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { aColumna, c, hoy, p } from '../common/utils/fechas';
+import { noEsDeOtraTienda } from '../sync/credito-compartido';
 import { RegisterPaymentDto, AccountsReceivableFilterDto } from './dto/accounts-receivable.dto';
 
 @Injectable()
@@ -44,6 +45,8 @@ export class AccountsReceivableService {
   }
 
   async registerPayment(dto: RegisterPaymentDto, userId: number) {
+    // La cuenta de una tienda se cobra en la tienda; aquí la pisaría su siguiente subida.
+    noEsDeOtraTienda(dto.cuentaId, 'el abono');
     return this.prisma.$transaction(async (tx) => {
       // Otro abono o una devolución a la misma cuenta espera aquí: sin el bloqueo los dos
       // leían el mismo saldo y el último en escribir borraba al otro (ADR-016).
