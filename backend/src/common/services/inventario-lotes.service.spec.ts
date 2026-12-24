@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { InventarioLotesService, Porcion, caducidadAlUnir } from './inventario-lotes.service';
+import { InventarioLotesService, Porcion, caducidadAlUnir, liberarNumeroDeLote } from './inventario-lotes.service';
 
 // Fase 2 (ADR-012): los traspasos, la carga de la camioneta y las mermas mueven
 // la mercancía por lote, sin perder costo ni caducidad.
@@ -121,5 +121,55 @@ describe('InventarioLotesService', () => {
     await expect(
       svc.traspasar(txFalso({ aplicaLote: false, existencia: 5 }), { productoId: 1, origenId: 2, destinoId: 2, cantidad: 1, usuarioId: 1 }),
     ).rejects.toThrow('diferentes');
+  });
+});
+
+// Un lote que se vendió todo y se vuelve a comprar con el mismo número y otra caducidad:
+// lo vendido antes, si regresa, debe volver a su fila con su caducidad, no a la nueva (ADR-016).
+describe('liberarNumeroDeLote', () => {
+  const llave = { productoId: 1, almacenId: 5, numeroLote: 'L1' };
+  const tx = (previo: any) => ({ productoLote: { findUnique: jest.fn().mockResolvedValue(previo), update: jest.fn() } });
+
+  it('archiva la fila vacía con otra caducidad y deja libre el número', async () => {
+    const t = tx({ id: 77, cantidadActual: 0, fechaCaducidad: new Date('2027-01-10') });
+    expect(await liberarNumeroDeLote(t as any, llave, new Date('2027-06-01'))).toBe(true);
+    expect(t.productoLote.update).toHaveBeenCalledWith({ where: { id: 77 }, data: { numeroLote: 'L1·77', estatus: 'AGOTADO' } });
+  });
+
+  it('no toca la fila si todavía tiene mercancía', async () => {
+    const t = tx({ id: 77, cantidadActual: 3, fechaCaducidad: new Date('2027-01-10') });
+    expect(await liberarNumeroDeLote(t as any, llave, new Date('2027-06-01'))).toBe(false);
+    expect(t.productoLote.update).not.toHaveBeenCalled();
+  });
+
+  it('no la toca si la caducidad es la misma o falta alguna', async () => {
+    for (const [previa, nueva] of [['2027-01-10', '2027-01-10'], [null, '2027-06-01'], ['2027-01-10', null]]) {
+      const t = tx({ id: 77, cantidadActual: 0, fechaCaducidad: previa && new Date(previa) });
+      expect(await liberarNumeroDeLote(t as any, llave, nueva ? new Date(nueva) : null)).toBe(false);
+      expect(t.productoLote.update).not.toHaveBeenCalled();
+    }
+  });
+
+  it('sin fila previa no hace nada', async () => {
+    const t = tx(null);
+    expect(await liberarNumeroDeLote(t as any, llave, new Date('2027-06-01'))).toBe(false);
+  });
+
+  it('el nombre archivado cabe en la columna (50)', async () => {
+    const t = tx({ id: 123456, cantidadActual: 0, fechaCaducidad: new Date('2027-01-10') });
+    await liberarNumeroDeLote(t as any, { ...llave, numeroLote: 'X'.repeat(50) }, new Date('2027-06-01'));
+    const nombre = t.productoLote.update.mock.calls[0][0].data.numeroLote;
+    expect(nombre.length).toBeLessThanOrEqual(50);
+    expect(nombre.endsWith('·123456')).toBe(true);
+  });
+
+  it('entrada libera el número antes de crear el lote', async () => {
+    const t = txFalso({ aplicaLote: true, existencia: 0 });
+    t.productoLote.findUnique.mockResolvedValueOnce({ id: 77, cantidadActual: 0, fechaCaducidad: new Date('2027-01-10') }).mockResolvedValue(null);
+    t.productoLote.update = jest.fn();
+    const porcion: Porcion = { loteId: null, numeroLote: 'L1', cantidad: 2, costo: 10, fechaCaducidad: '2027-06-01', fechaIngreso: null, proveedorId: null };
+    await new InventarioLotesService().entrada(t, { ...base, tipo: 'TRASPASO_ENTRADA', porciones: [porcion] });
+    expect(t.productoLote.update).toHaveBeenCalledWith({ where: { id: 77 }, data: { numeroLote: 'L1·77', estatus: 'AGOTADO' } });
+    expect(t.productoLote.upsert.mock.calls[0][0].update.fechaCaducidad).toEqual(new Date('2027-06-01'));
   });
 });

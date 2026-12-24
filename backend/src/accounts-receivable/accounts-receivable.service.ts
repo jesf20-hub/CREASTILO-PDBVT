@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
-import { aColumna, hoy } from '../common/utils/fechas';
+import { aColumna, c, hoy, p } from '../common/utils/fechas';
 import { RegisterPaymentDto, AccountsReceivableFilterDto } from './dto/accounts-receivable.dto';
 
 @Injectable()
@@ -45,6 +45,9 @@ export class AccountsReceivableService {
 
   async registerPayment(dto: RegisterPaymentDto, userId: number) {
     return this.prisma.$transaction(async (tx) => {
+      // Otro abono o una devolución a la misma cuenta espera aquí: sin el bloqueo los dos
+      // leían el mismo saldo y el último en escribir borraba al otro (ADR-016).
+      await tx.$queryRawUnsafe(`SELECT "id" FROM "cuentas_cobrar" WHERE "id" = $1 FOR UPDATE`, dto.cuentaId);
       const cuenta = await tx.cuentaCobrar.findUnique({
         where: { id: dto.cuentaId },
         include: { cliente: true },
@@ -70,7 +73,7 @@ export class AccountsReceivableService {
         },
       });
 
-      const nuevoSaldo = Number(cuenta.saldoPendiente) - dto.monto;
+      const nuevoSaldo = p(c(cuenta.saldoPendiente) - c(dto.monto));
       const nuevoEstatus = nuevoSaldo <= 0 ? 'PAGADA_TOTAL' : 'PAGADA_PARCIAL';
 
       await tx.cuentaCobrar.update({

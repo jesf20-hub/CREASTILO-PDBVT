@@ -41,6 +41,32 @@ export function caducidadAlUnir(lote: { cantidad: number; fechaCaducidad: Date |
 }
 
 /**
+ * Deja libre un número de lote que se vuelve a usar con otra caducidad. Si la fila de ese
+ * número ya está vacía y lo que entra caduca otro día, la fila vieja se queda con su
+ * caducidad bajo el nombre `número·id` y el número queda para la fila nueva. Así, si
+ * regresa mercancía vendida antes (devolución o cancelación por loteId), vuelve a su fila
+ * y no toma la caducidad nueva. Devuelve si la archivó (ADR-016).
+ */
+export async function liberarNumeroDeLote(
+  tx: Pick<Tx, 'productoLote'>,
+  llave: { productoId: number; almacenId: number; numeroLote: string },
+  caducidad: Date | null,
+): Promise<boolean> {
+  const previo = await tx.productoLote.findUnique({
+    where: { productoId_almacenId_numeroLote: llave },
+    select: { id: true, cantidadActual: true, fechaCaducidad: true },
+  });
+  if (!previo || Number(previo.cantidadActual) > EPS || !previo.fechaCaducidad || !caducidad) return false;
+  if (fecha(previo.fechaCaducidad) === fecha(caducidad)) return false;
+  const sufijo = `·${previo.id}`;
+  await tx.productoLote.update({
+    where: { id: previo.id },
+    data: { numeroLote: llave.numeroLote.slice(0, 50 - sufijo.length) + sufijo, estatus: 'AGOTADO' },
+  });
+  return true;
+}
+
+/**
  * Movimientos de inventario que respetan los lotes (Fase 2).
  *
  * La salida reparte PEPS (primero lo que caduca antes) y devuelve de qué lotes
@@ -237,9 +263,10 @@ export class InventarioLotesService {
     for (const p of porciones) {
       let loteId: number | null = null;
       if (p.numeroLote) {
+        const caducidad = p.fechaCaducidad ? new Date(p.fechaCaducidad) : null;
+        await liberarNumeroDeLote(tx, { productoId: a.productoId, almacenId: a.almacenId, numeroLote: p.numeroLote }, caducidad);
         const llave = { productoId_almacenId_numeroLote: { productoId: a.productoId, almacenId: a.almacenId, numeroLote: p.numeroLote } };
         const previo = await tx.productoLote.findUnique({ where: llave, select: { cantidadActual: true, fechaCaducidad: true } });
-        const caducidad = p.fechaCaducidad ? new Date(p.fechaCaducidad) : null;
         const lote = await tx.productoLote.upsert({
           where: llave,
           create: {
