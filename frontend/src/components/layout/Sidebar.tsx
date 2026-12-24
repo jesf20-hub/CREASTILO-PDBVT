@@ -8,9 +8,9 @@ import {
   Globe,   PieChart, XCircle, Moon, Sun, UserCircle, ArrowRightLeft, Brain,
   GitBranch, Mail, Scan, Map, ListChecks, ShieldCheck, CalendarCheck, Trash2,
   Landmark, Contact, FileCode2,
-  Shuffle, Printer, ScanBarcode, RefreshCw, Bot, PackagePlus,
+  Shuffle, Printer, ScanBarcode, RefreshCw, Bot, PackagePlus, X,
 } from 'lucide-react';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useAuthStore } from '@/stores/authStore';
 import { useThemeStore } from '@/stores/themeStore';
 
@@ -282,7 +282,24 @@ function NavItemRenderer({ item, depth = 0, user }: { item: NavItem; depth?: num
   );
 }
 
-export default function Sidebar() {
+/**
+ * En pantallas chicas el menú se esconde y se abre encima del contenido (abierto/onCerrar los
+ * maneja Layout); desde md se queda fijo a la izquierda como antes.
+ */
+export default function Sidebar({ abierto = false, onCerrar }: { abierto?: boolean; onCerrar?: () => void } = {}) {
+  const { pathname } = useLocation();
+  const rutaAnterior = useRef(pathname);
+  // Al elegir una pantalla, o con Esc, se cierra.
+  useEffect(() => {
+    if (rutaAnterior.current !== pathname) onCerrar?.();
+    rutaAnterior.current = pathname;
+  }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!abierto) return;
+    const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape') onCerrar?.(); };
+    window.addEventListener('keydown', alTeclear);
+    return () => window.removeEventListener('keydown', alTeclear);
+  }, [abierto, onCerrar]);
   const { user, logout } = useAuthStore();
   const { dark, toggle } = useThemeStore();
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
@@ -299,15 +316,20 @@ export default function Sidebar() {
   }, [user]);
 
   return (
-    <aside className="w-64 bg-sidebar text-white flex flex-col h-screen fixed left-0 top-0 z-30">
-      <div className="p-4 border-b border-gray-700">
+    <>
+    {abierto && <div data-testid="fondo-menu" onClick={onCerrar} className="fixed inset-0 z-20 bg-black/50 md:hidden" aria-hidden="true" />}
+    <aside className={`w-64 bg-sidebar text-white flex flex-col h-screen fixed left-0 top-0 z-30 transition-transform md:translate-x-0 ${abierto ? 'translate-x-0' : '-translate-x-full'}`}>
+      <div className="p-4 border-b border-gray-700 flex items-center">
         <h1 className="text-lg font-bold flex items-center gap-2">
           <Package className="w-6 h-6 text-primary-400" />
           ERP Abarrotes
         </h1>
+        <button onClick={onCerrar} aria-label="Cerrar menú" className="ml-auto p-1 rounded text-gray-300 hover:bg-sidebar-hover md:hidden">
+          <X className="w-5 h-5" />
+        </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto p-2 space-y-1">
+      <nav aria-label="Menú principal" className="flex-1 overflow-y-auto p-2 space-y-1">
         {visibleSections.map((section) => {
           if (section.items.length === 0) return null;
           const isOpen = openSections[section.label];
@@ -361,5 +383,6 @@ export default function Sidebar() {
         </div>
       </div>
     </aside>
+    </>
   );
 }

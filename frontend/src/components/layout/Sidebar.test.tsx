@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
@@ -35,4 +35,46 @@ it.each([
   fireEvent.click(screen.getByRole('button', { name: new RegExp(seccion) }));
   fireEvent.click(screen.getByRole('button', { name: grupo }));
   for (const p of pantallas) expect(screen.getByRole('link', { name: p })).toBeInTheDocument();
+});
+
+// En el celular el menú ocupaba 256 px fijos y tapaba la pantalla: ahora se esconde y se abre con ☰.
+describe('menú en el celular', () => {
+  const menu = () => screen.getByRole('navigation', { name: 'Menú principal' }).closest('aside')!;
+  const abrirEn = (abierto: boolean, onCerrar = vi.fn(), ruta = '/') => {
+    render(
+      <MemoryRouter initialEntries={[ruta]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <Sidebar abierto={abierto} onCerrar={onCerrar} />
+      </MemoryRouter>,
+    );
+    return onCerrar;
+  };
+
+  it('cerrado, se esconde a la izquierda en pantallas chicas y se ve siempre desde md', () => {
+    abrirEn(false);
+    expect(menu().className).toContain('-translate-x-full');
+    expect(menu().className).toContain('md:translate-x-0');
+    expect(screen.queryByTestId('fondo-menu')).not.toBeInTheDocument();
+  });
+
+  it('abierto, se ve con un fondo que lo cierra al tocarlo', () => {
+    const onCerrar = abrirEn(true);
+    expect(menu().className).not.toContain('-translate-x-full');
+    fireEvent.click(screen.getByTestId('fondo-menu'));
+    expect(onCerrar).toHaveBeenCalled();
+  });
+
+  it('se cierra con el botón ✕ y con Esc', () => {
+    const onCerrar = abrirEn(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar menú' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCerrar).toHaveBeenCalledTimes(2);
+  });
+
+  it('al elegir una pantalla, se cierra', () => {
+    const onCerrar = abrirEn(true);
+    fireEvent.click(screen.getByRole('button', { name: /Comercialización e Inventarios/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Productos' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Catálogo' }));
+    expect(onCerrar).toHaveBeenCalled();
+  });
 });

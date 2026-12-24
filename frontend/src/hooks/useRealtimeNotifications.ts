@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { io, Socket } from 'socket.io-client';
 import toast from 'react-hot-toast';
 import { useQueryClient } from '@tanstack/react-query';
+import { ORIGEN_SERVIDOR } from '@/services/api';
 
 let notificationStore: any[] = [];
 
@@ -13,7 +14,8 @@ export function getNotifications(): Promise<any[]> {
 
 export function connectSocket(token: string) {
   if (socket?.connected) return socket;
-  socket = io('http://localhost:3000/notifications', {
+  // Antes era http://localhost:3000 fijo: en otra computadora de la red nunca llegaban.
+  socket = io(`${ORIGEN_SERVIDOR}/notifications`, {
     auth: { token },
     transports: ['websocket', 'polling'],
   });
