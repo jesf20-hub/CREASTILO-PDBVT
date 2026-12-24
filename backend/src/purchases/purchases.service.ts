@@ -19,7 +19,11 @@ export class PurchasesService {
     const skip = (page - 1) * limit;
 
     const where: any = {};
-    if (query.estatus) where.estatus = query.estatus;
+    if (query.estatus) {
+      // Recepciones pide "APROBADA,RECIBIDA_PARCIAL": una orden a medias sigue por recibir.
+      const estatus = String(query.estatus).split(',').map((e) => e.trim()).filter(Boolean);
+      where.estatus = estatus.length > 1 ? { in: estatus } : estatus[0];
+    }
     if (query.proveedorId) where.proveedorId = query.proveedorId;
     const sucursalIds = await this.tenantScope.getSucursalIdsForTenant(tenantId);
     this.tenantScope.applyScope(where, sucursalIds);
@@ -179,8 +183,6 @@ export class PurchasesService {
       const folio = await this.generateFolio('REC');
       let subtotal = 0;
       let ivaTotal = 0;
-      let totalRecibido = 0;
-      let totalAceptado = 0;
 
       for (const item of dto.items) {
         const detalleOrden = orden.detalles.find((d) => d.productoId === item.productoId);
@@ -195,8 +197,6 @@ export class PurchasesService {
         const itemIva = itemSubtotal * (tasaIva(detalleOrden) / 100);
         subtotal += itemSubtotal;
         ivaTotal += itemIva;
-        totalRecibido += item.cantidadRecibida;
-        totalAceptado += item.cantidadAceptada;
 
         let loteId: number | null = null;
         if (item.loteNumero && item.cantidadAceptada > 0) {
@@ -284,7 +284,15 @@ export class PurchasesService {
         });
       }
 
-      const nuevaEstatus = totalAceptado >= totalRecibido ? 'RECIBIDA_TOTAL' : 'RECIBIDA_PARCIAL';
+      // Total sólo si ya llegó todo lo ordenado en cada renglón; si falta algo, sigue abierta
+      // para recibir el resto. Antes contaba sólo esta recepción y una entrega a medias
+      // cerraba la orden.
+      const llegaAhora = new Map<number, number>();
+      for (const item of dto.items) llegaAhora.set(item.productoId, (llegaAhora.get(item.productoId) ?? 0) + item.cantidadRecibida);
+      const completa = orden.detalles.every(
+        (d) => Number(d.cantidadRecibida) + (llegaAhora.get(d.productoId) ?? 0) >= Number(d.cantidadOrdenada),
+      );
+      const nuevaEstatus = completa ? 'RECIBIDA_TOTAL' : 'RECIBIDA_PARCIAL';
 
       await tx.ordenCompra.update({
         where: { id: dto.ordenCompraId },
