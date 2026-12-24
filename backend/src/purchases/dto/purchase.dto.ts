@@ -1,4 +1,4 @@
-import { IsNumber, IsString, IsOptional, IsArray, ValidateNested, Min } from 'class-validator';
+import { IsNumber, IsString, IsOptional, IsArray, ArrayMinSize, ValidateNested, Min } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 
@@ -128,8 +128,9 @@ export class ReceivePurchaseDto {
   @Type(() => Number)
   facturaMonto?: number;
 
-  @ApiProperty({ type: [ReceiveItemDto] })
+  @ApiProperty({ type: [ReceiveItemDto], description: 'Sólo lo que llegó: un renglón con 0 no se manda' })
   @IsArray()
+  @ArrayMinSize(1, { message: 'Captura al menos una cantidad a recibir' })
   @ValidateNested({ each: true })
   @Type(() => ReceiveItemDto)
   items: ReceiveItemDto[];

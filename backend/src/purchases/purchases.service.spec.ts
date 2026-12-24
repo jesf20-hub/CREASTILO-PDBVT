@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { ReceiveItemDto } from './dto/purchase.dto';
+import { ReceiveItemDto, ReceivePurchaseDto } from './dto/purchase.dto';
 
 // Regresión: `cuentaPagar.create` usaba `recepcion.id` como facturaProveedorId en
 // vez del id de la FacturaProveedor recién creada (nunca se capturaba en variable)
@@ -49,7 +49,10 @@ describe('PurchasesService.receive — factura y CxP correctas', () => {
     };
 
     const mockPrisma = {
-      ordenCompra: { findUnique: jest.fn().mockResolvedValue(orden), findFirst: jest.fn().mockResolvedValue(null), create: jest.fn() },
+      ordenCompra: {
+        findUnique: jest.fn().mockResolvedValue(orden), findFirst: jest.fn().mockResolvedValue(null), create: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0),
+      },
       recepcionCompra: { findFirst: jest.fn().mockResolvedValue(null) }, // usado por generateFolio()
       $transaction: jest.fn((cb: any) => cb(tx)),
     };
@@ -147,6 +150,62 @@ describe('PurchasesService.receive — factura y CxP correctas', () => {
     expect(tx.cuentaPagar.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ sucursalId: 3 }) }),
     );
+  });
+  // Recepciones: un renglón con 0 ya no se manda, así que se puede recibir una parte de la orden.
+  const estatusFinal = () => tx.ordenCompra.update.mock.calls[0][0].data.estatus;
+  const dosRenglones = () => {
+    orden.detalles = [
+      { id: 100, productoId: 501, cantidadOrdenada: 10, cantidadRecibida: 0 },
+      { id: 101, productoId: 502, cantidadOrdenada: 5, cantidadRecibida: 0 },
+    ] as any;
+  };
+
+  it('si falta un renglón de la orden, queda RECIBIDA_PARCIAL', async () => {
+    dosRenglones();
+    await service.receive(dto as any, 42);
+    expect(estatusFinal()).toBe('RECIBIDA_PARCIAL');
+  });
+
+  it('si falta parte de un renglón, queda RECIBIDA_PARCIAL', async () => {
+    const items = [{ ...dto.items[0], cantidadRecibida: 4, cantidadAceptada: 4 }];
+    await service.receive({ ...dto, items } as any, 42);
+    expect(estatusFinal()).toBe('RECIBIDA_PARCIAL');
+  });
+
+  it('al completar lo que faltaba de una orden parcial, queda RECIBIDA_TOTAL', async () => {
+    orden.detalles = [
+      { id: 100, productoId: 501, cantidadOrdenada: 10, cantidadRecibida: 10 },
+      { id: 101, productoId: 502, cantidadOrdenada: 5, cantidadRecibida: 2 },
+    ] as any;
+    const items = [{ ...dto.items[0], productoId: 502, cantidadRecibida: 3, cantidadAceptada: 3 }];
+    await service.receive({ ...dto, items } as any, 42);
+    expect(estatusFinal()).toBe('RECIBIDA_TOTAL');
+  });
+
+  it('el mismo producto en dos renglones suma para completar la orden', async () => {
+    const items = [6, 4].map((n) => ({ ...dto.items[0], cantidadRecibida: n, cantidadAceptada: n }));
+    await service.receive({ ...dto, items } as any, 42);
+    expect(estatusFinal()).toBe('RECIBIDA_TOTAL');
+  });
+
+  it('lista órdenes de varios estados separados por coma', async () => {
+    await service.findAllOrders({ estatus: 'APROBADA,RECIBIDA_PARCIAL' });
+    expect(prisma.ordenCompra.findMany.mock.calls[0][0].where.estatus).toEqual({ in: ['APROBADA', 'RECIBIDA_PARCIAL'] });
+  });
+
+  it('con un solo estado lo filtra igual que antes', async () => {
+    await service.findAllOrders({ estatus: 'APROBADA' });
+    expect(prisma.ordenCompra.findMany.mock.calls[0][0].where.estatus).toBe('APROBADA');
+  });
+});
+
+describe('ReceivePurchaseDto: los renglones', () => {
+  const errores = async (items: unknown[]) =>
+    (await validate(plainToInstance(ReceivePurchaseDto, { ordenCompraId: 1, items }))).map((e) => e.property);
+
+  it('no acepta una recepción sin renglones', async () => {
+    expect(await errores([])).toEqual(['items']);
+    expect(await errores([{ productoId: 1, cantidadRecibida: 1, cantidadAceptada: 1, costoUnitario: 1 }])).toEqual([]);
   });
 });
 

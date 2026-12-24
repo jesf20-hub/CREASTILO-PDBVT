@@ -22,7 +22,7 @@ export default function PurchaseReceivePage() {
 
   const { data: ordenes } = useQuery({
     queryKey: ['purchase-orders-pending'],
-    queryFn: () => purchasesApi.orders({ estatus: 'APROBADA', limit: 50 }).then((r) => r.data),
+    queryFn: () => purchasesApi.orders({ estatus: 'APROBADA,RECIBIDA_PARCIAL', limit: 50 }).then((r) => r.data),
   });
 
   const { data: ordenDetail } = useQuery({
@@ -56,6 +56,9 @@ export default function PurchaseReceivePage() {
 
   const handleReceive = () => {
     if (!ordenId || items.length === 0) return toast.error('Complete los datos');
+    // Lo que no llegó se queda en 0 y no se manda: la orden sigue abierta para recibirlo después.
+    const llegaron = items.filter((i) => i.cantidadAceptar > 0);
+    if (llegaron.length === 0) return toast.error('Captura al menos una cantidad a recibir');
     const malo = items.find(errorCosto);
     if (malo) return toast.error(`Revisa el costo de ${malo.descripcion}`);
     const sinCosto = items.filter((i) => i.cantidadAceptar > 0 && leer(i.costo) === 0).map((i) => i.descripcion);
@@ -65,7 +68,7 @@ export default function PurchaseReceivePage() {
     receiveMutation.mutate({
       ordenCompraId: Number(ordenId),
       facturaProveedor: factura,
-      items: items.map((i) => ({ productoId: i.productoId, cantidadRecibida: i.cantidadAceptar, cantidadAceptada: i.cantidadAceptar, costoUnitario: i.cantidadAceptar ? leer(i.costo) : i.costoOrden, loteNumero: i.loteNumero })),
+      items: llegaron.map((i) => ({ productoId: i.productoId, cantidadRecibida: i.cantidadAceptar, cantidadAceptada: i.cantidadAceptar, costoUnitario: leer(i.costo), loteNumero: i.loteNumero })),
     });
   };
 
@@ -98,7 +101,7 @@ export default function PurchaseReceivePage() {
                     <td className="py-2 px-2">{item.descripcion}</td>
                     <td className="py-2 text-center">{item.cantidadOrdenada}</td>
                     <td className="py-2 text-center text-gray-500">{item.cantidadRecibida}</td>
-                    <td className="py-2"><input type="number" min="0" max={item.cantidadPendiente} value={item.cantidadAceptar} onChange={(e) => { const newItems = [...items]; newItems[idx].cantidadAceptar = parseFloat(e.target.value) || 0; setItems(newItems); }} className="input-field w-20 text-center text-sm" /></td>
+                    <td className="py-2"><input type="number" aria-label={`A recibir de ${item.descripcion}`} min="0" max={item.cantidadPendiente} value={item.cantidadAceptar} onChange={(e) => { const newItems = [...items]; newItems[idx].cantidadAceptar = parseFloat(e.target.value) || 0; setItems(newItems); }} className="input-field w-20 text-center text-sm" /></td>
                     <td className="py-2 px-2 align-top">
                       <input
                         type="text"

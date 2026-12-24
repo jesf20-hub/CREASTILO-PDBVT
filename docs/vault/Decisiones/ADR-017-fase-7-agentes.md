@@ -118,7 +118,7 @@ En Docker, el contenedor aplica `db push` al arrancar. Falta sembrar: `docker co
 
 - **Producto sin capturar.** Un producto nuevo nace con punto de reorden 0 y los agentes no lo ven hasta que se captura en Productos → Resurtido (ADR-018).
 - **Recibir sin autorizar.** La recepción acepta órdenes que nadie ha aprobado y no revisa la sucursal. Ya era así.
-- **Entregas incompletas.** La recepción marca la orden `RECIBIDA_TOTAL` si se aceptó todo lo entregado, aunque falte mercancía. Lo que faltó deja de venir en camino y los agentes lo vuelven a pedir. Ya era así.
+- **Entregas incompletas.** Resuelto después de la v3.4: la orden queda `RECIBIDA_PARCIAL` mientras falte mercancía en algún renglón, sigue en Recepciones para recibir el resto y lo que falta cuenta como en camino. Si el proveedor ya no lo va a mandar, hay que cancelar la orden en Órdenes de Compra; si no, los agentes no vuelven a pedir ese producto. Un renglón en 0 en "A Recibir" ya no rechaza la recepción: no se manda.
 - **"Generar OC Automáticas".** Ese botón de Compras ignora lo que ya viene en camino, así que puede duplicar lo que pidieron los agentes. Sus órdenes quedan en `BORRADOR`, sin botón para aprobarlas, y mientras sigan así los agentes las cuentan como en camino y no piden ese producto. Conviene no usarlo con los agentes encendidos; un borrador que estorbe se cancela en Órdenes de Compra.
 - **Dinero contado dos veces.** Dos órdenes de flujos distintos pueden decir "Alcanza el dinero" con el mismo dinero. Es la fórmula del diseño.
 - **Mercancía recibida sin factura.** Ya no está "por recibir" y todavía no es cuenta por pagar, así que Finanzas no la cuenta y ve más dinero del que hay.

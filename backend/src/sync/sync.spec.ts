@@ -78,6 +78,15 @@ describe('Sincronización de tiendas (ADR-014)', () => {
       ['PUT', '/api/v1/products/5/paquete?a=/products/5/resurtido/2', true],
       ['PUT', '/api/v1/warehouses/5/resurtido/2', true],
       ['PUT', '/api/v1/providers/5/proveedores/7', true],
+      // Express no distingue mayúsculas: /API/V1/Products llega al mismo controlador
+      ['POST', '/API/V1/products', true],
+      ['POST', '/api/v1/Products', true],
+      ['put', '/Api/V1/USERS/3', true],
+      ['PUT', '/api/v1/Clients/9', true],
+      ['POST', '/api/v1/Auth/Change-Password', true],
+      ['POST', '/api/v1/CLIENTS', false],
+      ['POST', '/API/v1/precios/RESOLVER', false],
+      ['PUT', '/api/v1/Products/5/Resurtido/2', false],
     ])('%s %s → bloqueado: %s', (m, r, bloqueado) => {
       expect(!!motivoBloqueo(m as string, r as string)).toBe(bloqueado);
     });

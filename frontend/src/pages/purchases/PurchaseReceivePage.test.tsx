@@ -95,3 +95,30 @@ describe('Recepción: el costo que se guarda está a la vista', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('El costo no puede ser negativo'));
   });
 });
+
+describe('Recepción: lo que no llegó', () => {
+  const aRecibir = (de: string, value: string) =>
+    fireEvent.change(screen.getByRole('spinbutton', { name: `A recibir de ${de}` }), { target: { value } });
+  const productosEnviados = () => (api.receive.mock.calls[0][0] as any).items.map((i: any) => i.productoId);
+
+  it('un renglón en 0 no se manda: se recibe el resto', async () => {
+    await abrir(renglonDe(1, 'Arroz', '13.5'), renglonDe(2, 'Frijol', '20'));
+    aRecibir('Frijol', '0');
+    registrar();
+    await waitFor(() => expect(api.receive).toHaveBeenCalled());
+    expect(productosEnviados()).toEqual([1]);
+  });
+
+  it('si todo está en 0, no registra y lo dice', async () => {
+    await abrir(renglonDe(1, 'Arroz', '13.5'));
+    aRecibir('Arroz', '0');
+    registrar();
+    expect(toast.error).toHaveBeenCalledWith('Captura al menos una cantidad a recibir');
+    expect(api.receive).not.toHaveBeenCalled();
+  });
+
+  it('también lista las órdenes recibidas a medias, para recibir lo que falta', async () => {
+    await abrir(renglonDe(1, 'Arroz', '13.5'));
+    expect(api.orders).toHaveBeenCalledWith(expect.objectContaining({ estatus: 'APROBADA,RECIBIDA_PARCIAL' }));
+  });
+});
