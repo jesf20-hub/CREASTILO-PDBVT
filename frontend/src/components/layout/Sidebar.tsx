@@ -15,6 +15,8 @@ import { useAuthStore } from '@/stores/authStore';
 import { useThemeStore } from '@/stores/themeStore';
 
 /** `ficha`: con `exact`, la página de detalle que también lo marca. */
+// `permiso` es el que revisa el servidor en esa pantalla: un nombre que no existe la deja sólo
+// para ADMIN aunque el rol tenga el permiso (prueba en backend/src/roles/permisos-roles.spec.ts).
 type NavLinkItem = { to: string; icon: any; label: string; exact?: boolean; ficha?: RegExp; permiso?: string };
 type NavParentItem = { icon: any; label: string; children: NavItem[]; permiso?: string };
 type NavItem = NavLinkItem | NavParentItem;
@@ -32,7 +34,7 @@ const sections: Section[] = [
     items: [
       { to: '/sales', icon: ShoppingCart, label: 'Punto de Venta', exact: true, permiso: 'sales.create' },
       { to: '/cortes', icon: Database, label: 'Cortes de Caja', permiso: 'cortes.read' },
-      { to: '/cajas', icon: Store, label: 'Cajas', permiso: 'cajas.read' },
+      { to: '/cajas', icon: Store, label: 'Cajas', permiso: 'inventory.read' },
     ],
   },
   {
@@ -45,20 +47,20 @@ const sections: Section[] = [
       { to: '/reparto', icon: Truck, label: 'Rutas de reparto', permiso: 'rutas.read' },
       { to: '/visitas', icon: CalendarCheck, label: 'Visitas', permiso: 'visitas.read' },
       { to: '/rutas', icon: Map, label: 'Mapa de clientes', permiso: 'sales.read' },
-      { to: '/sales/remisiones', icon: Truck, label: 'Remisiones', permiso: 'remisiones.read' },
+      { to: '/sales/remisiones', icon: Truck, label: 'Remisiones', permiso: 'sales.read' },
       {
         icon: FileText, label: 'Facturación',
         children: [
-          { to: '/sales/facturas', icon: FileText, label: 'Facturas', permiso: 'facturas.read' },
-          { to: '/sales/facturas', icon: XCircle, label: 'Cancelar factura', permiso: 'facturas.cancel' },
+          { to: '/sales/facturas', icon: FileText, label: 'Facturas', permiso: 'sales.read' },
+          { to: '/sales/facturas', icon: XCircle, label: 'Cancelar factura', permiso: 'sales.cancel' },
         ],
       },
       { to: '/clients', icon: Users, label: 'Clientes', permiso: 'clients.read' },
       {
         icon: DollarSign, label: 'CxC',
         children: [
-          { to: '/accounts-receivable', icon: Receipt, label: 'Cuentas', permiso: 'accounts-receivable.read' },
-          { to: '/accounts-receivable/aging', icon: BarChart3, label: 'Antigüedad', permiso: 'accounts-receivable.aging' },
+          { to: '/accounts-receivable', icon: Receipt, label: 'Cuentas', permiso: 'accounts_receivable.read' },
+          { to: '/accounts-receivable/aging', icon: BarChart3, label: 'Antigüedad', permiso: 'accounts_receivable.read' },
           { to: '/clients/estado-cuenta', icon: FileSpreadsheet, label: 'Estado de Cuenta', permiso: 'sales.read' },
         ],
       },
@@ -72,7 +74,7 @@ const sections: Section[] = [
       },
       { to: '/ecommerce/ordenes', icon: Globe, label: 'E-commerce', permiso: 'ecommerce.read' },
       { to: '/commissions', icon: Percent, label: 'Comisiones', permiso: 'commissions.read' },
-      { to: '/catalog/metodos-pago', icon: CreditCard, label: 'Métodos Pago', permiso: 'metodos-pago.read' },
+      { to: '/catalog/metodos-pago', icon: CreditCard, label: 'Métodos Pago', permiso: 'configuracion.read' },
       { to: '/catalog/motivos', icon: ListChecks, label: 'Motivos', permiso: 'motivos.read' },
     ],
   },
@@ -87,20 +89,20 @@ const sections: Section[] = [
           { to: '/products/resurtido', icon: PackagePlus, label: 'Resurtido', permiso: 'products.read' },
           { to: '/products/prices', icon: DollarSign, label: 'Precios Masivos', permiso: 'products.update' },
           { to: '/products/etiquetas', icon: ScanBarcode, label: 'Etiquetas de anaquel', permiso: 'products.read' },
-          { to: '/products/categories', icon: Store, label: 'Categorías', permiso: 'products.categories' },
+          { to: '/products/categories', icon: Store, label: 'Categorías', permiso: 'products.read' },
         ],
       },
-      { to: '/catalog/brands', icon: Tag, label: 'Marcas', permiso: 'products.brands' },
-      { to: '/catalog/units', icon: Ruler, label: 'Unidades Medida', permiso: 'products.units' },
+      { to: '/catalog/brands', icon: Tag, label: 'Marcas', permiso: 'products.read' },
+      { to: '/catalog/units', icon: Ruler, label: 'Unidades Medida', permiso: 'products.read' },
       {
         icon: Warehouse, label: 'Inventarios',
         children: [
           { to: '/inventory', icon: ClipboardList, label: 'Existencias', permiso: 'inventory.read' },
-          { to: '/inventory/movements', icon: BarChart3, label: 'Movimientos', permiso: 'inventory.movements' },
+          { to: '/inventory/movements', icon: BarChart3, label: 'Movimientos', permiso: 'inventory.read' },
           { to: '/inventory/transfers', icon: ArrowRightLeft, label: 'Traspasos', permiso: 'inventory.transfer' },
           { to: '/inventory/mermas', icon: Trash2, label: 'Mermas', permiso: 'mermas.read' },
           { to: '/inventory/transformaciones', icon: Shuffle, label: 'Transformaciones', permiso: 'transformaciones.read' },
-          { to: '/inventory/lotes', icon: CalendarClock, label: 'Lotes/Caducidades', permiso: 'inventory.lotes' },
+          { to: '/inventory/lotes', icon: CalendarClock, label: 'Lotes/Caducidades', permiso: 'inventory.read' },
         ],
       },
       { to: '/warehouses', icon: Building2, label: 'Almacenes', permiso: 'warehouses.read' },
@@ -117,18 +119,18 @@ const sections: Section[] = [
       {
         icon: Truck, label: 'Compras',
         children: [
-          { to: '/purchases/orders', icon: ClipboardList, label: 'Órdenes', permiso: 'purchases.orders' },
+          { to: '/purchases/orders', icon: ClipboardList, label: 'Órdenes', permiso: 'purchases.read' },
           { to: '/purchases/receive', icon: Package, label: 'Recepciones', permiso: 'purchases.receive' },
-          { to: '/purchases/requisitions', icon: ClipboardList, label: 'Solicitudes', permiso: 'purchases.requisitions' },
+          { to: '/purchases/requisitions', icon: ClipboardList, label: 'Solicitudes', permiso: 'purchases.read' },
           { to: '/providers/ocr', icon: Scan, label: 'OCR Facturas', permiso: 'providers.read' },
         ],
       },
       { to: '/providers', icon: Truck, label: 'Proveedores', permiso: 'providers.read' },
-      { to: '/accounts-payable', icon: CreditCard, label: 'CxP', permiso: 'accounts-payable.read' },
+      { to: '/accounts-payable', icon: CreditCard, label: 'CxP', permiso: 'accounts_payable.read' },
       { to: '/bancos', icon: Landmark, label: 'Bancos', permiso: 'bancos.read' },
       { to: '/nomina', icon: Contact, label: 'Nómina', permiso: 'nomina.read' },
       { to: '/presupuestos', icon: PieChart, label: 'Presupuestos', permiso: 'presupuestos.read' },
-      { to: '/catalog/sucursales', icon: Building2, label: 'Sucursales', permiso: 'sucursales.read' },
+      { to: '/catalog/sucursales', icon: Building2, label: 'Sucursales', permiso: 'configuracion.read' },
       { to: '/admin/tenants', icon: Building2, label: 'Tenants (SaaS)', permiso: 'tenant.read' },
       { to: '/admin/email', icon: Mail, label: 'Email', permiso: 'notifications.create' },
       { to: '/workflow', icon: GitBranch, label: 'Workflow BPM', permiso: 'workflow.read' },
@@ -150,7 +152,7 @@ const sections: Section[] = [
     icon: BarChart3,
     items: [
       { to: '/', icon: LayoutDashboard, label: 'Dashboard', exact: true, permiso: 'dashboard.read' },
-      { to: '/dashboard/executive', icon: PieChart, label: 'Dashboard BI', permiso: 'dashboard.bi' },
+      { to: '/dashboard/executive', icon: PieChart, label: 'Dashboard BI', permiso: 'dashboard.read' },
       { to: '/dashboard/predictive', icon: Brain, label: 'Tendencias y Proyecciones', permiso: 'dashboard.read' },
       { to: '/reports', icon: BarChart3, label: 'Reportes', permiso: 'reports.read' },
       { to: '/reports/financial', icon: FileSpreadsheet, label: 'Reportes Financieros', permiso: 'reports.read' },

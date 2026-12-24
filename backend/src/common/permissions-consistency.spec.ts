@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { nombresDePermisos } from '../../prisma/catalogo-permisos';
 
 /**
  * Automatiza el chequeo que encontró 3 endpoints inalcanzables en ADR-004
@@ -13,7 +14,6 @@ import * as path from 'path';
  */
 describe('Consistencia de permisos: @Permissions() vs prisma/seed.ts', () => {
   const srcDir = path.join(__dirname, '..'); // backend/src
-  const seedPath = path.join(__dirname, '..', '..', 'prisma', 'seed.ts');
 
   function findControllerFiles(dir: string): string[] {
     const out: string[] = [];
@@ -41,26 +41,9 @@ describe('Consistencia de permisos: @Permissions() vs prisma/seed.ts', () => {
     return used;
   }
 
+  // Los permisos viven en prisma/catalogo-permisos.ts; el seed los toma de ahí.
   function extractSeededPermissions(): Set<string> {
-    const seed = fs.readFileSync(seedPath, 'utf-8');
-    const seeded = new Set<string>();
-
-    const recursosMatch = seed.match(/const recursos = \[([\s\S]*?)\];/);
-    if (!recursosMatch) throw new Error('No se encontró el arreglo "recursos" en seed.ts — ¿cambió el formato?');
-    const recursos = [...recursosMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-
-    const accionesMatch = seed.match(/const acciones = \[([\s\S]*?)\];/);
-    if (!accionesMatch) throw new Error('No se encontró el arreglo "acciones" en seed.ts — ¿cambió el formato?');
-    const acciones = [...accionesMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-
-    for (const r of recursos) for (const a of acciones) seeded.add(`${r}.${a}`);
-
-    const extraMatch = seed.match(/const extraPermisos = \[([\s\S]*?)\];/);
-    if (extraMatch) {
-      for (const m of extraMatch[1].matchAll(/nombre: '([^']+)'/g)) seeded.add(m[1]);
-    }
-
-    return seeded;
+    return new Set(nombresDePermisos());
   }
 
   it('todo permiso usado en @Permissions() existe en el seed (no hay endpoints inalcanzables)', () => {
@@ -72,9 +55,9 @@ describe('Consistencia de permisos: @Permissions() vs prisma/seed.ts', () => {
     if (huerfanos.length > 0) {
       const detalle = huerfanos.map((h) => `  - "${h.perm}" usado en ${h.file}`).join('\n');
       throw new Error(
-        `${huerfanos.length} permiso(s) usados en @Permissions() nunca se siembran en prisma/seed.ts ` +
+        `${huerfanos.length} permiso(s) usados en @Permissions() nunca se siembran ` +
         `— el endpoint es inalcanzable para todos, incluido ADMIN:\n${detalle}\n\n` +
-        `Corrige agregando el recurso a "recursos" o el permiso suelto a "extraPermisos" en seed.ts.`,
+        `Corrige agregando el recurso a RECURSOS o el permiso suelto a PERMISOS_EXTRA en prisma/catalogo-permisos.ts.`,
       );
     }
   });
