@@ -32,8 +32,10 @@ export const MENSAJE_BLOQUEO = 'En la tienda no se edita: se cambia en el servid
 export function motivoBloqueo(metodo: string, ruta: string): string | null {
   const m = metodo.toUpperCase();
   if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return null;
-  if (!ruta.startsWith(PREFIJO)) return null;
-  const r = ruta.slice(PREFIJO.length).split('?')[0].replace(/\/+$/, '');
+  // Express no distingue mayúsculas en las rutas: /API/V1/Products llega al mismo controlador.
+  const camino = ruta.split('?')[0].toLowerCase();
+  if (!camino.startsWith(PREFIJO)) return null;
+  const r = camino.slice(PREFIJO.length).replace(/\/+$/, '');
   const recurso = r.split('/')[0];
 
   if (PERMITIDAS.has(`${m} ${r}`) || RESURTIDO.test(`${m} ${r}`)) return null;
