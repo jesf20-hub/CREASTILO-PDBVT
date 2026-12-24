@@ -18,6 +18,12 @@ export default defineConfig({
         target: process.env.ERP_API_URL || 'http://localhost:3000',
         changeOrigin: true,
       },
+      // Avisos en tiempo real (socket.io): pasan por el mismo servidor que la página.
+      '/socket.io': {
+        target: process.env.ERP_API_URL || 'http://localhost:3000',
+        changeOrigin: true,
+        ws: true,
+      },
     },
   },
 });

@@ -1,8 +1,8 @@
 import axios from 'axios';
 
-const API_BASE = (window as any).electronAPI
-  ? 'http://localhost:3000/api/v1'
-  : '/api/v1';
+// En el navegador, el mismo servidor que sirvió la página; en la app de escritorio, el local.
+export const ORIGEN_SERVIDOR = (window as any).electronAPI ? 'http://localhost:3000' : '';
+const API_BASE = `${ORIGEN_SERVIDOR}/api/v1`;
 
 const api = axios.create({
   baseURL: API_BASE,

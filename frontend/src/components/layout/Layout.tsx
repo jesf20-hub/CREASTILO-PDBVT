@@ -7,11 +7,13 @@ import BranchSwitcher from './BranchSwitcher';
 import GlobalSearch from '@/components/ui/GlobalSearch';
 import AiChatWidget from '@/components/ui/AiChatWidget';
 import NotificationBell from './NotificationBell';
+import { Menu } from 'lucide-react';
 
 export default function Layout() {
   const { isAuthenticated, isLoading, loadProfile } = useAuthStore();
   const dark = useThemeStore((s) => s.dark);
   const [showSearch, setShowSearch] = useState(false);
+  const [menuAbierto, setMenuAbierto] = useState(false);
 
   useEffect(() => {
     if (isAuthenticated) loadProfile();
@@ -37,9 +39,13 @@ export default function Layout() {
 
   return (
     <div className="flex min-h-screen bg-gray-50 dark:bg-gray-900">
-      <Sidebar />
-      <main className="ml-64 flex-1 p-6">
+      <Sidebar abierto={menuAbierto} onCerrar={() => setMenuAbierto(false)} />
+      {/* En el celular el menú se esconde: el contenido usa todo el ancho y ☰ lo abre */}
+      <main className="md:ml-64 flex-1 min-w-0 p-4 md:p-6">
         <div className="flex justify-end mb-2 items-center gap-3">
+          <button onClick={() => setMenuAbierto(true)} aria-label="Abrir menú" className="mr-auto p-2 rounded-lg text-gray-700 hover:bg-gray-200 dark:text-gray-200 dark:hover:bg-gray-800 md:hidden">
+            <Menu className="w-6 h-6" />
+          </button>
           <NotificationBell />
           <BranchSwitcher />
         </div>
