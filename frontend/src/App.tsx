@@ -6,7 +6,8 @@ import { useNotifications } from '@/hooks/useNotifications';
 import { useRealtimeNotifications } from '@/hooks/useRealtimeNotifications';
 import { useThemeStore } from '@/stores/themeStore';
 
-const DashboardPage = React.lazy(() => import('@/pages/dashboard/DashboardPage'));
+// Inicio muestra el tablero a quien tiene dashboard.read y manda a los demás a su pantalla.
+const Inicio = React.lazy(() => import('@/pages/dashboard/Inicio'));
 const ProductsPage = React.lazy(() => import('@/pages/products/ProductsPage'));
 const ProductDetailPage = React.lazy(() => import('@/pages/products/ProductDetailPage'));
 const CategoriesPage = React.lazy(() => import('@/pages/products/CategoriesPage'));
@@ -103,7 +104,7 @@ export default function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/tienda" element={<LandingPage />} />
       <Route element={<Layout />}>
-        <Route path="/" element={<DashboardPage />} />
+        <Route path="/" element={<Inicio />} />
         <Route path="/products" element={<ProductsPage />} />
         <Route path="/products/prices" element={<PreciosMasivosPage />} />
         <Route path="/products/resurtido" element={<ResurtidoPage />} />
