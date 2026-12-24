@@ -215,6 +215,22 @@ function isParent(item: NavItem): item is NavParentItem {
   return 'children' in item;
 }
 
+/** La primera pantalla del menú que el usuario puede abrir (sin el tablero ni Mi Perfil). */
+export function primeraPantalla(user: any): string | null {
+  const buscar = (items: NavItem[]): string | null => {
+    for (const item of filterItems(user, items)) {
+      const ruta = isParent(item) ? buscar(item.children) : item.permiso && item.to !== '/' ? item.to : null;
+      if (ruta) return ruta;
+    }
+    return null;
+  };
+  for (const section of sections) {
+    const ruta = buscar(section.items);
+    if (ruta) return ruta;
+  }
+  return null;
+}
+
 function NavItemRenderer({ item, depth = 0, user }: { item: NavItem; depth?: number; user: any }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const { pathname } = useLocation();
