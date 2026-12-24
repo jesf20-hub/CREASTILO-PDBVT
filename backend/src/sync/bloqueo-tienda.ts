@@ -8,6 +8,9 @@ import { esTienda } from './modo';
  *
  * Sí se permite dar de alta clientes en la tienda (venta a un cliente nuevo sin
  * internet): suben al principal. Editarlos no, porque el principal es el dueño.
+ *
+ * También se captura el Resurtido: los mínimos son de la tienda y suben con su inventario;
+ * los proveedores de cada producto se quedan aquí, porque no se sincronizan (ADR-018).
  */
 const PREFIJO = '/api/v1/';
 
@@ -18,6 +21,7 @@ const CATALOGOS = [
 
 /** Escrituras permitidas dentro de un catálogo bloqueado (no cambian el catálogo). */
 const PERMITIDAS = new Set(['POST precios/resolver']);
+const RESURTIDO = /^(PUT products\/\d+\/resurtido\/\d+|(PUT|DELETE) products\/\d+\/proveedores\/\d+)$/;
 
 /** Cambian datos del usuario que vienen del principal (contraseña, PIN). */
 const CUENTA = ['auth/change-password', 'auth/forgot-password', 'auth/reset-password', 'autorizaciones/mi-pin', 'autorizaciones/pin'];
@@ -32,7 +36,7 @@ export function motivoBloqueo(metodo: string, ruta: string): string | null {
   const r = ruta.slice(PREFIJO.length).split('?')[0].replace(/\/+$/, '');
   const recurso = r.split('/')[0];
 
-  if (PERMITIDAS.has(`${m} ${r}`)) return null;
+  if (PERMITIDAS.has(`${m} ${r}`) || RESURTIDO.test(`${m} ${r}`)) return null;
   if (CATALOGOS.includes(recurso)) return MENSAJE_BLOQUEO;
   if (CUENTA.some((c) => r === c || r.startsWith(`${c}/`))) return MENSAJE_BLOQUEO;
   // Clientes: alta sí (POST /clients); edición, importación y baja no.

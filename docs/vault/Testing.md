@@ -39,6 +39,8 @@ cd backend && npm test
 | `src/products/price.service.spec.ts` | Actualización masiva de precios: porcentaje/fijo × aumentar/disminuir/establecer, clamp en 0 al disminuir, rechazo si no hay productos que coincidan | Nuevo — lógica de negocio real sin cobertura previa |
 | `src/clients/clients.service.spec.ts` | `create` (código duplicado), `update` (404), `importCsv` (fila por fila, acumula errores sin abortar, código autogenerado si falta) | Nuevo — el módulo no tenía ningún test antes |
 | `src/providers/providers.service.spec.ts` | `create` valida código Y RFC por separado (a diferencia de `clients`, que solo valida código); `importCsv` | Nuevo — el módulo no tenía ningún test antes |
+| `src/agentes/*.spec.ts` (10 archivos) | Reglas de cálculo, los tres agentes, el flujo completo con Requisiciones y Órdenes (`flujo.spec.ts`), el motor (cola, reintentos, pausa, rescate), la API con tenant, la IA, la semilla y las fronteras (ningún agente escribe `APROBADA`) | Nuevo — ver [[Decisiones/ADR-017-fase-7-agentes]]. Los candados y la concurrencia no se ven con Prisma simulado: se comprobaron en PostgreSQL |
+| `src/products/resurtido.service.spec.ts`, `src/common/utils/proveedor-preferido.spec.ts`, `src/purchases/auto-po.service.spec.ts` | Captura de proveedores y mínimos (validación, tenant, sucursal con servidor propio) y la regla «gana el más barato entre los preferidos» en Compras y en las OC automáticas | Nuevo — ver [[Decisiones/ADR-018-resurtido]]. En el frontend, `src/pages/products/Resurtido.test.tsx` y `src/pages/purchases/PurchaseReceivePage.test.tsx` |
 
 **Patrón usado**: mockear `PrismaService` con `jest.fn()` por método, nunca tocar una base de datos real — así los tests corren en segundos y no dependen de datos sembrados.
 

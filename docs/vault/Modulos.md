@@ -11,13 +11,13 @@ Ver también: [[Index]] · [[Arquitectura]] · [[Integraciones]]
 `sales` (historial) · `pedidos` (pre-venta) · rutas de reparto · `remisiones` · facturación (`cfdi`) · `clients` · `accounts-receivable` (CxC + antigüedad) · `crm` (pipeline/actividades/recordatorios) · `ecommerce` · `commissions` · `metodos-pago`
 
 ## 📦 Comercialización e Inventarios
-`products` (+ categorías, precios masivos) · `warehouses` (marcas, unidades) · `inventory` (existencias, movimientos, traspasos, lotes) · `promotions` · `cotizaciones` · `devoluciones`
+`products` (+ categorías, precios masivos, Resurtido: proveedores, costo y punto de reorden — ver [[Decisiones/ADR-018-resurtido]]) · `warehouses` (marcas, unidades) · `inventory` (existencias, movimientos, traspasos, lotes) · `promotions` · `cotizaciones` · `devoluciones`
 
 ## ⚙️ Administración
 `purchases` (órdenes, recepciones, solicitudes) · `ocr` (OCR facturas proveedor — ver [[Integraciones]]) · `providers` · `accounts-payable` · `presupuestos` · `sucursales` · `tenant` (SaaS, incipiente) · `notifications` (email) · `workflow` (BPM) · `backup` · `carta-porte` · `contable` (cuentas, pólizas, balanza)
 
 ## 📊 Reportería (Dirección)
-`dashboard` (KPIs, BI, IA predictiva) · `reports` (+ financieros) · `audit` · `cfdi`
+`dashboard` (KPIs, BI, IA predictiva) · `reports` (+ financieros) · `audit` · `cfdi` · `agentes` (mapa de los agentes por departamento y órdenes por autorizar — ver [[Decisiones/ADR-017-fase-7-agentes]])
 
 ## 🔒 Seguridad y Configuración
 `users` · `roles` · `configuracion` · `seguridad` (2FA) · `auth`

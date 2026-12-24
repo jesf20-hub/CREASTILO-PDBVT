@@ -7,7 +7,7 @@ import { PreciosService } from '../precios/precios.service';
 describe('ProductsService', () => {
   let service: ProductsService;
   const mockPrisma = {
-    producto: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
+    producto: { findUnique: jest.fn(), findMany: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn() },
   };
 
   beforeEach(async () => {
@@ -79,6 +79,32 @@ describe('ProductsService', () => {
       expect(mockPrisma.producto.update).toHaveBeenCalledWith(
         expect.objectContaining({ where: { id: 1 }, data: expect.objectContaining({ claveProdServ: '50202306' }) }),
       );
+    });
+  });
+
+  describe('proveedores del producto', () => {
+    const vigente = { activo: true, proveedor: { estatus: 'ACTIVO' } };
+    const liga = (proveedorId: number, ultimoCosto: number | null, esPrincipal: boolean) => ({ proveedorId, ultimoCosto, esPrincipal });
+
+    it('findOne trae sólo ligas vigentes, preferidos primero y del más barato al más caro', async () => {
+      const proveedores = [liga(1, 3, false), liga(2, null, true), liga(3, 9, true), liga(4, 8, true)];
+      mockPrisma.producto.findUnique.mockResolvedValue({ id: 1, proveedores });
+
+      const producto = await service.findOne(1);
+
+      expect(mockPrisma.producto.findUnique.mock.calls[0][0].include.proveedores.where).toEqual(vigente);
+      expect(producto.proveedores).toEqual([proveedores[3], proveedores[2], proveedores[1], proveedores[0]]);
+    });
+
+    it('findAll trae sólo los preferidos vigentes, el más barato primero', async () => {
+      const proveedores = [liga(1, 9, true), liga(2, 8, true)];
+      mockPrisma.producto.findMany.mockResolvedValue([{ id: 1, proveedores }]);
+      mockPrisma.producto.count.mockResolvedValue(1);
+
+      const { data } = await service.findAll({});
+
+      expect(mockPrisma.producto.findMany.mock.calls[0][0].include.proveedores.where).toEqual({ esPrincipal: true, ...vigente });
+      expect(data[0].proveedores).toEqual([proveedores[1], proveedores[0]]);
     });
   });
 });

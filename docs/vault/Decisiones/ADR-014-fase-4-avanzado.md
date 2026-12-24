@@ -81,7 +81,7 @@ Permisos nuevos en el seed: `precios.*` y `transformaciones.*`. La sincronizaci�
   - Cada tienda tiene un token que el principal guarda sólo como hash sha256 y muestra una sola vez.
   - El principal revisa que cada fila sea de la sucursal del token, de sus almacenes y de su rango de ids.
   - Sólo acepta columnas, comparadas contra el esquema de Prisma. Una relación anidada, por ejemplo cambiar un usuario a través de una venta, se descarta, y un objeto en una columna que no es Json se rechaza.
-- **Qué no se edita en la tienda.** Catálogos, usuarios, contraseñas, PIN y la edición de clientes responden 403 `EDITAR_EN_PRINCIPAL`. Dar de alta un cliente sí se permite.
+- **Qué no se edita en la tienda.** Catálogos, usuarios, contraseñas, PIN y la edición de clientes responden 403 `EDITAR_EN_PRINCIPAL`. Dar de alta un cliente sí se permite, y también capturar el Resurtido de un producto (mínimos y proveedores, [[Decisiones/ADR-018-resurtido]]).
 - **Cada cuánto.** La tienda sincroniza al arrancar y luego cada `ERP_SYNC_SEGUNDOS` (60 por omisión). También hay un botón "Sincronizar ahora". Al final de cada ciclo avisa al principal cuánto le queda por subir y su último error.
 - **Pantalla Configuración > Sincronización.**
   - En el principal: cada sucursal con su estado (Al día, Con retraso, Sin conexión, Con error, Desactivada) y botones para generar el token o desactivar la tienda.

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { productsApi } from '@/services/api';
 import { ArrowLeft, Package } from 'lucide-react';
 import PaqueteCard from './PaqueteCard';
+import ResurtidoCard from './ResurtidoCard';
 
 export default function ProductDetailPage() {
   const { id } = useParams();
@@ -87,6 +88,11 @@ export default function ProductDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* Un paquete no tiene existencia propia: se resurten sus componentes (ADR-018) */}
+      {!product.esCompuesto && (
+        <ResurtidoCard key={product.id} productoId={product.id} descripcion={product.descripcionCorta} unidad={product.unidadMedida?.nombre} />
+      )}
     </div>
   );
 }

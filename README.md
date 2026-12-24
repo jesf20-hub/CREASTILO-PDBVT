@@ -101,6 +101,51 @@ npm run dev               # http://localhost:5173, manda /api al backend
 
 Con Docker: `docker compose up` levanta la base, el backend (3000) y el frontend (5173).
 
+## Actualizar desde v3.3: agentes por departamento y Resurtido
+
+Almacén, Compras y Finanzas preparan el resurtido y una persona autoriza cada orden en
+**Reportería → Agentes**. Nacen en pausa y no piden nada hasta que se encienden. Esto sí cambia al
+actualizar, aunque sigan en pausa:
+
+- **Generar OC Automáticas** elige al proveedor preferido más barato y, si no hay preferidos, al más
+  barato de todos. Ya no pide paquetes.
+- **Recibir una compra** guarda el costo recibido como costo de ese proveedor y, si no estaba ligado al
+  producto, lo liga como no preferido. La pantalla de Recepciones enseña el costo y deja corregirlo.
+
+Si hay sucursales con servidor propio, actualiza **primero el principal**. En cada tienda haz los mismos
+pasos **sin la semilla** (`seed-agentes.ts`) ni `AGENTES_IA`: los usuarios de los agentes bajan del
+principal. Si la corres ahí por error, se niega y no cambia nada.
+
+1. Respalda la base.
+2. **Detén el servidor.**
+3. Baja el código y, en `backend/`:
+
+   ```bash
+   npm ci
+   npx prisma generate
+   npx prisma db push                  # cinco tablas nuevas agentes_*; no cambia las demás
+   npx ts-node prisma/seed-agentes.ts  # sólo en el principal; se puede repetir
+   ```
+
+4. En `backend/.env`, define `AGENTES_IA` (`no`, `ollama` o `claude`). Las demás variables están en
+   `backend/.env.example`.
+5. Compila el backend y el frontend, y arranca el servidor.
+
+Con Docker, `AGENTES_IA`, `AGENTES_MODELO` y `OLLAMA_URL` se toman del entorno, y la semilla se
+corre con `docker compose exec backend npx ts-node prisma/seed-agentes.ts`. Dentro del contenedor, el
+Ollama del equipo es `http://host.docker.internal:11434`.
+
+Permisos nuevos: `agentes.read` y `agentes.update`; la semilla se los da al rol ADMIN. Antes de
+encenderlos:
+
+1. En **Productos → Resurtido**, captura los proveedores de cada producto (puedes marcar varios
+   preferidos), su costo, «Pedir cuando baje a» y «Llenar hasta». Con los filtros se ve lo que falta.
+   Un producto sin punto de reorden no lo ven los agentes.
+2. Lee los límites en [ADR-017](docs/vault/Decisiones/ADR-017-fase-7-agentes.md) y las reglas de
+   proveedores en [ADR-018](docs/vault/Decisiones/ADR-018-resurtido.md).
+
+Si vienes de v3.2, sigue también los pasos de abajo.
+
 ## Actualizar desde v3.2
 
 El esquema de la base no cambió y no hay permisos nuevos. Después de bajar el código:
@@ -181,5 +226,6 @@ GitHub corre lint, build, pruebas, e2e y Docker en cada PR y en cada cambio a `m
 - [Documentación del sistema](DOCUMENTACION_SISTEMA.md)
 - Decisiones: de [ADR-011](docs/vault/Decisiones/ADR-011-fase-1-caja-y-ventas.md) a
   [ADR-014](docs/vault/Decisiones/ADR-014-fase-4-avanzado.md) cubren las fases de v3.0,
-  [ADR-015](docs/vault/Decisiones/ADR-015-fase-5-mermas.md) la fase de mermas de v3.1 y
-  [ADR-016](docs/vault/Decisiones/ADR-016-fase-6-huecos.md) la Fase 6 de v3.2.
+  [ADR-015](docs/vault/Decisiones/ADR-015-fase-5-mermas.md) la fase de mermas de v3.1,
+  [ADR-016](docs/vault/Decisiones/ADR-016-fase-6-huecos.md) la Fase 6 de v3.2 y
+  [ADR-017](docs/vault/Decisiones/ADR-017-fase-7-agentes.md) los agentes por departamento.

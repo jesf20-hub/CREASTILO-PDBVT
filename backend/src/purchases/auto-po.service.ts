@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ordenarProveedores } from '../common/utils/proveedor-preferido';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -15,14 +16,13 @@ export class AutoPoService {
           lte: this.prisma.inventario.fields.puntoReorden,
           gt: 0,
         },
+        // Un paquete no tiene existencia propia: se compran sus componentes
+        producto: { esCompuesto: false },
       },
       include: {
         producto: {
           include: {
-            proveedores: {
-              include: { proveedor: true },
-              where: { esPrincipal: true },
-            },
+            proveedores: { include: { proveedor: true } },
           },
         },
       },
@@ -32,7 +32,11 @@ export class AutoPoService {
 
     const porProveedor: Record<number, { proveedor: any; items: any[] }> = {};
     for (const inv of bajoStock) {
-      const pp = inv.producto.proveedores[0];
+      const [pp] = ordenarProveedores(
+        inv.producto.proveedores
+          .filter((l) => l.activo && l.proveedor.estatus === 'ACTIVO')
+          .map((l) => ({ ...l, costoPropio: Number(l.ultimoCosto) })),
+      );
       if (!pp) continue;
       const provId = pp.proveedorId;
       if (!porProveedor[provId]) porProveedor[provId] = { proveedor: pp.proveedor, items: [] };
@@ -41,7 +45,7 @@ export class AutoPoService {
         productoId: inv.productoId,
         descripcion: inv.producto.descripcionCorta,
         cantidad: Math.ceil(cantidadFaltante),
-        costoUnitario: Number(pp.ultimoCosto || inv.producto.precioCompra || 0),
+        costoUnitario: pp.costoPropio || Number(inv.producto.precioCompra || 0),
       });
     }
 

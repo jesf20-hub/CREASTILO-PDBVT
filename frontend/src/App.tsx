@@ -61,6 +61,7 @@ const ExecutiveDashboard = React.lazy(() => import('@/pages/dashboard/ExecutiveD
 const CartaPortePage = React.lazy(() => import('@/pages/CartaPorte/CartaPortePage'));
 const CajasPage = React.lazy(() => import('@/pages/cajas/CajasPage'));
 const EquipoCajaPage = React.lazy(() => import('@/pages/cajas/EquipoCajaPage'));
+const ResurtidoPage = React.lazy(() => import('@/pages/products/ResurtidoPage'));
 const EtiquetasAnaquelPage = React.lazy(() => import('@/pages/products/EtiquetasAnaquelPage'));
 const SeguridadPage = React.lazy(() => import('@/pages/seguridad/SeguridadPage'));
 const CuentasPage = React.lazy(() => import('@/pages/Contable/CuentasPage'));
@@ -81,6 +82,7 @@ const WorkflowPage = React.lazy(() => import('@/pages/workflow/WorkflowPage'));
 const OcrPage = React.lazy(() => import('@/pages/providers/OcrPage'));
 const PedidosPage = React.lazy(() => import('@/pages/pedidos/PedidosPage'));
 const RutasPage = React.lazy(() => import('@/pages/maps/RutasPage'));
+const AgentesPage = React.lazy(() => import('@/pages/agentes/AgentesPage'));
 const LandingPage = React.lazy(() => import('@/pages/Ecommerce/LandingPage'));
 
 function ThemeInit() {
@@ -104,6 +106,7 @@ export default function App() {
         <Route path="/" element={<DashboardPage />} />
         <Route path="/products" element={<ProductsPage />} />
         <Route path="/products/prices" element={<PreciosMasivosPage />} />
+        <Route path="/products/resurtido" element={<ResurtidoPage />} />
         <Route path="/products/:id" element={<ProductDetailPage />} />
         <Route path="/products/categories" element={<CategoriesPage />} />
         <Route path="/catalog/brands" element={<BrandsPage />} />
@@ -175,6 +178,7 @@ export default function App() {
         <Route path="/providers/ocr" element={<OcrPage />} />
         <Route path="/pedidos" element={<PedidosPage />} />
         <Route path="/rutas" element={<RutasPage />} />
+        <Route path="/agentes" element={<AgentesPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

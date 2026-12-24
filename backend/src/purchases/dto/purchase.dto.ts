@@ -99,8 +99,9 @@ export class ReceiveItemDto {
   @Type(() => Date)
   loteFechaCaducidad?: Date;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Sin IVA; 0 = bonificación' })
   @IsNumber()
+  @Min(0, { message: 'El costo no puede ser negativo' })
   @Type(() => Number)
   costoUnitario: number;
 }

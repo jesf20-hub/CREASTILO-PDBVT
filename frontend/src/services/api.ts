@@ -485,3 +485,26 @@ export const syncApi = {
   generarToken: (sucursalId: number) => api.post(`/sync/tiendas/${sucursalId}/token`),
   desactivar: (sucursalId: number) => api.post(`/sync/tiendas/${sucursalId}/desactivar`),
 };
+
+// Agentes por departamento (ADR-017).
+export const agentesApi = {
+  mapa: () => api.get('/agentes/mapa'),
+  porAutorizar: () => api.get('/agentes/por-autorizar'),
+  departamento: (clave: string) => api.get(`/agentes/departamentos/${clave}`),
+  revisar: (almacenId: number) => api.post('/agentes/revisar', { almacenId }),
+  pausarTodos: () => api.post('/agentes/pausar-todos'),
+  estado: (clave: string, activo: boolean) => api.post(`/agentes/departamentos/${clave}/estado`, { activo }),
+  parametros: (clave: string, parametros: Record<string, number>) => api.put(`/agentes/departamentos/${clave}/parametros`, { parametros }),
+  reintentar: (tareaId: number) => api.post(`/agentes/tareas/${tareaId}/reintentar`),
+};
+
+export const resurtidoApi = {
+  list: (params: any) => api.get('/products/resurtido', { params }),
+  almacenes: () => api.get('/products/resurtido/almacenes'),
+  detalle: (productoId: number) => api.get(`/products/${productoId}/resurtido`),
+  guardarProveedor: (productoId: number, proveedorId: number, data: { costo?: number; preferido?: boolean }) =>
+    api.put(`/products/${productoId}/proveedores/${proveedorId}`, data),
+  quitarProveedor: (productoId: number, proveedorId: number) => api.delete(`/products/${productoId}/proveedores/${proveedorId}`),
+  guardarMinimos: (productoId: number, almacenId: number, data: { puntoReorden: number; existenciaMaxima: number }) =>
+    api.put(`/products/${productoId}/resurtido/${almacenId}`, data),
+};

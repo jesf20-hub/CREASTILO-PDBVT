@@ -44,16 +44,25 @@ export class PurchasesController {
   @Permissions('purchases.approve')
   @Audit('ORDEN_COMPRA', 'APROBAR')
   @ApiOperation({ summary: 'Aprobar orden de compra' })
-  async approveOrder(@Param('id') id: string, @CurrentUser('id') userId: number) {
-    return this.purchasesService.approveOrder(+id, userId);
+  async approveOrder(
+    @Param('id') id: string,
+    @CurrentUser('id') userId: number,
+    @CurrentUser('tenantId') tenantId: number | null,
+  ) {
+    return this.purchasesService.approveOrder(+id, userId, tenantId);
   }
 
   @Post('orders/:id/cancel')
   @Permissions('purchases.cancel')
   @Audit('ORDEN_COMPRA', 'CANCELAR', 'WARNING')
   @ApiOperation({ summary: 'Cancelar orden de compra' })
-  async cancelOrder(@Param('id') id: string, @Body('motivo') motivo: string, @CurrentUser('id') userId: number) {
-    return this.purchasesService.cancelOrder(+id, motivo, userId);
+  async cancelOrder(
+    @Param('id') id: string,
+    @Body('motivo') motivo: string,
+    @CurrentUser('id') userId: number,
+    @CurrentUser('tenantId') tenantId: number | null,
+  ) {
+    return this.purchasesService.cancelOrder(+id, motivo, userId, tenantId);
   }
 
   @Post('receive')

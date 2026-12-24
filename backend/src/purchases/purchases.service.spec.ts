@@ -1,7 +1,11 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { PurchasesService } from './purchases.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantScopeService } from '../common/services/tenant-scope.service';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { ReceiveItemDto } from './dto/purchase.dto';
 
 // Regresión: `cuentaPagar.create` usaba `recepcion.id` como facturaProveedorId en
 // vez del id de la FacturaProveedor recién creada (nunca se capturaba en variable)
@@ -36,6 +40,7 @@ describe('PurchasesService.receive — factura y CxP correctas', () => {
       productoLote: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn(async () => ({ id: 77 })) },
       movimientoInventario: { create: jest.fn() },
       inventario: { upsert: jest.fn() },
+      productoProveedor: { upsert: jest.fn() },
       ordenCompraDetalle: { update: jest.fn() },
       ordenCompra: { update: jest.fn() },
       recepcionCompra: { create: jest.fn().mockResolvedValue({ id: 999, subtotal: 100, iva: 16, total: 116 }) },
@@ -110,11 +115,175 @@ describe('PurchasesService.receive — factura y CxP correctas', () => {
     expect(data.detalles.create[0]).toMatchObject({ iva: 0, total: 100 });
   });
 
+  const llave = { productoId_proveedorId: { productoId: 501, proveedorId: 5 } };
+
+  it('actualiza sólo el costo de la liga con ese proveedor, o la crea como no preferida', async () => {
+    await service.receive(dto as any, 42);
+    // Sin `activo` ni `esPrincipal` en update: lo que capturó una persona se respeta
+    expect(tx.productoProveedor.upsert.mock.calls).toEqual([[{
+      where: llave,
+      create: { productoId: 501, proveedorId: 5, ultimoCosto: 10, esPrincipal: false },
+      update: { ultimoCosto: 10 },
+    }]]);
+  });
+
+  it('con el mismo producto en varios renglones queda el último costo', async () => {
+    const items = [10, 12].map((costoUnitario) => ({ ...dto.items[0], cantidadRecibida: 5, cantidadAceptada: 5, costoUnitario }));
+    await service.receive({ ...dto, items } as any, 42);
+    expect(tx.productoProveedor.upsert.mock.calls.map((c: any) => c[0].update)).toEqual([{ ultimoCosto: 10 }, { ultimoCosto: 12 }]);
+  });
+
+  it.each([
+    ['todo se rechazó', { cantidadAceptada: 0, cantidadRechazada: 10 }],
+    ['llegó sin costo', { costoUnitario: 0 }],
+  ])('no toca el costo del proveedor si %s', async (_, cambio) => {
+    await service.receive({ ...dto, items: [{ ...dto.items[0], ...cambio }] } as any, 42);
+    expect(tx.productoProveedor.upsert).not.toHaveBeenCalled();
+  });
+
   it('atribuye la CxP a la sucursal de la orden de compra', async () => {
     await service.receive(dto as any, 42);
 
     expect(tx.cuentaPagar.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ sucursalId: 3 }) }),
     );
+  });
+});
+
+// ADR-017: la autorización de los agentes pasa por estos métodos.
+describe('ReceiveItemDto: el costo recibido', () => {
+  const errores = async (costoUnitario: unknown) =>
+    (await validate(plainToInstance(ReceiveItemDto, { productoId: 1, cantidadRecibida: 1, cantidadAceptada: 1, costoUnitario }))).map((e) => e.property);
+
+  it('no acepta uno negativo; en 0 sí, porque hay bonificaciones', async () => {
+    expect(await errores(-1)).toEqual(['costoUnitario']);
+    expect(await errores(0)).toEqual([]);
+    expect(await errores(14.25)).toEqual([]);
+  });
+});
+
+describe('PurchasesService — aprobar, cancelar e IVA de órdenes', () => {
+  let service: PurchasesService;
+  let tx: any;
+  let prisma: any;
+
+  const orden = { id: 1, sucursalId: 3, estatus: 'BORRADOR', solicitudId: 9 };
+
+  beforeEach(async () => {
+    tx = {
+      $queryRaw: jest.fn(),
+      ordenCompra: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUnique: jest.fn().mockResolvedValue(orden),
+        count: jest.fn().mockResolvedValue(0),
+      },
+      solicitudCompra: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    };
+    prisma = {
+      ordenCompra: {
+        findFirst: jest.fn().mockResolvedValue(orden),
+        findUnique: jest.fn().mockResolvedValue(orden),
+        update: jest.fn(),
+        create: jest.fn(),
+      },
+      tenantSucursal: { findMany: jest.fn().mockResolvedValue([{ sucursalId: 3 }]) },
+      $transaction: jest.fn((cb: any) => cb(tx)),
+    };
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [PurchasesService, TenantScopeService, { provide: PrismaService, useValue: prisma }],
+    }).compile();
+    service = module.get<PurchasesService>(PurchasesService);
+  });
+
+  it('no aprueba una orden cancelada', async () => {
+    prisma.ordenCompra.findFirst.mockResolvedValue({ ...orden, estatus: 'CANCELADA' });
+    tx.ordenCompra.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(service.approveOrder(1, 42)).rejects.toThrow(BadRequestException);
+    expect(prisma.ordenCompra.update).not.toHaveBeenCalled();
+    expect(tx.solicitudCompra.updateMany).not.toHaveBeenCalled();
+    expect(tx.ordenCompra.updateMany.mock.calls[0][0].where).toEqual({
+      id: 1, estatus: { in: ['BORRADOR', 'PENDIENTE_APROBACION'] },
+    });
+  });
+
+  it('no aprueba una orden de otra sucursal', async () => {
+    prisma.ordenCompra.findFirst.mockResolvedValue(null);
+
+    await expect(service.approveOrder(1, 42, 1)).rejects.toThrow(NotFoundException);
+    expect(prisma.ordenCompra.findFirst.mock.calls[0][0].where).toEqual({ id: 1, sucursalId: { in: [3] } });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('no cancela una orden de otra sucursal', async () => {
+    prisma.ordenCompra.findFirst.mockResolvedValue(null);
+
+    await expect(service.cancelOrder(1, 'x', 42, 1)).rejects.toThrow(NotFoundException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('respeta el IVA 0', async () => {
+    prisma.ordenCompra.findFirst.mockResolvedValue(null); // generateFolio()
+    const dto = { sucursalId: 3, proveedorId: 5, almacenDestinoId: 7 };
+
+    await service.createOrder({ ...dto, items: [{ productoId: 501, cantidad: 2, costoUnitario: 50, iva: 0 }] }, 42);
+    expect(prisma.ordenCompra.create.mock.calls[0][0].data).toMatchObject({ subtotal: 100, iva: 0, total: 100 });
+    expect(prisma.ordenCompra.create.mock.calls[0][0].data.detalles.create[0]).toMatchObject({ iva: 0, total: 100 });
+
+    await service.createOrder({ ...dto, items: [{ productoId: 501, cantidad: 2, costoUnitario: 50 }] }, 42);
+    expect(prisma.ordenCompra.create.mock.calls[1][0].data).toMatchObject({ subtotal: 100, iva: 16, total: 116 });
+  });
+
+  it('al aprobar una orden, su solicitud pendiente queda APROBADA', async () => {
+    await service.approveOrder(1, 42);
+
+    expect(tx.solicitudCompra.updateMany).toHaveBeenCalledWith({
+      where: { id: 9, estatus: 'PENDIENTE_APROBACION' },
+      data: { estatus: 'APROBADA', aprobadoPor: 42, fechaAprobacion: expect.any(Date) },
+    });
+  });
+
+  it('al cancelar la última orden viva de una solicitud pendiente, queda RECHAZADA con el motivo', async () => {
+    await service.cancelOrder(1, 'muy caro', 42);
+
+    expect(tx.ordenCompra.count).toHaveBeenCalledWith({ where: { solicitudId: 9, estatus: { not: 'CANCELADA' } } });
+    expect(tx.solicitudCompra.updateMany).toHaveBeenCalledWith({
+      where: { id: 9, estatus: 'PENDIENTE_APROBACION' },
+      data: { estatus: 'RECHAZADA', motivoRechazo: 'muy caro' },
+    });
+  });
+
+  it.each([undefined, null, '', '   ', 5])('no cancela sin un motivo escrito (%p)', async (motivo: any) => {
+    await expect(service.cancelOrder(1, motivo, 42)).rejects.toThrow(BadRequestException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('guarda el motivo sin espacios sobrantes', async () => {
+    await service.cancelOrder(1, '  muy caro ', 42);
+    expect(tx.ordenCompra.updateMany.mock.calls[0][0].data.motivoCancelacion).toBe('muy caro');
+  });
+
+  it('si la solicitud tiene otra orden sin cancelar, no se toca', async () => {
+    tx.ordenCompra.count.mockResolvedValue(1);
+
+    await service.cancelOrder(1, 'muy caro', 42);
+    expect(tx.solicitudCompra.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('si la orden cambió de estado mientras se cancelaba, no la cancela', async () => {
+    tx.ordenCompra.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(service.cancelOrder(1, 'x', 42)).rejects.toThrow(BadRequestException);
+    expect(tx.ordenCompra.updateMany.mock.calls[0][0].where).toEqual({
+      id: 1, estatus: { notIn: ['CANCELADA', 'RECIBIDA_TOTAL'] },
+    });
+    expect(tx.solicitudCompra.updateMany).not.toHaveBeenCalled();
+  });
+
+  it.each(['CANCELADA', 'RECIBIDA_TOTAL'])('no cancela una orden %s', async (estatus) => {
+    prisma.ordenCompra.findFirst.mockResolvedValue({ ...orden, estatus });
+
+    await expect(service.cancelOrder(1, 'x', 42)).rejects.toThrow(BadRequestException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });

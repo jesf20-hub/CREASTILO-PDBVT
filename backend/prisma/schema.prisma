@@ -2748,3 +2748,88 @@ model SyncEstado {
 
   @@map("sync_estado")
 }
+
+// ─── Agentes por departamento (ADR-017) ──────────────────────────────
+
+/// Nodo del grafo. Ventas y Dirección no tienen agente: los opera una persona.
+model AgenteDepartamento {
+  clave       String  @id @db.VarChar(20)
+  nombre      String  @db.VarChar(60)
+  tieneAgente Boolean @map("tiene_agente")
+  activo      Boolean @default(false)
+  usuarioId   Int?    @map("usuario_id")
+  parametros  Json    @default("{}")
+
+  @@map("agentes_departamentos")
+}
+
+/// Quién le pasa trabajo a quién.
+model AgenteConexion {
+  id      Int     @id @default(autoincrement())
+  origen  String  @db.VarChar(20)
+  destino String  @db.VarChar(20)
+  activa  Boolean @default(true)
+
+  @@unique([origen, destino])
+  @@map("agentes_conexiones")
+}
+
+/// Un recorrido por el grafo para un almacén.
+model AgenteFlujo {
+  id            Int       @id @default(autoincrement())
+  sucursalId    Int       @map("sucursal_id")
+  almacenId     Int       @map("almacen_id")
+  // EN_CURSO, ESPERANDO_AUTORIZACION, SIN_NOVEDAD o ERROR.
+  estatus       String    @default("EN_CURSO") @db.VarChar(25)
+  iniciadoPorId Int?      @map("iniciado_por_id")
+  solicitudId   Int?      @map("solicitud_id")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  terminadoAt   DateTime? @map("terminado_at") @db.Timestamptz()
+
+  tareas   AgenteTarea[]
+  bitacora AgenteBitacora[]
+
+  @@index([almacenId, estatus])
+  @@map("agentes_flujos")
+}
+
+/// La cola: lo que le toca hacer a cada departamento dentro de un flujo.
+model AgenteTarea {
+  id           Int       @id @default(autoincrement())
+  flujoId      Int       @map("flujo_id")
+  departamento String    @db.VarChar(20)
+  // PENDIENTE, EN_PROCESO, TERMINADA o ERROR.
+  estatus      String    @default("PENDIENTE") @db.VarChar(15)
+  entrada      Json
+  salida       Json?
+  intentos     Int       @default(0)
+  error        String?   @db.Text
+  tomadaAt     DateTime? @map("tomada_at") @db.Timestamptz()
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  terminadaAt  DateTime? @map("terminada_at") @db.Timestamptz()
+
+  flujo AgenteFlujo @relation(fields: [flujoId], references: [id], onDelete: Cascade)
+
+  @@unique([flujoId, departamento])
+  @@index([estatus, id])
+  @@map("agentes_tareas")
+}
+
+/// Qué hizo cada agente y por qué.
+model AgenteBitacora {
+  id             Int      @id @default(autoincrement())
+  flujoId        Int      @map("flujo_id")
+  departamento   String   @db.VarChar(20)
+  accion         String   @db.VarChar(255)
+  explicacion    String   @db.Text
+  origen         String   @db.VarChar(10)
+  datos          Json?
+  referenciaTipo String?  @map("referencia_tipo") @db.VarChar(20)
+  referenciaId   Int?     @map("referencia_id")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  flujo AgenteFlujo @relation(fields: [flujoId], references: [id], onDelete: Cascade)
+
+  @@index([departamento, createdAt])
+  @@map("agentes_bitacora")
+}

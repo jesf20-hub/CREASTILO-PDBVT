@@ -96,3 +96,22 @@ Consolidado desde `CONTEXTO.md` §7 más lo que quedó pendiente de esta sesión
 - [x] Bug encontrado de paso: `release/` (artefacto de Electron) hacía que Vitest recogiera tests de `bcrypt` dentro de `node_modules` copiado — excluido
 - [x] Dockerfile reescrito a multi-stage (antes dependía de un `dist/` pre-existente) — sin poder verificar con Docker real
 - [ ] Sigue bloqueado: Docker (no instalado aquí), empaquetado de Electron (permisos de Windows), y los 5 pendientes que necesitan credenciales/infra externa
+
+## Fase 7: agentes por departamento — 2026-12-23
+
+Decisiones y límites en [[Decisiones/ADR-017-fase-7-agentes]].
+
+- [x] Almacén, Compras y Finanzas preparan el resurtido solos; una persona autoriza desde el mapa
+- [x] Prueba de punta a punta sobre una copia desechable de la base
+- [x] Recepción de compras: usa el IVA de cada renglón de la orden
+- [x] El servidor exige el motivo al cancelar una orden de compra
+- [x] Pantalla Resurtido: proveedores (varios preferidos), costo, punto de reorden y existencia máxima de cada producto — ver [[Decisiones/ADR-018-resurtido]]
+- [ ] Formulario para dar de alta un proveedor (hoy sólo por CSV u OCR)
+- [ ] Bitácora de auditoría de Resurtido: hoy sólo guarda el producto, no el proveedor ni el almacén
+- [ ] Recepción de compras: no recibir órdenes sin autorizar, revisar la sucursal y dejar `RECIBIDA_PARCIAL` si faltó mercancía
+- [ ] "Generar OC Automáticas": descontar lo que viene en camino y poder aprobar sus borradores
+- [ ] Contar en Finanzas la mercancía recibida sin factura
+- [ ] Probar los agentes con Claude (falta `ANTHROPIC_API_KEY`)
+- [ ] Avisos en tiempo real: la web busca siempre `localhost:3000` (`useRealtimeNotifications.ts`), así que no llegan en otra computadora ni con otro puerto
+- [ ] Menú lateral en pantallas chicas: a 390 px tapa el contenido de todas las páginas
+- [ ] Agente de Ventas (hoy el nodo sale gris, "Sin agente todavía")
