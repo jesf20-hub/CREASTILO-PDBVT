@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { c, p } from '../common/utils/fechas';
+import { noEsDeOtraTienda } from '../sync/credito-compartido';
 
 /**
  * Venta a crédito: la devolución baja primero lo que el cliente todavía debe de esa venta;
@@ -13,6 +14,7 @@ export async function aplicarDevolucionACredito(
   totalCentavos: number,
 ): Promise<number> {
   if (venta.tipoVenta !== 'CREDITO' || !venta.clienteId) return 0;
+  noEsDeOtraTienda(venta.id, 'la devolución de una venta a crédito');
   // Un abono simultáneo esperaría aquí; sin el bloqueo los dos leían el mismo saldo.
   await tx.$queryRawUnsafe(
     `SELECT "id" FROM "cuentas_cobrar" WHERE "venta_id" = $1 ORDER BY "id" FOR UPDATE`,

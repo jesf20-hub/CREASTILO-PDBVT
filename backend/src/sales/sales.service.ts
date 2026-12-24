@@ -8,6 +8,7 @@ import { siguienteFolio } from '../common/services/inventario-lotes.service';
 import { CreateSaleDto, CancelSaleDto } from './dto/sale.dto';
 import { SalesQuery } from './interfaces/sale.types';
 import { VentaEngineService } from './venta-engine.service';
+import { noEsDeOtraTienda } from '../sync/credito-compartido';
 
 @Injectable()
 export class SalesService {
@@ -94,6 +95,8 @@ export class SalesService {
     const actual = await this.prisma.venta.findUnique({ where: { id }, select: { folio: true, total: true, estatus: true } });
     if (!actual) throw new NotFoundException('Venta no encontrada');
     if (actual.estatus === 'CANCELADA') throw new BadRequestException('Venta ya cancelada');
+    // La venta, su mercancía y su cuenta por cobrar son de la tienda (ADR-019).
+    noEsDeOtraTienda(id, 'la cancelación');
 
     let motivoTexto = dto.motivoCancelacion?.trim() || '';
     if (dto.motivoId) {

@@ -40,6 +40,12 @@ export function rangoIds(sucursalId: number): { desde: number; hasta: number } {
   return { desde, hasta: desde + TAMANO_RANGO };
 }
 
+/** Sucursal de la tienda cuyo rango contiene el id; null si es un id del principal. */
+export function sucursalDeId(id: number): number | null {
+  if (!Number.isInteger(id) || id >= TECHO || id < TECHO - 150 * TAMANO_RANGO) return null;
+  return Math.ceil((TECHO - id) / TAMANO_RANGO);
+}
+
 export function enRango(id: number, sucursalId: number): boolean {
   const r = rangoIds(sucursalId);
   return id >= r.desde && id < r.hasta;

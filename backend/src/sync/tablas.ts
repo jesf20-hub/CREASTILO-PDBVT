@@ -60,7 +60,7 @@ export const TABLAS_BAJADA: TablaBajada[] = [
  * SUBIDA (tienda → principal): lo que la tienda crea o mueve. El principal guarda cada
  * fila con el id de la tienda, que cae en el rango de esa sucursal (ver modo.ts).
  */
-export const TABLAS_SUBIDA = ['clientes', 'lotes', 'ventas', 'movimientos', 'mermas', 'inventario', 'cortes'] as const;
+export const TABLAS_SUBIDA = ['clientes', 'lotes', 'ventas', 'cuentasCobrar', 'movimientos', 'mermas', 'inventario', 'cortes'] as const;
 export type TablaSubida = (typeof TABLAS_SUBIDA)[number];
 
 /** Filas por tabla en cada viaje. */
