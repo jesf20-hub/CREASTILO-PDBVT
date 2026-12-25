@@ -3,8 +3,43 @@
 ERP para una comercializadora de abarrotes al mayoreo en México: punto de venta, inventario
 por lotes, compras, crédito y cobranza, reparto, facturación CFDI 4.0, finanzas y sucursales.
 
-**Versión actual: v3.3** (2026-12-23). Notas completas en el
-[release v3.3](https://github.com/jesf20-hub/CREASTILO-PDBVT/releases/tag/v3.3).
+**Versión actual: v3.5** (2026-12-24). Notas completas en el
+[release v3.5](https://github.com/jesf20-hub/CREASTILO-PDBVT/releases/tag/v3.5).
+
+## Novedades de v3.5
+
+La v3.5 da permisos a todos los roles, deja recibir una compra por partes y agrega el alta de
+proveedores:
+
+- ALMACENISTA, GERENTE y CONTADOR arrancan con los permisos de su trabajo, y el menú pide los
+  permisos que revisa el servidor: antes Movimientos, Lotes, Órdenes, CxC y CxP sólo los veía ADMIN.
+- Quien no ve el tablero entra a su pantalla: el vendedor a la caja, el almacenista a existencias.
+- En el celular el menú se esconde y se abre con ☰.
+- Un renglón en 0 ya no rechaza la recepción. Una orden recibida a medias queda «recibida parcial»
+  y sigue en Recepciones para recibir lo que falta.
+- Botón **Nuevo proveedor** y edición por renglón en Proveedores; el servidor revisa el RFC.
+- El bloqueo de catálogos de una tienda ya no se salta con mayúsculas en la ruta, y los avisos en
+  tiempo real conectan al servidor de la página (todavía no se emite ninguno).
+
+Si vienes de v3.4, sigue los pasos de [Actualizar desde v3.4](#actualizar-desde-v34).
+
+## Novedades de v3.4
+
+La v3.4 agrega la **Fase 7**, agentes que preparan las compras, y el crédito compartido entre
+sucursales:
+
+- **Agentes por departamento** (Reportería → Agentes): Almacén detecta faltantes, Compras arma una
+  orden por proveedor, Finanzas opina si alcanza el dinero y una persona autoriza.
+- **Resurtido** (Productos → Resurtido): varios proveedores preferidos por producto, costo, punto de
+  reorden y tope.
+- **Crédito entre sucursales:** el principal suma lo que el cliente debe en todas las tiendas y se lo
+  baja a cada una; cada cuenta se cobra en la tienda que hizo la venta.
+- El rol VENDEDOR arranca con los permisos de la caja.
+- Abonos, devoluciones y ajustes al mismo tiempo ya no pierden movimientos, las devoluciones
+  parciales no dejan deudas de un centavo y el tablero BI usa el día de la tienda.
+
+Si vienes de v3.3, sigue los pasos de
+[Actualizar desde v3.3](#actualizar-desde-v33-agentes-por-departamento-y-resurtido).
 
 ## Novedades de v3.3
 
@@ -101,6 +136,26 @@ npm run dev               # http://localhost:5173, manda /api al backend
 
 Con Docker: `docker compose up` levanta la base, el backend (3000) y el frontend (5173).
 
+## Actualizar desde v3.4
+
+El esquema de la base no cambió. Con sucursales que tienen servidor propio, el orden no importa.
+
+1. Respalda la base.
+2. Baja el código y, en `backend/` y `frontend/`, corre `npm ci`. Compila los dos y reinicia.
+3. En el servidor principal, en `backend/`:
+
+   ```bash
+   npx ts-node prisma/permisos-roles.ts   # permisos de arranque de VENDEDOR, ALMACENISTA, GERENTE y CONTADOR
+   ```
+
+   Sólo toca un rol que no tiene ningún permiso; dice cuál cambió y cuál dejó como estaba.
+
+Con Docker, vuelve a construir la imagen del frontend: `nginx.conf` ahora también reenvía
+`/socket.io/` al backend. Si una computadora sigue mostrando la versión anterior, es el service
+worker: recarga dos veces o borra los datos del sitio.
+
+Si vienes de v3.3, sigue también los pasos de abajo.
+
 ## Actualizar desde v3.3: agentes por departamento y Resurtido
 
 Almacén, Compras y Finanzas preparan el resurtido y una persona autoriza cada orden en
@@ -134,6 +189,9 @@ principal. Si la corres ahí por error, se niega y no cambia nada.
 Con Docker, `AGENTES_IA`, `AGENTES_MODELO` y `OLLAMA_URL` se toman del entorno, y la semilla se
 corre con `docker compose exec backend npx ts-node prisma/seed-agentes.ts`. Dentro del contenedor, el
 Ollama del equipo es `http://host.docker.internal:11434`.
+
+En su primera sincronización, cada tienda sube todas sus cuentas por cobrar y vuelve a bajar todos
+los clientes con el saldo compartido (crédito entre sucursales); esa primera vez tarda más.
 
 Permisos nuevos: `agentes.read` y `agentes.update`; la semilla se los da al rol ADMIN. Antes de
 encenderlos:
@@ -210,6 +268,10 @@ genera en **Configuración → Sincronización**. Las variables `ERP_*` están c
 `backend/.env.example`, y el diseño está en
 [ADR-014](docs/vault/Decisiones/ADR-014-fase-4-avanzado.md).
 
+El principal suma lo que cada cliente debe en todas las tiendas y se lo baja a cada una, así que el
+límite de crédito cuenta toda la deuda. Cada cuenta se cobra, se cancela o recibe devoluciones en la
+tienda que hizo la venta ([ADR-019](docs/vault/Decisiones/ADR-019-credito-entre-sucursales.md)).
+
 ## Pruebas
 
 ```bash
@@ -227,5 +289,7 @@ GitHub corre lint, build, pruebas, e2e y Docker en cada PR y en cada cambio a `m
 - Decisiones: de [ADR-011](docs/vault/Decisiones/ADR-011-fase-1-caja-y-ventas.md) a
   [ADR-014](docs/vault/Decisiones/ADR-014-fase-4-avanzado.md) cubren las fases de v3.0,
   [ADR-015](docs/vault/Decisiones/ADR-015-fase-5-mermas.md) la fase de mermas de v3.1,
-  [ADR-016](docs/vault/Decisiones/ADR-016-fase-6-huecos.md) la Fase 6 de v3.2 y
-  [ADR-017](docs/vault/Decisiones/ADR-017-fase-7-agentes.md) los agentes por departamento.
+  [ADR-016](docs/vault/Decisiones/ADR-016-fase-6-huecos.md) la Fase 6 de v3.2,
+  [ADR-017](docs/vault/Decisiones/ADR-017-fase-7-agentes.md) los agentes por departamento,
+  [ADR-018](docs/vault/Decisiones/ADR-018-resurtido.md) el Resurtido y
+  [ADR-019](docs/vault/Decisiones/ADR-019-credito-entre-sucursales.md) el crédito entre sucursales.
